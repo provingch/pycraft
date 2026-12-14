@@ -11,6 +11,7 @@ Features:
 - Adjustable render distance
 - Escape menu with Minecraft-style gray buttons
 - Hand rendering in first person
+- Block registry with IDs, names and properties
 
 ## Run
 
@@ -34,14 +35,49 @@ python3 -m venv .venv
 - Left click: break block
 - Right click: place block
 
-## Textures
+## Project layout
 
-`texture.png` is the texture atlas used by the game.
-
-To change it, edit `TEXTURE_PATH` in `main.py`:
-
-```python
-TEXTURE_PATH = 'your_texture.png'
+```text
+main.py            Entry point
+pycraft/
+  config.py        Constants (speeds, physics, render distances)
+  blocks.py        Block registry (IDs, names, textures, properties)
+  geometry.py      Cube vertices and texture coordinates
+  utils.py         Normalize, sectorize, nearby sectors
+  terrain.py       Deterministic height/noise generation
+  model.py         World storage, generation, visibility, render queue
+  renderer.py      OpenGL setup and 3D drawing
+  hud.py           Label, crosshair and hotbar
+  menu.py          Escape menu buttons
+  window.py        Input, movement and game loop
+texture.png        Texture atlas (4x4 layout)
 ```
 
-The atlas is expected to use the original 4x4 layout.
+## Adding blocks
+
+The world stores block IDs, not texture tuples. Add a block in `pycraft/blocks.py`:
+
+```python
+WOOD = 5
+
+register_block(
+    WOOD,
+    'Wood',
+    tex_coords((3, 0), (3, 0), (3, 0)),  # top, bottom, side
+    solid=True,
+    breakable=True,
+)
+```
+
+Add it to the hotbar with:
+
+```python
+INVENTORY = [BRICK, GRASS, SAND, STONE, WOOD]
+```
+
+`texture.png` is the texture atlas. Its original layout is a 4x4 grid, so
+`tex_coords((x, y), ...)` selects a tile from that grid.
+
+## Textures
+
+To change the atlas, edit `TEXTURE_PATH` in `pycraft/config.py`.

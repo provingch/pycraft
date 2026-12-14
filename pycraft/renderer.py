@@ -1,0 +1,122 @@
+"""OpenGL setup and 3D drawing helpers."""
+
+import math
+
+import pyglet
+from pyglet.gl import *
+
+from .config import SECTOR_SIZE
+from .geometry import cube_vertices
+
+
+def setup():
+    """Basic OpenGL configuration."""
+    glClearColor(0.5, 0.69, 1.0, 1)
+    glEnable(GL_CULL_FACE)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+    setup_fog()
+
+
+def setup_fog():
+    """Configure linear fog."""
+    glEnable(GL_FOG)
+    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(0.5, 0.69, 1.0, 1))
+    glHint(GL_FOG_HINT, GL_DONT_CARE)
+    glFogi(GL_FOG_MODE, GL_LINEAR)
+    glFogf(GL_FOG_START, 20.0)
+    glFogf(GL_FOG_END, 60.0)
+
+
+def apply_fog_for_render_distance(pad):
+    """Fit fog to the current render distance."""
+    far = pad * SECTOR_SIZE + SECTOR_SIZE
+    glFogf(GL_FOG_START, max(12.0, far * 0.55))
+    glFogf(GL_FOG_END, far)
+
+
+def far_plane(pad):
+    """Camera far plane for a given render distance."""
+    return pad * SECTOR_SIZE + SECTOR_SIZE * 2
+
+
+def set_2d(width, height):
+    """Configure OpenGL for 2D drawing."""
+    glDisable(GL_DEPTH_TEST)
+    viewport = get_viewport_size()
+    glViewport(0, 0, max(1, viewport[0]), max(1, viewport[1]))
+    glMatrixMode(GL_PROJECTION)
+    glLoadIdentity()
+    glOrtho(0, max(1, width), 0, max(1, height), -1, 1)
+    glMatrixMode(GL_MODELVIEW)
+    glLoadIdentity()
+
+
+def set_3d(width, height, rotation, position, pad,
+           bob_amount=0.0, bob_phase=0.0, menu_open=False):
+    """Configure OpenGL for 3D drawing."""
+    glEnable(GL_DEPTH_TEST)
+    viewport = get_viewport_size()
+    glViewport(0, 0, max(1, viewport[0]), max(1, viewport[1]))
+    glMatrixMode(GL_PROJECTION)
+    glLoadIdentity()
+    gluPerspective(65.0, width / float(height), 0.1, far_plane(pad))
+    glMatrixMode(GL_MODELVIEW)
+    glLoadIdentity()
+
+    x, y = rotation
+    glRotatef(x, 0, 1, 0)
+    glRotatef(-y, math.cos(math.radians(x)), 0, math.sin(math.radians(x)))
+    x, y, z = position
+    glTranslatef(-x, -y, -z)
+
+    if bob_amount > 0.01 and not menu_open:
+        bob_y = math.sin(bob_phase) * 0.05 * bob_amount
+        bob_x = math.cos(bob_phase * 0.5) * 0.025 * bob_amount
+        glRotatef(bob_x * 12, 0, 0, 1)
+        glTranslatef(0, bob_y, 0)
+
+
+def draw_hand(bob_amount, bob_phase):
+    """Draw a simple first-person hand with a swing animation."""
+    bob = math.sin(bob_phase) * 0.02 * bob_amount
+    swing = math.sin(bob_phase * 1.5) * 0.04 * bob_amount
+    glPushMatrix()
+    glLoadIdentity()
+    glTranslatef(0.55, -0.55 + bob, -0.85)
+    glRotatef(-25 + swing * 40, 1, 0, 0)
+    glColor3d(0.86, 0.65, 0.45)
+    pyglet.graphics.draw(
+        24,
+        GL_QUADS,
+        (
+            "v3f/static",
+            (
+                -0.12, 0.30, 0, 0.12, 0.30, 0, 0.12, -0.30, 0, -0.12, -0.30, 0,
+                -0.12, 0.30, -0.12, -0.12, -0.30, -0.12,
+                0.12, -0.30, -0.12, 0.12, 0.30, -0.12,
+                -0.12, 0.30, 0, -0.12, 0.30, -0.12,
+                -0.12, -0.30, -0.12, -0.12, -0.30, 0,
+                0.12, -0.30, 0, 0.12, -0.30, -0.12,
+                0.12, 0.30, -0.12, 0.12, 0.30, 0,
+                -0.12, 0.30, 0, 0.12, 0.30, 0,
+                0.12, 0.30, -0.12, -0.12, 0.30, -0.12,
+                -0.12, -0.30, -0.12, 0.12, -0.30, -0.12,
+                0.12, -0.30, 0, -0.12, -0.30, 0,
+            ),
+        ),
+    )
+    glPopMatrix()
+    glColor3d(1, 1, 1)
+
+
+def draw_block_outline(position):
+    """Draw black edges around a block in 3D."""
+    if position is None:
+        return
+    x, y, z = position
+    vertex_data = cube_vertices(x, y, z, 0.51)
+    glColor3d(0, 0, 0)
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE)
+    pyglet.graphics.draw(24, GL_QUADS, ("v3f/static", vertex_data))
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL)
