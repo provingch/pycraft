@@ -40,6 +40,20 @@ def far_plane(pad):
     return pad * SECTOR_SIZE + SECTOR_SIZE * 2
 
 
+def get_viewport_size():
+    """Return the active window's pixel viewport size."""
+    for window in getattr(pyglet.app, "windows", []):
+        if hasattr(window, "get_framebuffer_size"):
+            return window.get_framebuffer_size()
+        if hasattr(window, "get_viewport_size"):
+            return window.get_viewport_size()
+        return window.width, window.height
+    viewport = (GLint * 4)()
+    glGetIntegerv(GL_VIEWPORT, viewport)
+    width, height = int(viewport[2]), int(viewport[3])
+    return (width or 1, height or 1)
+
+
 def set_2d(width, height):
     """Configure OpenGL for 2D drawing."""
     glDisable(GL_DEPTH_TEST)

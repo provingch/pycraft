@@ -11,6 +11,7 @@ GRASS = 1
 SAND = 2
 BRICK = 3
 STONE = 4
+LEAVES = 5
 
 BLOCKS = {
     AIR: {
@@ -43,10 +44,16 @@ BLOCKS = {
         "solid": True,
         "breakable": False,
     },
+    LEAVES: {
+        "name": "Leaves",
+        "texture": tex_coords((3, 0), (3, 0), (3, 0)),
+        "solid": True,
+        "breakable": True,
+    },
 }
 
 # Default hotbar contents.
-INVENTORY = [BRICK, GRASS, SAND, STONE]
+INVENTORY = [BRICK, GRASS, SAND, STONE, LEAVES]
 
 
 def register_block(block_id, name, texture, solid=True, breakable=True):

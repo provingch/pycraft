@@ -26,7 +26,7 @@ from .utils import nearby_sectors, xrange
 
 
 class Window(pyglet.window.Window):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, texture_group=None, **kwargs):
         super(Window, self).__init__(*args, **kwargs)
 
         self.exclusive = False
@@ -50,7 +50,7 @@ class Window(pyglet.window.Window):
         self.sprinting = False
         self.render_distance_index = 0
 
-        self.model = Model()
+        self.model = Model(texture_group=texture_group)
         spawn_height = terrain_height(0, 0)
         self.position = (0, spawn_height + 3, 0)
 

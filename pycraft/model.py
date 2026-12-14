@@ -18,9 +18,26 @@ from .utils import sectorize, nearby_sectors, xrange
 class Model(object):
     """Stores block IDs and manages sector-based rendering."""
 
-    def __init__(self, texture_path=TEXTURE_PATH):
+    def __init__(self, texture_path=TEXTURE_PATH, texture_group=None):
         self.batch = pyglet.graphics.Batch()
-        self.group = TextureGroup(image.load(texture_path).get_texture())
+        if texture_group is not None:
+            self.group = texture_group
+        else:
+            self.group = TextureGroup(image.load(texture_path).get_texture())
+        self._set_nearest_filter()
+
+    def _set_nearest_filter(self):
+        """Use nearest-neighbor filtering to keep block textures pixelated."""
+        from pyglet.gl import (
+            GL_NEAREST, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+            GL_TEXTURE_MIN_FILTER, glBindTexture, glTexParameteri,
+        )
+
+        tex = self.group.texture
+        target = getattr(tex, 'target', GL_TEXTURE_2D)
+        glBindTexture(target, tex.id)
+        glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+        glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
 
         # position -> block ID
         self.world = {}
@@ -94,12 +111,7 @@ class Model(object):
                             continue
                         position = (x + dx, top + dy, z + dz)
                         if position not in self.world:
-                            block_id = (
-                                blocks.BRICK
-                                if (dx + dz + dy) % 2 == 0
-                                else blocks.GRASS
-                            )
-                            self.add_block(position, block_id, immediate=False)
+                            self.add_block(position, blocks.LEAVES, immediate=False)
 
     # ------------------------------------------------------------------
     # Queries
