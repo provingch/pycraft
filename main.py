@@ -540,10 +540,10 @@ class Window(pyglet.window.Window):
         # A list of blocks the player can place. Hit num keys to cycle.
         # Inventory: each entry is (texture, name). Hit num keys to select.
         self.inventory = [
-            (BRICK, 'Ladrillo'),
-            (GRASS, 'Tierra'),
-            (SAND, 'Arena'),
-            (STONE, 'Piedra'),
+            (BRICK, 'Brick'),
+            (GRASS, 'Dirt'),
+            (SAND, 'Sand'),
+            (STONE, 'Stone'),
         ]
 
         # The current block the user can place. Hit num keys to cycle.
@@ -554,7 +554,7 @@ class Window(pyglet.window.Window):
             key._1, key._2, key._3, key._4, key._5,
             key._6, key._7, key._8, key._9, key._0]
 
-        # View bobbing / balanceo state.
+        # View bobbing state.
         self.bob_phase = 0.0
         self.bob_amount = 0.0
 
@@ -942,11 +942,11 @@ class Window(pyglet.window.Window):
             y0 + mh - 349,
         ]
         labels = [
-            'Reanudar',
-            'Distancia: %d' % RENDER_DISTANCES[self.render_distance_index],
+            'Resume',
+            'Distance: %d' % RENDER_DISTANCES[self.render_distance_index],
             'Sprint: %s' % ('ON' if self.sprinting else 'OFF'),
-            'Bloque: %s' % self.inventory[self._selected_index()][1],
-            'Salir',
+            'Block: %s' % self.inventory[self._selected_index()][1],
+            'Quit',
         ]
         actions = [
             self.toggle_menu,
@@ -986,7 +986,7 @@ class Window(pyglet.window.Window):
 
     def draw_menu(self):
         """Draw the escape menu over the game with Minecraft-style gray buttons."""
-        title = pyglet.text.Label('MENÚ', font_name=MENU_FONT_NAME, font_size=28,
+        title = pyglet.text.Label('MENU', font_name=MENU_FONT_NAME, font_size=28,
             x=self.width // 2, y=self.height // 2 + 200,
             anchor_x='center', anchor_y='center', color=(255, 255, 255, 255))
         title.draw()
