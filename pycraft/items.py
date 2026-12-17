@@ -42,6 +42,13 @@ IRON_AXE = 1013
 WOODEN_SWORD = 1010
 STONE_SWORD = 1011
 IRON_SWORD = 1012
+GOLDEN_PICKAXE = 1014
+GOLDEN_AXE = 1015
+GOLDEN_SHOVEL = 1016
+GOLDEN_SWORD = 1017
+DIAMOND_AXE = 1018
+DIAMOND_SHOVEL = 1019
+DIAMOND_SWORD = 1020
 
 ITEMS = {}
 
@@ -91,12 +98,128 @@ RAW_PORKCHOP = 107
 DIAMOND = 108
 REDSTONE = 109
 LAPIS = 110
+FLINT = 111
+STRING = 112
+FEATHER = 113
+GUNPOWDER = 114
+LEATHER = 115
+BONE = 116
+CLAY_BALL = 117
+BRICK = 118
+BOOK = 119
+PAPER = 120
+SUGAR = 121
+SNOWBALL = 122
+EGG = 123
+GLOWSTONE_DUST = 124
+GOLD_NUGGET = 125
+BOWL = 126
+MUSHROOM_STEW = 127
+COOKIE = 128
+MELON_SLICE = 129
+GOLDEN_APPLE = 130
+RAW_BEEF = 131
+STEAK = 132
+RAW_CHICKEN = 133
+COOKED_CHICKEN = 134
+RAW_FISH = 135
+COOKED_FISH = 136
+ROTTEN_FLESH = 137
+WHEAT = 138
+CHARCOAL = 139
+BONE_MEAL = 140
+INK_SAC = 141
+COCOA_BEANS = 142
+RED_DYE = 143
+GREEN_DYE = 144
+YELLOW_DYE = 145
+ORANGE_DYE = 146
+MAGENTA_DYE = 147
+LIGHT_BLUE_DYE = 148
+LIME_DYE = 149
+PINK_DYE = 150
+GRAY_DYE = 151
+LIGHT_GRAY_DYE = 152
+CYAN_DYE = 153
+PURPLE_DYE = 154
+ARROW = 155
+SLIMEBALL = 156
+ENDER_PEARL = 157
+BLAZE_ROD = 158
+GHAST_TEAR = 159
+SPIDER_EYE = 160
+
+for _id, _name in (
+    (FLINT, "Flint"),
+    (STRING, "String"),
+    (FEATHER, "Feather"),
+    (GUNPOWDER, "Gunpowder"),
+    (LEATHER, "Leather"),
+    (BONE, "Bone"),
+    (CLAY_BALL, "Clay Ball"),
+    (BRICK, "Brick"),
+    (BOOK, "Book"),
+    (PAPER, "Paper"),
+    (SUGAR, "Sugar"),
+    (SNOWBALL, "Snowball"),
+    (EGG, "Egg"),
+    (GLOWSTONE_DUST, "Glowstone Dust"),
+    (GOLD_NUGGET, "Gold Nugget"),
+    (BOWL, "Bowl"),
+    (MUSHROOM_STEW, "Mushroom Stew"),
+    (COOKIE, "Cookie"),
+    (MELON_SLICE, "Melon Slice"),
+    (GOLDEN_APPLE, "Golden Apple"),
+    (RAW_BEEF, "Raw Beef"),
+    (STEAK, "Steak"),
+    (RAW_CHICKEN, "Raw Chicken"),
+    (COOKED_CHICKEN, "Cooked Chicken"),
+    (RAW_FISH, "Raw Fish"),
+    (COOKED_FISH, "Cooked Fish"),
+    (ROTTEN_FLESH, "Rotten Flesh"),
+    (WHEAT, "Wheat"),
+    (CHARCOAL, "Charcoal"),
+    (BONE_MEAL, "Bone Meal"),
+    (INK_SAC, "Ink Sac"),
+    (COCOA_BEANS, "Cocoa Beans"),
+    (RED_DYE, "Red Dye"),
+    (GREEN_DYE, "Green Dye"),
+    (YELLOW_DYE, "Yellow Dye"),
+    (ORANGE_DYE, "Orange Dye"),
+    (MAGENTA_DYE, "Magenta Dye"),
+    (LIGHT_BLUE_DYE, "Light Blue Dye"),
+    (LIME_DYE, "Lime Dye"),
+    (PINK_DYE, "Pink Dye"),
+    (GRAY_DYE, "Gray Dye"),
+    (LIGHT_GRAY_DYE, "Light Gray Dye"),
+    (CYAN_DYE, "Cyan Dye"),
+    (PURPLE_DYE, "Purple Dye"),
+    (ARROW, "Arrow"),
+    (SLIMEBALL, "Slimeball"),
+    (ENDER_PEARL, "Ender Pearl"),
+    (BLAZE_ROD, "Blaze Rod"),
+    (GHAST_TEAR, "Ghast Tear"),
+    (SPIDER_EYE, "Spider Eye"),
+):
+    _simple(_id, _name)
+ITEMS[MUSHROOM_STEW]["max_stack"] = 1
 
 FOOD_VALUES = {
     APPLE: 4,
     BREAD: 5,
     COOKED_PORKCHOP: 8,
     RAW_PORKCHOP: 3,
+    MUSHROOM_STEW: 8,
+    COOKIE: 1,
+    MELON_SLICE: 2,
+    GOLDEN_APPLE: 10,
+    RAW_BEEF: 3,
+    STEAK: 8,
+    RAW_CHICKEN: 2,
+    COOKED_CHICKEN: 6,
+    RAW_FISH: 2,
+    COOKED_FISH: 5,
+    ROTTEN_FLESH: 4,
 }
 
 
@@ -113,6 +236,13 @@ _tool(IRON_AXE, "Iron Axe", AXE, "iron")
 _tool(WOODEN_SWORD, "Wooden Sword", SWORD, "wood")
 _tool(STONE_SWORD, "Stone Sword", SWORD, "stone")
 _tool(IRON_SWORD, "Iron Sword", SWORD, "iron")
+_tool(GOLDEN_PICKAXE, "Golden Pickaxe", PICKAXE, "gold")
+_tool(GOLDEN_AXE, "Golden Axe", AXE, "gold")
+_tool(GOLDEN_SHOVEL, "Golden Shovel", SHOVEL, "gold")
+_tool(GOLDEN_SWORD, "Golden Sword", SWORD, "gold")
+_tool(DIAMOND_AXE, "Diamond Axe", AXE, "diamond")
+_tool(DIAMOND_SHOVEL, "Diamond Shovel", SHOVEL, "diamond")
+_tool(DIAMOND_SWORD, "Diamond Sword", SWORD, "diamond")
 
 
 def make_stack(item_id, count=1, kind=None):

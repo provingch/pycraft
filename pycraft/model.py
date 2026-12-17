@@ -418,7 +418,7 @@ class Model(object):
             return
         x, y, z = position
         shape = blocks.shape(block_id)
-        if shape == 'cube':
+        if shape in ('cube', 'layer'):
             vertices, tex, colors = self._cube_mesh(position, block_id, texture)
             if not vertices:
                 return
@@ -495,6 +495,8 @@ class Model(object):
         if block_id == blocks.WATER and self.world.get((x, y + 1, z)) != blocks.WATER:
             # The water surface sits slightly below the block's top.
             cube[1::3] = [y + 0.4 if vy > y else vy for vy in cube[1::3]]
+        elif blocks.shape(block_id) == 'layer':
+            cube[1::3] = [y - 0.375 if vy > y else vy for vy in cube[1::3]]
         vertices, tex, colors = [], [], []
         for i, face in enumerate(FACES):
             if not self._face_visible(position, block_id, face):

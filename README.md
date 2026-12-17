@@ -65,6 +65,10 @@ pycraft/
   inventory_ui.py  Inventory, crafting, furnace and creative screens
   menu.py          Title, world, options and pause screens
   items.py         Items and tools
+  recipes.py       Crafting, smelting and fuel tables
+  lighting.py      Sunlight and block light propagation
+  shader.py        World shader (light, day/night, fog)
+  sky.py           Daylight, sky colors, sun, moon and stars
   storage.py       Saved worlds
   window.py        Input, movement and game loop
 texture.png        Fallback texture atlas (4x4 layout)
@@ -75,7 +79,7 @@ texture.png        Fallback texture atlas (4x4 layout)
 The world stores block IDs, not texture tuples. Add a block in `pycraft/blocks.py`:
 
 ```python
-MARBLE = 60
+MARBLE = 90
 
 register_block(
     MARBLE,

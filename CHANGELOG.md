@@ -41,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Textured zombies and skeletons with walking animation, textured hand, held items with arm swing, and dropped items drawn as the real block or item.
 - Real light propagation: sunlight and torches spread block by block and are stopped by walls, with smooth lighting and corner shadows.
 - The world darkens at night, with sun, moon and stars in the sky; torches give a warm light.
+- 38 new blocks: colored wool, birch and spruce wood, stone bricks, plants, cobweb, sugar cane, jack o'lantern, note block, jukebox, dispenser, mushroom blocks and snow layers.
+- 57 new items: food, dyes, materials, mob drops, and golden and diamond tools.
+- Recipes are now a table (`pycraft/recipes.py`) that works anywhere in the grid and mirrored, with any kind of wood.
+- Plants break with the block below them, and building over grass or snow replaces it.
 
 ### Changed
 - `--seed` and `--mode` skip the title screen; without them the game starts on it.

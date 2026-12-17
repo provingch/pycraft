@@ -7,6 +7,7 @@ Texture specs are (top, bottom, side[, front]) atlas coordinates and are resolve
 so the atlas grid can be switched (fallback 4x4 vs jar 8x8).
 """
 
+from .assets import WOOL_COLORS, slot
 from .geometry import tex_coords
 
 AIR = 0
@@ -61,6 +62,48 @@ WATER = 48
 LAVA = 49
 SPONGE = 50
 TORCH = 51
+ORANGE_WOOL = 52
+MAGENTA_WOOL = 53
+LIGHT_BLUE_WOOL = 54
+YELLOW_WOOL = 55
+LIME_WOOL = 56
+PINK_WOOL = 57
+GRAY_WOOL = 58
+LIGHT_GRAY_WOOL = 59
+CYAN_WOOL = 60
+PURPLE_WOOL = 61
+BLUE_WOOL = 62
+BROWN_WOOL = 63
+GREEN_WOOL = 64
+RED_WOOL = 65
+BLACK_WOOL = 66
+BIRCH_LOG = 67
+BIRCH_LEAVES = 68
+BIRCH_PLANKS = 69
+BIRCH_SAPLING = 70
+SPRUCE_LOG = 71
+SPRUCE_LEAVES = 72
+SPRUCE_PLANKS = 73
+SPRUCE_SAPLING = 74
+TALL_GRASS = 75
+FERN = 76
+DEAD_BUSH = 77
+COBWEB = 78
+SUGAR_CANE = 79
+JACK_O_LANTERN = 80
+NOTE_BLOCK = 81
+JUKEBOX = 82
+DISPENSER = 83
+STONE_BRICKS = 84
+MOSSY_STONE_BRICKS = 85
+CRACKED_STONE_BRICKS = 86
+BROWN_MUSHROOM_BLOCK = 87
+RED_MUSHROOM_BLOCK = 88
+SNOW_LAYER = 89
+# IDs from 100 on belong to items.
+
+# Default for ``drop``: the block drops itself. None means it drops nothing.
+SELF = 'self'
 
 # Texture specs use atlas (col,row) coordinates.
 # None means non-rendered (air).
@@ -68,7 +111,7 @@ BLOCKS = {}
 
 
 def _def(block_id, name, tex_spec, solid=True, breakable=True, transparent=False,
-         hardness=1.0, drop=None, gravity=False, luminous=0, item=False,
+         hardness=1.0, drop=SELF, gravity=False, luminous=0, item=False,
          preferred_tool=None, min_tool_level=0, min_tool_kind=None, shape="cube"):
     BLOCKS[block_id] = {
         "name": name,
@@ -78,7 +121,7 @@ def _def(block_id, name, tex_spec, solid=True, breakable=True, transparent=False
         "breakable": breakable,
         "transparent": transparent,
         "hardness": hardness,
-        "drop": block_id if drop is None else drop,
+        "drop": block_id if drop == SELF else drop,
         "gravity": gravity,
         "luminous": luminous,
         "item": item,
@@ -127,7 +170,7 @@ _def(DIAMOND_BLOCK, "Diamond Block", ((1, 6), (1, 6), (1, 6)), hardness=5.0)
 _def(LAPIS_BLOCK, "Lapis Block", ((1, 7), (1, 7), (1, 7)), hardness=3.0)
 _def(LAPIS_ORE, "Lapis Ore", ((2, 6), (2, 6), (2, 6)), hardness=3.0, drop={"kind": "item", "id": 110, "count": 1})
 _def(TNT, "TNT", ((3, 6), (3, 7), (2, 7)), hardness=0.0)
-_def(PUMPKIN, "Pumpkin", ((4, 7), (4, 7), (4, 6)), hardness=1.0)
+_def(PUMPKIN, "Pumpkin", ((4, 7), (4, 7), (4, 6), slot("carved_pumpkin")), hardness=1.0)
 _def(MELON, "Melon", ((5, 7), (5, 7), (5, 6)), hardness=1.0)
 _def(END_STONE, "End Stone", ((6, 6), (6, 6), (6, 6)), hardness=3.0)
 _def(NETHER_BRICKS, "Nether Bricks", ((6, 7), (6, 7), (6, 7)), hardness=2.0)
@@ -139,9 +182,43 @@ _def(DANDELION, "Dandelion", ((3, 4), (3, 4), (3, 4)), solid=False, hardness=0.0
 _def(OAK_SAPLING, "Oak Sapling", ((1, 3), (1, 3), (1, 3)), solid=False, hardness=0.0, transparent=True, shape="cross")
 _def(WATER, "Water", ((2, 2), (2, 2), (2, 2)), solid=False, breakable=False, transparent=True, hardness=-1, drop=None)
 _def(LAVA, "Lava", ((2, 3), (2, 3), (2, 3)), solid=False, breakable=False, transparent=True, hardness=-1, drop=None, luminous=15)
-_def(SPONGE, "Sponge", ((1, 1), (1, 1), (1, 1)), hardness=0.6)  # placeholder texture
+_def(SPONGE, "Sponge", (slot("sponge"),) * 3, hardness=0.6)
 _def(TORCH, "Torch", ((7, 5), (7, 5), (7, 5)), solid=False, transparent=True, hardness=0.0, luminous=14,
      shape="torch")
+
+for _i, _color in enumerate(WOOL_COLORS):
+    _def(ORANGE_WOOL + _i, _color.replace("_", " ").title() + " Wool", (slot(_color + "_wool"),) * 3, hardness=0.8)
+for _wood, _log, _leaves, _planks, _sapling in (
+    ("birch", BIRCH_LOG, BIRCH_LEAVES, BIRCH_PLANKS, BIRCH_SAPLING),
+    ("spruce", SPRUCE_LOG, SPRUCE_LEAVES, SPRUCE_PLANKS, SPRUCE_SAPLING),
+):
+    _title = _wood.title()
+    _def(_log, _title + " Log", (slot(_wood + "_log_top"), slot(_wood + "_log_top"), slot(_wood + "_log")),
+         hardness=2.0)
+    _def(_leaves, _title + " Leaves", (slot(_wood + "_leaves"),) * 3, transparent=True, hardness=0.2, drop=None)
+    _def(_planks, _title + " Planks", (slot(_wood + "_planks"),) * 3, hardness=2.0)
+    _def(_sapling, _title + " Sapling", (slot(_wood + "_sapling"),) * 3, solid=False, hardness=0.0,
+         transparent=True, shape="cross")
+for _bid, _name, _texture, _hardness, _drop in (
+    (TALL_GRASS, "Tall Grass", "short_grass", 0.0, None),
+    (FERN, "Fern", "fern", 0.0, None),
+    (DEAD_BUSH, "Dead Bush", "dead_bush", 0.0, None),
+    (COBWEB, "Cobweb", "cobweb", 4.0, None),
+    (SUGAR_CANE, "Sugar Cane", "sugar_cane", 0.0, SELF),
+):
+    _def(_bid, _name, (slot(_texture),) * 3, solid=False, hardness=_hardness, transparent=True,
+         drop=_drop, shape="cross")
+_def(JACK_O_LANTERN, "Jack o'Lantern", ((4, 7), (4, 7), (4, 6), slot("jack_o_lantern")), luminous=15)
+_def(NOTE_BLOCK, "Note Block", (slot("note_block"),) * 3, hardness=0.8)
+_def(JUKEBOX, "Jukebox", (slot("jukebox_top"), slot("jukebox_side"), slot("jukebox_side")), hardness=2.0)
+_def(DISPENSER, "Dispenser", ((6, 4), (6, 4), (5, 4), slot("dispenser_front")), hardness=3.5)
+_def(STONE_BRICKS, "Stone Bricks", (slot("stone_bricks"),) * 3, hardness=1.5)
+_def(MOSSY_STONE_BRICKS, "Mossy Stone Bricks", (slot("mossy_stone_bricks"),) * 3, hardness=1.5)
+_def(CRACKED_STONE_BRICKS, "Cracked Stone Bricks", (slot("cracked_stone_bricks"),) * 3, hardness=1.5)
+_def(BROWN_MUSHROOM_BLOCK, "Brown Mushroom Block", (slot("brown_mushroom_block"),) * 3, hardness=0.2, drop=None)
+_def(RED_MUSHROOM_BLOCK, "Red Mushroom Block", (slot("red_mushroom_block"),) * 3, hardness=0.2, drop=None)
+_def(SNOW_LAYER, "Snow Layer", ((3, 3), (3, 3), (3, 3)), solid=False, hardness=0.1, transparent=True,
+     drop=None, shape="layer")
 
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
@@ -152,14 +229,20 @@ _PICKAXE_BLOCKS = {
     END_STONE: (1, "pickaxe"), MOSSY_COBBLESTONE: (1, "pickaxe"), FURNACE: (1, "pickaxe"),
     IRON_BLOCK: (2, "pickaxe"), GOLD_BLOCK: (2, "pickaxe"), DIAMOND_BLOCK: (3, "pickaxe"),
     LAPIS_BLOCK: (2, "pickaxe"), OBSIDIAN: (4, "pickaxe"), ICE: (0, "pickaxe"),
+    STONE_BRICKS: (1, "pickaxe"), MOSSY_STONE_BRICKS: (1, "pickaxe"),
+    CRACKED_STONE_BRICKS: (1, "pickaxe"), DISPENSER: (1, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),
     CLAY: (0, "shovel"), SNOW_BLOCK: (0, "shovel"), SOUL_SAND: (0, "shovel"), MYCELIUM: (0, "shovel"),
+    SNOW_LAYER: (0, "shovel"),
 }
 _AXE_BLOCKS = {
     OAK_LOG: (0, "axe"), OAK_PLANKS: (0, "axe"), CRAFTING_TABLE: (0, "axe"),
     BOOKSHELF: (0, "axe"), PUMPKIN: (0, "axe"), MELON: (0, "axe"),
+    BIRCH_LOG: (0, "axe"), BIRCH_PLANKS: (0, "axe"), SPRUCE_LOG: (0, "axe"), SPRUCE_PLANKS: (0, "axe"),
+    JACK_O_LANTERN: (0, "axe"), NOTE_BLOCK: (0, "axe"), JUKEBOX: (0, "axe"),
+    BROWN_MUSHROOM_BLOCK: (0, "axe"), RED_MUSHROOM_BLOCK: (0, "axe"),
 }
 
 for _bid, (_lvl, _kind) in _PICKAXE_BLOCKS.items():
@@ -177,6 +260,10 @@ for _bid, (_lvl, _kind) in _AXE_BLOCKS.items():
 
 # Blocks that completely hide what is behind them, for quick lookups.
 OPAQUE = {bid for bid, b in BLOCKS.items() if b["solid"] and not b["transparent"]}
+
+LEAF_BLOCKS = frozenset((LEAVES, BIRCH_LEAVES, SPRUCE_LEAVES))
+# Building over these replaces them.
+REPLACEABLE = frozenset((TALL_GRASS, FERN, DEAD_BUSH, SNOW_LAYER, WATER, LAVA))
 
 # Default hotbar contents.
 INVENTORY = [BRICK, GRASS, SAND, STONE, OAK_LOG, OAK_PLANKS, GLASS, COBBLESTONE, DIRT]
@@ -238,7 +325,7 @@ def is_transparent(block_id):
 
 
 def shape(block_id):
-    """Return 'cube', 'cross' (plants) or 'torch'."""
+    """Return 'cube', 'cross' (plants), 'torch' or 'layer' (snow)."""
     block = BLOCKS.get(block_id)
     return "cube" if not block else block.get("shape", "cube")
 
@@ -249,7 +336,7 @@ def opacity(block_id):
         return 0
     if is_opaque(block_id):
         return 15
-    if block_id == LEAVES:
+    if block_id in LEAF_BLOCKS:
         return 1
     return 3 if block_id in (WATER, ICE) else 0
 
@@ -257,6 +344,11 @@ def opacity(block_id):
 def is_liquid(block_id):
     """Return whether a block is water or lava."""
     return block_id in (WATER, LAVA)
+
+
+def needs_ground(block_id):
+    """Return whether a block falls off when the one below is removed."""
+    return shape(block_id) in ("cross", "layer") and block_id != COBWEB
 
 
 def is_opaque(block_id):

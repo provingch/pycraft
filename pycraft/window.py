@@ -8,7 +8,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, entities, items, renderer, shader, sky, storage
+from . import assets, blocks, entities, items, recipes, renderer, shader, sky, storage
 from .config import (
     DAY_LENGTH_SECONDS,
     FACES,
@@ -709,7 +709,7 @@ class Window(pyglet.window.Window):
         if items.is_tool(held):
             kind = items.tool_kind(held)
             mat = items.tool_material(held)
-            base = {"wood": 4, "stone": 5, "iron": 6, "diamond": 7}.get(mat, 2)
+            base = {"wood": 4, "stone": 5, "iron": 6, "diamond": 7, "gold": 4}.get(mat, 2)
             if kind == items.SWORD:
                 damage = base
             elif kind == items.AXE:
@@ -732,9 +732,9 @@ class Window(pyglet.window.Window):
                 self.hostile_mobs.remove(mob)
             except ValueError:
                 pass
-            drop = items.make_stack(items.RAW_PORKCHOP, 1, kind='item')
+            drop = items.make_stack(items.ROTTEN_FLESH, random.randint(1, 2))
             if mob.get('kind') == 'skeleton':
-                drop = items.make_stack(items.COAL, 1, kind='item')
+                drop = items.make_stack(random.choice((items.BONE, items.ARROW)), random.randint(1, 2))
             self._spawn_dropped_item((mob['pos'][0], mob['pos'][1] + 0.5, mob['pos'][2]), drop)
 
     def on_mouse_press(self, x, y, button, modifiers):
@@ -768,6 +768,8 @@ class Window(pyglet.window.Window):
             # Eat food.
             if self._try_eat():
                 return
+            if block and self.model.world.get(block) in blocks.REPLACEABLE:
+                previous = block
             self._try_place(previous)
         elif button == mouse.LEFT:
             mob = self._hit_mob()
@@ -801,6 +803,8 @@ class Window(pyglet.window.Window):
             stack['count'] -= 1
             if stack['count'] <= 0:
                 self._use_up_held()
+            if stack['id'] == items.MUSHROOM_STEW:
+                self._give_item_stack(items.make_stack(items.BOWL, 1))
         else:
             # creative: just show effect
             self.hunger = min(self.max_hunger, self.hunger + food)
@@ -815,7 +819,10 @@ class Window(pyglet.window.Window):
         # Don't place inside player.
         px, py, pz = int(round(self.position[0])), int(round(self.position[1])), int(round(self.position[2]))
         player_blocks = {(px, py, pz), (px, py - 1, pz)}
-        if previous in player_blocks:
+        if previous in player_blocks and blocks.is_solid(stack['id']):
+            return
+        below = self.model.world.get((previous[0], previous[1] - 1, previous[2]))
+        if blocks.needs_ground(stack['id']) and not blocks.is_solid(below) and below != stack['id']:
             return
         self.model.add_block(previous, stack['id'])
         if self.is_survival:
@@ -827,19 +834,63 @@ class Window(pyglet.window.Window):
         block_id = self.model.world.get(position)
         if block_id is None or not blocks.is_breakable(block_id):
             return
-        drop = blocks.block_drop(block_id)
-        self.model.remove_block(position)
-        if self.is_survival and drop:
-            if self.is_creative:
-                self._give_drop(drop)
-            else:
-                self._spawn_dropped_item(position, drop)
+        self._remove_with_plants(position, harvest=True)
         if self.is_survival:
             held = self.held_stack
             if items.is_tool(held):
                 broke = items.damage_tool(held, 1)
                 if broke:
                     self._use_up_held()
+
+    def _remove_with_plants(self, position, harvest):
+        """Remove a block and any plants standing on it, dropping their items."""
+        block_id = self.model.world[position]
+        self.model.remove_block(position)
+        if harvest and self.is_survival:
+            for drop in self._roll_drops(block_id):
+                self._spawn_dropped_item(position, drop)
+        above = (position[0], position[1] + 1, position[2])
+        plant = self.model.world.get(above)
+        if plant is not None and blocks.needs_ground(plant):
+            self._remove_with_plants(above, harvest=True)
+
+    def _roll_drops(self, block_id):
+        """Return what a block drops this time, including random amounts."""
+        chance, some = random.random(), random.randint
+
+        def item(item_id, count=1):
+            return [{'kind': items.ITEMS[item_id]['kind'], 'id': item_id, 'count': count}] if count else []
+
+        saplings = {blocks.LEAVES: blocks.OAK_SAPLING, blocks.BIRCH_LEAVES: blocks.BIRCH_SAPLING,
+                    blocks.SPRUCE_LEAVES: blocks.SPRUCE_SAPLING}
+        if block_id in saplings:
+            if chance < 0.05:
+                return [saplings[block_id]]
+            return item(items.APPLE) if block_id == blocks.LEAVES and chance < 0.07 else []
+        if block_id == blocks.GRAVEL and chance < 0.1:
+            return item(items.FLINT)
+        if block_id == blocks.TALL_GRASS:
+            # There is no farming yet, so grass gives wheat directly.
+            return item(items.WHEAT) if chance < 0.125 else []
+        if block_id == blocks.BROWN_MUSHROOM_BLOCK:
+            return [blocks.BROWN_MUSHROOM] * some(0, 2)
+        if block_id == blocks.RED_MUSHROOM_BLOCK:
+            return [blocks.RED_MUSHROOM] * some(0, 2)
+        fixed = {
+            blocks.REDSTONE_ORE: (items.REDSTONE, some(4, 5)),
+            blocks.LAPIS_ORE: (items.LAPIS, some(4, 8)),
+            blocks.CLAY: (items.CLAY_BALL, 4),
+            blocks.GLOWSTONE: (items.GLOWSTONE_DUST, some(2, 4)),
+            blocks.MELON: (items.MELON_SLICE, some(3, 7)),
+            blocks.SNOW_BLOCK: (items.SNOWBALL, 4),
+            blocks.SNOW_LAYER: (items.SNOWBALL, 1),
+            blocks.BOOKSHELF: (items.BOOK, 3),
+            blocks.COBWEB: (items.STRING, 1),
+        }.get(block_id)
+        if fixed:
+            return item(*fixed)
+        drop = blocks.block_drop(block_id)
+        return [drop] if drop else []
 
     def _drop_stack(self, drop):
         if isinstance(drop, dict):
@@ -892,19 +943,6 @@ class Window(pyglet.window.Window):
     def _draw_dropped_items(self):
         for item in self.dropped_items:
             entities.draw_dropped_item(self.gui, item, self._light_at(item['pos']))
-
-    def _give_drop(self, drop):
-        # drop can be block id, item id int (legacy), or dict stack spec.
-        if isinstance(drop, dict):
-            kind = drop.get('kind', items.KIND_BLOCK)
-            item_id = drop.get('id')
-            count = drop.get('count', 1)
-            if item_id is None:
-                return
-            self._give_item_stack(items.make_stack(item_id, count, kind=kind))
-            return
-        # int: assume block
-        self._give_item_stack(items.make_stack(drop, 1, kind=items.KIND_BLOCK))
 
     def _give_item_stack(self, stack):
         if not stack:
@@ -1009,7 +1047,7 @@ class Window(pyglet.window.Window):
                 self._break_block(self.mining_pos)
             else:
                 # Break without drop if wrong tool.
-                self.model.remove_block(self.mining_pos)
+                self._remove_with_plants(self.mining_pos, harvest=False)
             self.mining_pos = None
             self.mining_progress = 0.0
 
@@ -1354,62 +1392,22 @@ class Window(pyglet.window.Window):
         self.inventory_ui.build()
 
     def _update_craft_result(self):
-        self.craft_result = self._craft_recipe(self.craft_grid)
-
-    def _furnace_fuel_time(self, stack):
-        if not stack:
-            return 0.0
-        if stack.get('kind') == items.KIND_BLOCK:
-            bid = stack['id']
-            if bid == blocks.OAK_LOG:
-                return 15.0
-            if bid == blocks.OAK_PLANKS:
-                return 15.0
-            if bid == blocks.COAL_ORE:
-                return 80.0
-            if bid == blocks.CRAFTING_TABLE:
-                return 15.0
-        if stack.get('kind') == 'item' and stack.get('id') == items.COAL:
-            return 80.0
-        return 0.0
-
-    def _furnace_smelt_result(self, stack):
-        if not stack:
-            return None
-        if stack.get('kind') == items.KIND_BLOCK:
-            bid = stack['id']
-            if bid == blocks.COBBLESTONE:
-                return items.make_stack(blocks.STONE, 1)
-            if bid == blocks.SAND:
-                return items.make_stack(blocks.GLASS, 1)
-            if bid == blocks.IRON_ORE:
-                return items.make_stack(items.IRON_INGOT, 1, kind='item')
-            if bid == blocks.GOLD_ORE:
-                return items.make_stack(items.GOLD_INGOT, 1, kind='item')
-            if bid == blocks.CLAY:
-                return items.make_stack(blocks.BRICK, 1)
-            if bid == items.RAW_PORKCHOP:
-                return items.make_stack(items.COOKED_PORKCHOP, 1, kind='item')
-        if stack.get('kind') == 'item':
-            iid = stack['id']
-            if iid == items.RAW_PORKCHOP:
-                return items.make_stack(items.COOKED_PORKCHOP, 1, kind='item')
-        return None
+        self.craft_result = recipes.craft(self.craft_grid)
 
     def _tick_furnaces(self, dt):
         for pos, state in list(self.model.furnaces.items()):
             inp = state.get('input')
             fuel = state.get('fuel')
             out = state.get('output')
-            result = self._furnace_smelt_result(inp)
+            result = recipes.smelt(inp)
             if result is None:
                 state['cook'] = 0.0
             # consume fuel if burning needed
             if state.get('burn', 0.0) <= 0 and result is not None:
                 # can output?
                 can_output = (out is None) or (out.get('kind') == result.get('kind') and out.get('id') == result.get('id') and out.get('count', 0) < 64)
-                if can_output and self._furnace_fuel_time(fuel) > 0:
-                    state['burn_max'] = self._furnace_fuel_time(fuel)
+                if can_output and recipes.fuel_time(fuel) > 0:
+                    state['burn_max'] = recipes.fuel_time(fuel)
                     state['burn'] = state['burn_max']
                     fuel['count'] = fuel.get('count', 1) - 1
                     if fuel['count'] <= 0:
@@ -1557,128 +1555,6 @@ class Window(pyglet.window.Window):
         for mob in self.hostile_mobs:
             x, y, z = mob['pos']
             entities.draw_mob(self.gui, mob, self._light_at((x, y + 1, z)))
-
-    def _craft_recipe(self, grid):
-        # Normalize 2x2 to 3x3 for matching.
-        if len(grid) == 4:
-            g = [None] * 9
-            g[0], g[1], g[3], g[4] = grid[0], grid[1], grid[2], grid[3]
-            grid = g
-
-        def is_empty(indices):
-            return all(grid[i] is None for i in indices)
-
-        def at(i, kind, item_id):
-            s = grid[i]
-            return bool(s) and s.get('kind') == kind and s.get('id') == item_id
-
-        B = items.KIND_BLOCK
-        I = 'item'  # simple item kind
-
-        # Log -> 4 planks (any single log)
-        log_ids = {blocks.OAK_LOG}
-        for i in range(9):
-            if grid[i] and grid[i].get('kind') == B and grid[i].get('id') in log_ids:
-                if sum(1 for s in grid if s) == 1:
-                    return items.make_stack(blocks.OAK_PLANKS, 4)
-
-        # 1 plank -> nothing, but 2 planks vertical -> 4 sticks
-        for col in range(3):
-            top = col
-            mid = col + 3
-            rest = [i for i in range(9) if i not in (top, mid)]
-            if at(top, B, blocks.OAK_PLANKS) and at(mid, B, blocks.OAK_PLANKS) and is_empty(rest):
-                return items.make_stack(items.STICK, 4)
-
-        # 2x2 planks -> crafting table
-        for r in (0, 1):
-            for c in (0, 1):
-                idxs = [r*3+c, r*3+c+1, (r+1)*3+c, (r+1)*3+c+1]
-                rest = [i for i in range(9) if i not in idxs]
-                if all(at(i, B, blocks.OAK_PLANKS) for i in idxs) and is_empty(rest):
-                    return items.make_stack(blocks.CRAFTING_TABLE, 1)
-
-        # Tool recipes (3x3)
-        def match_tool(material_block, material_item_kind, result_id):
-            # pickaxe
-            pick = [0,1,2,4,7]
-            if all((at(i, B, material_block) if i in (0,1,2) else at(i, material_item_kind, items.STICK)) for i in pick) and is_empty([i for i in range(9) if i not in pick]):
-                return result_id == 'pickaxe'
-            return False
-
-        # Define material mappings.
-        mats = [
-            (B, blocks.OAK_PLANKS, 'wood'),
-            (B, blocks.COBBLESTONE, 'stone'),
-            (B, blocks.IRON_BLOCK, None), # not used
-        ]
-        # Simpler explicit patterns.
-        patterns = [
-            # Pickaxes
-            ((0,1,2,4,7), (B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, I, items.STICK, I, items.STICK), items.make_stack(items.WOODEN_PICKAXE, 1)),
-            ((0,1,2,4,7), (B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, I, items.STICK, I, items.STICK), items.make_stack(items.STONE_PICKAXE, 1)),
-            ((0,1,2,4,7), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.STICK, I, items.STICK), items.make_stack(items.IRON_PICKAXE, 1)),
-            ((0,1,2,4,7), (I, items.DIAMOND, I, items.DIAMOND, I, items.DIAMOND, I, items.STICK, I, items.STICK), items.make_stack(items.DIAMOND_PICKAXE, 1)),
-            # Axes
-            ((0,1,3,4,7), (B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, I, items.STICK, I, items.STICK), items.make_stack(items.WOODEN_AXE, 1)),
-            ((0,1,3,4,7), (B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, I, items.STICK, I, items.STICK), items.make_stack(items.STONE_AXE, 1)),
-            ((0,1,3,4,7), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.STICK, I, items.STICK), items.make_stack(items.IRON_AXE, 1)),
-            # Shovels
-            ((1,4,7), (B, blocks.OAK_PLANKS, I, items.STICK, I, items.STICK), items.make_stack(items.WOODEN_SHOVEL, 1)),
-            ((1,4,7), (B, blocks.COBBLESTONE, I, items.STICK, I, items.STICK), items.make_stack(items.STONE_SHOVEL, 1)),
-            # Swords
-            ((1,4,7), (B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, I, items.STICK), items.make_stack(items.WOODEN_SWORD, 1)),
-            ((1,4,7), (B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, I, items.STICK), items.make_stack(items.STONE_SWORD, 1)),
-            ((1,4,7), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.STICK), items.make_stack(items.IRON_SWORD, 1)),
-            # Ingots -> blocks (3x3 row)
-            ((0,1,2), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT), items.make_stack(blocks.IRON_BLOCK, 1)),
-            ((0,1,2), (I, items.GOLD_INGOT, I, items.GOLD_INGOT, I, items.GOLD_INGOT), items.make_stack(blocks.GOLD_BLOCK, 1)),
-            ((0,1,2), (I, items.DIAMOND, I, items.DIAMOND, I, items.DIAMOND), items.make_stack(blocks.DIAMOND_BLOCK, 1)),
-            # Furnace
-            ((0,1,2,3,5,6,7,8), tuple([B, blocks.COBBLESTONE] * 8), items.make_stack(blocks.FURNACE, 1)),
-        ]
-
-        # Axes can also be crafted mirrored.
-        patterns += [((2,1,5,4,7), spec, result) for idxs, spec, result in patterns
-                     if idxs == (0,1,3,4,7)]
-
-        for idxs, spec, result in patterns:
-            rest = [i for i in range(9) if i not in idxs]
-            if not is_empty(rest):
-                continue
-            ok = True
-            # spec is flat pairs (kind,id, kind,id, ...)
-            pairs = list(zip(spec[0::2], spec[1::2]))
-            if len(pairs) != len(idxs):
-                continue
-            for idx, (kind, item_id) in zip(idxs, pairs):
-                if not at(idx, kind, item_id):
-                    ok = False
-                    break
-            if ok:
-                return result
-
-        # 2x2 sand -> sandstone
-        for r in (0, 1):
-            for c in (0, 1):
-                idxs = [r*3+c, r*3+c+1, (r+1)*3+c, (r+1)*3+c+1]
-                rest = [i for i in range(9) if i not in idxs]
-                if all(at(i, B, blocks.SAND) for i in idxs) and is_empty(rest):
-                    return items.make_stack(blocks.SANDSTONE, 1)
-
-        # 2x2 cobble -> stone bricks placeholder (brick block)
-        for r in (0, 1):
-            for c in (0, 1):
-                idxs = [r*3+c, r*3+c+1, (r+1)*3+c, (r+1)*3+c+1]
-                rest = [i for i in range(9) if i not in idxs]
-                if all(at(i, B, blocks.BRICK) for i in idxs) and is_empty(rest):
-                    return items.make_stack(blocks.BRICK, 4)
-
-        # Torch: coal above stick
-        if at(4, I, items.COAL) and at(7, I, items.STICK) and is_empty([i for i in range(9) if i not in (4, 7)]):
-            return items.make_stack(blocks.TORCH, 4)
-
-        return None
 
     # ------------------------------------------------------------------
     # Drawing

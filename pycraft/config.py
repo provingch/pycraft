@@ -35,7 +35,7 @@ MODE_CREATIVE = 'creative'
 
 # Rendering / UI.
 TEXTURE_PATH = 'texture.png'
-ATLAS_GRID = 8  # 8x8 atlas (64 tiles) for Minecraft 1.0 block coverage
+ATLAS_GRID = 16  # 16x16 tiles in the atlas built from the Minecraft jar
 MENU_FONT_NAME = 'DejaVu Sans Mono'
 RENDER_DISTANCES = [2, 3, 4, 6, 8, 12]
 

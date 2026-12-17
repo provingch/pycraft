@@ -5,7 +5,7 @@ import argparse
 import pyglet
 
 from pycraft.assets import load_texture_group_from_jar, resolve_jar
-from pycraft.config import MODE_CREATIVE, MODE_SURVIVAL, SEED
+from pycraft.config import ATLAS_GRID, MODE_CREATIVE, MODE_SURVIVAL, SEED
 from pycraft.geometry import set_atlas_grid
 from pycraft.renderer import setup
 from pycraft.window import Window
@@ -26,7 +26,7 @@ def main():
     if jar_path:
         try:
             texture_group = load_texture_group_from_jar(jar_path)
-            set_atlas_grid(8)
+            set_atlas_grid(ATLAS_GRID)
             print('Texturas cargadas desde la instalación de Minecraft.')
         except Exception as exc:
             print(f'No se pudieron cargar texturas de Minecraft: {exc}')

@@ -2,7 +2,7 @@
 
 from .config import ATLAS_GRID
 
-# Mutable atlas grid so fallback texture.png (4x4) and jar atlas (8x8) both work.
+# Mutable atlas grid so fallback texture.png (4x4) and jar atlas (16x16) both work.
 _atlas_grid = ATLAS_GRID
 
 

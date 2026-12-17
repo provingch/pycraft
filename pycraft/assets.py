@@ -90,6 +90,56 @@ TEXTURE_SLOTS = {
 }
 
 
+WOOL_COLORS = ('orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray',
+               'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black')
+
+# Textures placed automatically after the slots above: name -> (older names, tint)
+EXTRA_TEXTURES = {
+    'sponge': ([], None),
+    'birch_log': (['log_birch'], None),
+    'birch_log_top': (['log_birch_top'], None),
+    'birch_leaves': (['leaves_birch'], (128, 167, 85)),
+    'birch_planks': (['planks_birch'], None),
+    'birch_sapling': (['sapling_birch'], None),
+    'spruce_log': (['log_spruce'], None),
+    'spruce_log_top': (['log_spruce_top'], None),
+    'spruce_leaves': (['leaves_spruce'], (97, 153, 97)),
+    'spruce_planks': (['planks_spruce'], None),
+    'spruce_sapling': (['sapling_spruce'], None),
+    'short_grass': (['grass', 'tallgrass'], 'grass'),
+    'fern': ([], 'grass'),
+    'dead_bush': (['deadbush'], None),
+    'cobweb': (['web'], None),
+    'sugar_cane': (['reeds'], None),
+    'carved_pumpkin': (['pumpkin_face_off'], None),
+    'jack_o_lantern': (['pumpkin_face_on'], None),
+    'note_block': (['noteblock'], None),
+    'jukebox_side': ([], None),
+    'jukebox_top': ([], None),
+    'dispenser_front': (['dispenser_front_horizontal'], None),
+    'stone_bricks': (['stonebrick'], None),
+    'mossy_stone_bricks': (['stonebrick_mossy'], None),
+    'cracked_stone_bricks': (['stonebrick_cracked'], None),
+    'brown_mushroom_block': (['mushroom_block_skin_brown'], None),
+    'red_mushroom_block': (['mushroom_block_skin_red'], None),
+}
+EXTRA_TEXTURES.update(
+    (color + '_wool', (['wool_colored_' + ('silver' if color == 'light_gray' else color)], None))
+    for color in WOOL_COLORS)
+
+_FIRST_EXTRA_ROW = 8
+_EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)
+                for i, name in enumerate(EXTRA_TEXTURES)}
+TEXTURE_SLOTS.update(
+    (_EXTRA_SLOTS[name], ([n + '.png' for n in [name] + older], tint))
+    for name, (older, tint) in EXTRA_TEXTURES.items())
+
+
+def slot(name):
+    """Return the atlas position of an extra texture."""
+    return _EXTRA_SLOTS[name]
+
+
 def _default_search_roots():
     home = Path.home()
     return [

@@ -23,7 +23,15 @@ YELLOW = (255, 255, 85, 255)
 RED = (255, 85, 85, 255)
 
 # Items whose texture name differs from their display name.
-ITEM_TEXTURE_NAMES = {items.RAW_PORKCHOP: 'porkchop'}
+ITEM_TEXTURE_NAMES = {
+    items.RAW_PORKCHOP: 'porkchop',
+    items.RAW_BEEF: 'beef',
+    items.STEAK: 'cooked_beef',
+    items.RAW_CHICKEN: 'chicken',
+    items.RAW_FISH: 'cod',
+    items.COOKED_FISH: 'cooked_cod',
+    items.SLIMEBALL: 'slime_ball',
+}
 
 
 class Gui(object):
