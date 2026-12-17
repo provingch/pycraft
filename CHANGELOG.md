@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tall grass gives seeds instead of wheat. Cane needs water next to it, and saplings need grass or dirt.
 - Mobs flash when hit, float in water and can't be hit through walls.
 - Items on the ground are no longer lost when the player dies.
+- Torches on the floor fall when the block below is removed.
 - Thin lines of another texture no longer show between blocks.
 - Chunks load a few milliseconds per tick, nearest first, instead of freezing the game when crossing a border; distant chunks are unloaded.
 - Only the 16x16x16 sections inside the camera's view are drawn, and terrain, light and meshes are much faster to build (numpy is now required).

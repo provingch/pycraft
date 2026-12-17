@@ -395,8 +395,8 @@ def selection(block_id, meta=0, links=0):
 def support(block_id, meta=0):
     """Return the offset of the cell that holds a block up, or None."""
     shape = blocks.shape(block_id)
-    if shape == 'torch' and meta:
-        return offset(meta + 1)
+    if shape == 'torch':
+        return offset(meta + 1) if meta else (0, -1, 0)
     if shape in ('ladder', 'trapdoor'):
         return offset(meta + 2)
     if shape == 'door':
