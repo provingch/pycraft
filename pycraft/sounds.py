@@ -326,6 +326,8 @@ class Sounds(object):
         driver = pyglet.media.get_audio_driver()
         # Without a sound card there is nothing to do.
         self.works = driver is not None and 'silent' not in type(driver).__module__
+        if not self.works:
+            print('No sound: this user cannot open any audio device.', file=sys.stderr)
 
     def prepare(self):
         """Make every sound now, so that none has to wait while playing."""

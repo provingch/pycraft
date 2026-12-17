@@ -391,8 +391,9 @@ class OptionsScreen(Screen):
             Button(left, top + 24, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
                    lambda: self.change(w.toggle_view_bobbing)),
             Button(left + 158, top + 24, 150,
-                   'Sound: %s' % ('%d%%' % w.options['volume'] if w.options['volume'] else 'OFF'),
-                   lambda: self.change(w.cycle_volume)),
+                   'Sound: %s' % ('No device' if not w.sounds.works else
+                                  '%d%%' % w.options['volume'] if w.options['volume'] else 'OFF'),
+                   lambda: self.change(w.cycle_volume), enabled=w.sounds.works),
             Button(self.center(), top + 120, 200, 'Done', self.back),
         ]
 
