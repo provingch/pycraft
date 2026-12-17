@@ -1,6 +1,7 @@
 """Global configuration constants."""
 
 import math
+import os
 
 TICKS_PER_SEC = 60
 
@@ -19,8 +20,22 @@ JUMP_SPEED = math.sqrt(2 * GRAVITY * MAX_JUMP_HEIGHT)
 TERMINAL_VELOCITY = 50
 PLAYER_HEIGHT = 2
 
+# World.
+WORLD_HEIGHT = 128
+SEA_LEVEL = 63
+SEED = int(os.environ.get('PYCRAFT_SEED', '1'))
+SAVE_DIR = 'saves'
+
+# Time (Minecraft-like: 20 min day)
+DAY_LENGTH_SECONDS = 20 * 60
+
+# Game modes.
+MODE_SURVIVAL = 'survival'
+MODE_CREATIVE = 'creative'
+
 # Rendering / UI.
 TEXTURE_PATH = 'texture.png'
+ATLAS_GRID = 8  # 8x8 atlas (64 tiles) for Minecraft 1.0 block coverage
 MENU_FONT_NAME = 'DejaVu Sans Mono'
 RENDER_DISTANCES = [2, 3, 4, 6, 8, 12]
 

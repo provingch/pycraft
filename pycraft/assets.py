@@ -10,18 +10,82 @@ import os
 import zipfile
 from pathlib import Path
 
+from .config import ATLAS_GRID
+
 CONFIG_PATH = Path('.pycraft_config.json')
 
-# (col, row) in the 4x4 atlas grid (bottom-left origin, same as tex_coord)
-# -> (jar_texture_name, tint_rgb_or_None)
+# (col, row) in the atlas grid (bottom-left origin, same as tex_coord)
+# -> (candidate_names, tint_rgb_or_None)
+# Candidate names support both modern and legacy Minecraft texture names.
 TEXTURE_SLOTS = {
-    (0, 0): ('grass_block_side.png', None),
-    (0, 1): ('dirt.png', None),
-    (1, 0): ('grass_block_top.png', (119, 171, 47)),
-    (1, 1): ('sand.png', None),
-    (2, 0): ('bricks.png', None),
-    (2, 1): ('stone.png', None),
-    (3, 0): ('oak_leaves.png', (102, 176, 50)),
+    # Row 0-1: original slots (kept for compatibility)
+    (0, 0): (['grass_block_side.png', 'grass_side.png'], None),
+    (0, 1): (['dirt.png'], None),
+    (1, 0): (['grass_block_top.png', 'grass_top.png'], (119, 171, 47)),
+    (1, 1): (['sand.png'], None),
+    (2, 0): (['bricks.png', 'brick.png'], None),
+    (2, 1): (['stone.png'], None),
+    (3, 0): (['oak_leaves.png', 'leaves_oak.png', 'leaves.png'], (102, 176, 50)),
+    (3, 1): (['cobblestone.png', 'stonebrick.png'], None),
+    (4, 0): (['oak_log.png', 'log_oak.png', 'tree_side.png', 'log_oak_side.png'], None),
+    (4, 1): (['oak_log_top.png', 'log_oak_top.png', 'tree_top.png'], None),
+    (5, 0): (['oak_planks.png', 'planks_oak.png', 'wood.png'], None),
+    (5, 1): (['bedrock.png'], None),
+    (6, 0): (['gravel.png'], None),
+    (6, 1): (['coal_ore.png', 'oreCoal.png'], None),
+    (7, 0): (['iron_ore.png', 'oreIron.png'], None),
+    (7, 1): (['gold_ore.png', 'oreGold.png'], None),
+    # Row 2-3
+    (0, 2): (['diamond_ore.png', 'oreDiamond.png'], None),
+    (0, 3): (['redstone_ore.png', 'oreRedstone.png'], None),
+    (1, 2): (['glass.png'], None),
+    (1, 3): (['oak_sapling.png', 'sapling_oak.png', 'sapling.png'], None),
+    (2, 2): (['water_still.png', 'water.png'], (64, 100, 255)),
+    (2, 3): (['lava_still.png', 'lava.png'], None),
+    (3, 2): (['obsidian.png'], None),
+    (3, 3): (['snow.png'], None),
+    (4, 2): (['cactus_side.png', 'cactus_side.png'], None),
+    (4, 3): (['cactus_top.png', 'cactus_top.png'], None),
+    (5, 2): (['clay.png'], None),
+    (5, 3): (['ice.png'], None),
+    (6, 2): (['sandstone_top.png', 'sandstone_top.png'], None),
+    (6, 3): (['sandstone.png', 'sandstone_side.png', 'sandstone_normal.png'], None),
+    (7, 2): (['sandstone_bottom.png', 'sandstone_bottom.png'], None),
+    (7, 3): (['netherrack.png', 'hellrock.png'], None),
+    # Row 4-5
+    (0, 4): (['soul_sand.png', 'hellsand.png'], None),
+    (0, 5): (['glowstone.png', 'lightgem.png'], None),
+    (1, 4): (['white_wool.png', 'wool_colored_white.png', 'cloth_0.png'], None),
+    (1, 5): (['brown_mushroom.png', 'mushroom_brown.png'], None),
+    (2, 4): (['red_mushroom.png', 'mushroom_red.png'], None),
+    (2, 5): (['poppy.png', 'flower_rose.png', 'rose.png'], None),
+    (3, 4): (['dandelion.png', 'flower_dandelion.png', 'flower.png'], None),
+    (3, 5): (['crafting_table_top.png', 'crafting_table_top.png', 'workbench_top.png'], None),
+    (4, 4): (['crafting_table_side.png', 'workbench_side.png'], None),
+    (4, 5): (['crafting_table_front.png', 'workbench_front.png'], None),
+    (5, 4): (['furnace_side.png', 'furnace_side.png'], None),
+    (5, 5): (['furnace_front.png', 'furnace_front.png'], None),
+    (6, 4): (['furnace_top.png', 'furnace_top.png'], None),
+    (6, 5): (['bookshelf.png', 'bookshelf.png'], None),
+    (7, 4): (['mossy_cobblestone.png', 'cobblestone_mossy.png', 'stoneMoss.png'], None),
+    (7, 5): (['spawner.png', 'mob_spawner.png'], None),
+    # Row 6-7
+    (0, 6): (['iron_block.png', 'blockIron.png'], None),
+    (0, 7): (['gold_block.png', 'blockGold.png'], None),
+    (1, 6): (['diamond_block.png', 'blockDiamond.png'], None),
+    (1, 7): (['lapis_block.png', 'blockLapis.png'], None),
+    (2, 6): (['lapis_ore.png', 'oreLapis.png'], None),
+    (2, 7): (['tnt_side.png', 'tnt_side.png'], None),
+    (3, 6): (['tnt_top.png', 'tnt_top.png'], None),
+    (3, 7): (['tnt_bottom.png', 'tnt_bottom.png'], None),
+    (4, 6): (['pumpkin_side.png', 'pumpkin_side.png'], None),
+    (4, 7): (['pumpkin_top.png', 'pumpkin_top.png'], None),
+    (5, 6): (['melon_side.png', 'melon_side.png'], None),
+    (5, 7): (['melon_top.png', 'melon_top.png'], None),
+    (6, 6): (['end_stone.png', 'end_stone.png'], None),
+    (6, 7): (['nether_bricks.png', 'nether_brick.png'], None),
+    (7, 6): (['mycelium_top.png', 'mycelium_top.png'], None),
+    (7, 7): (['mycelium_side.png', 'mycelium_side.png'], None),
 }
 
 
@@ -82,8 +146,18 @@ def _texture_prefix(zf):
 def load_config():
     if CONFIG_PATH.exists():
         try:
-            return json.loads(CONFIG_PATH.read_text())
+            raw = CONFIG_PATH.read_text().strip()
         except Exception:
+            return {}
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            # Backward compat: allow a plain path in the config file.
+            if raw.lower().endswith('.jar'):
+                return {'minecraft_jar': raw}
             return {}
     return {}
 
@@ -97,7 +171,7 @@ def configured_jar():
     jar = data.get('minecraft_jar')
     if not jar:
         return None
-    path = Path(jar).expanduser()
+    path = Path(str(jar)).expanduser()
     return path if path.exists() else None
 
 
@@ -190,9 +264,23 @@ def _apply_tint(rgba, tint):
     return out
 
 
-def build_atlas_image_data(jar_path, grid=4):
-    """Build a 4x4 texture atlas as pyglet ImageData from a Minecraft JAR."""
+def _read_texture_any(zf, prefix, names):
+    """Try multiple candidate texture names, return first found."""
+    last_error = None
+    for name in names:
+        try:
+            return _read_texture_rgba(zf, prefix, name)
+        except KeyError as exc:
+            last_error = exc
+    raise last_error
+
+
+def build_atlas_image_data(jar_path, grid=None):
+    """Build a texture atlas as pyglet ImageData from a Minecraft JAR."""
     import pyglet
+
+    if grid is None:
+        grid = ATLAS_GRID
 
     with zipfile.ZipFile(jar_path) as zf:
         prefix = _texture_prefix(zf)
@@ -202,17 +290,21 @@ def build_atlas_image_data(jar_path, grid=4):
         atlas_h = grid * tile
         atlas = bytearray(atlas_w * atlas_h * 4)
 
-        for (col, row), (name, tint) in TEXTURE_SLOTS.items():
+        for (col, row), (names, tint) in TEXTURE_SLOTS.items():
+            if col >= grid or row >= grid:
+                continue
             try:
-                tw, th, pixels = _read_texture_rgba(zf, prefix, name)
-            except KeyError:
-                fallback = name.replace('grass_block_', 'grass_').replace('bricks.png', 'brick.png')
-                tw, th, pixels = _read_texture_rgba(zf, prefix, fallback)
+                tw, th, pixels = _read_texture_any(zf, prefix, names)
+            except Exception:
+                # Missing texture: use a visible placeholder (magenta/black).
+                pixels = bytearray(tile * tile * 4)
+                for i in range(0, len(pixels), 4):
+                    checker = ((i // 4) % tile + (i // 4 // tile)) % 2
+                    pixels[i:i + 4] = (255, 0, 255, 255) if checker else (0, 0, 0, 255)
+                tw = th = tile
             if tw != tile or th != tile:
-                # Simple nearest-neighbor resize/crop to tile x tile.
                 pixels = _resize_nearest(pixels, tw, th, tile, tile)
             pixels = _apply_tint(pixels, tint)
-            # Copy into atlas (both atlas and pixels are bottom-to-top row order).
             for y in range(tile):
                 src_start = y * tile * 4
                 src_end = src_start + tile * 4

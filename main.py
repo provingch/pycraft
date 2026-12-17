@@ -3,6 +3,7 @@
 import pyglet
 
 from pycraft.assets import load_texture_group_from_jar, resolve_jar
+from pycraft.geometry import set_atlas_grid
 from pycraft.model import Model
 from pycraft.renderer import setup
 from pycraft.terrain import terrain_height
@@ -20,10 +21,14 @@ def main():
     if jar_path:
         try:
             texture_group = load_texture_group_from_jar(jar_path)
+            set_atlas_grid(8)
             print('Texturas cargadas desde la instalación de Minecraft.')
         except Exception as exc:
             print(f'No se pudieron cargar texturas de Minecraft: {exc}')
             print('Usando texture.png local.')
+            set_atlas_grid(4)
+    else:
+        set_atlas_grid(4)
 
     # Recreate the world with the selected texture source.
     window.model = Model(texture_group=texture_group)
