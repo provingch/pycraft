@@ -282,11 +282,11 @@ _def(RED_BED, "Red Bed", (slot("red_bed_foot_up"), slot("bed_down"), slot("red_b
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
     STONE: (1, "pickaxe"), COBBLESTONE: (1, "pickaxe"), BRICK: (1, "pickaxe"),
-    COAL_ORE: (1, "pickaxe"), IRON_ORE: (2, "pickaxe"), GOLD_ORE: (2, "pickaxe"),
+    COAL_ORE: (1, "pickaxe"), IRON_ORE: (2, "pickaxe"), GOLD_ORE: (3, "pickaxe"),
     DIAMOND_ORE: (3, "pickaxe"), REDSTONE_ORE: (3, "pickaxe"), LAPIS_ORE: (2, "pickaxe"),
     SANDSTONE: (1, "pickaxe"), NETHERRACK: (1, "pickaxe"), NETHER_BRICKS: (1, "pickaxe"),
     END_STONE: (1, "pickaxe"), MOSSY_COBBLESTONE: (1, "pickaxe"), FURNACE: (1, "pickaxe"),
-    IRON_BLOCK: (2, "pickaxe"), GOLD_BLOCK: (2, "pickaxe"), DIAMOND_BLOCK: (3, "pickaxe"),
+    IRON_BLOCK: (2, "pickaxe"), GOLD_BLOCK: (3, "pickaxe"), DIAMOND_BLOCK: (3, "pickaxe"),
     LAPIS_BLOCK: (2, "pickaxe"), OBSIDIAN: (4, "pickaxe"), ICE: (0, "pickaxe"),
     STONE_BRICKS: (1, "pickaxe"), MOSSY_STONE_BRICKS: (1, "pickaxe"),
     CRACKED_STONE_BRICKS: (1, "pickaxe"), DISPENSER: (1, "pickaxe"),
