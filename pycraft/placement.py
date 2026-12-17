@@ -66,9 +66,15 @@ def _meta(world, block_id, position, side, turn):
         return 0 if wet and world.get(below) in (blocks.GRASS, blocks.DIRT, blocks.SAND) else None
     if block_id in (blocks.OAK_SAPLING, blocks.BIRCH_SAPLING, blocks.SPRUCE_SAPLING):
         return 0 if world.get(below) in (blocks.GRASS, blocks.DIRT) else None
+    if block_id == blocks.REDSTONE_WIRE:
+        return 0 if blocks.is_opaque(world.get(below)) else None
+    if blocks.shape(block_id) in ('plate', 'repeater'):
+        return None if not _is_wall(world, below) else turn if block_id == blocks.REPEATER else 0
+    if blocks.shape(block_id) == 'lever' and side == (0, 1, 0):
+        return 4 + turn % 2 if _is_wall(world, below) else None
     if blocks.needs_ground(block_id):
         return 0 if _is_wall(world, below) or world.get(below) == block_id else None
-    if blocks.shape(block_id) in ('ladder', 'trapdoor'):
+    if blocks.shape(block_id) in ('ladder', 'trapdoor', 'lever', 'button'):
         # They hang from the wall aimed at.
         for t in range(4):
             if shapes.offset(t) == side and _is_wall(world, _step(position, side, -1)):
@@ -146,7 +152,7 @@ def toggle(model, position, turn):
     """Open or close a door, trapdoor or gate. Return whether it is one."""
     block_id, meta = model.world.state(position)
     shape = blocks.shape(block_id)
-    if shape not in ('door', 'trapdoor', 'gate'):
+    if shape not in ('door', 'trapdoor', 'gate') or block_id == blocks.IRON_DOOR:
         return False
     if shape == 'gate' and not meta & shapes.OPEN and (turn - meta) % 4 == 2:
         # Gates open away from the player.

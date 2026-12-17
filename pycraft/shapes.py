@@ -8,12 +8,14 @@ Directions are numbered clockwise: 0 north (-z), 1 east (+x), 2 south (+z) and
 3 west (-x).
 """
 
+import math
 from functools import lru_cache
 
 import numpy as np
 
 from . import blocks
 from .assets import slot
+from .config import FACES
 from .geometry import cross_vertices, tex_coord, torch_vertices
 
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))
@@ -24,6 +26,8 @@ FULL = (0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
 OPEN = 4
 UPPER = 8
 RIGHT_HINGE = 16
+# Held open by redstone.
+POWERED = 32
 # The half of a bed with the pillow.
 HEAD = 4
 
@@ -156,6 +160,12 @@ def parts(block_id, meta, links):
         return [box if partner is None else rotate(_px(1, 0, 0, 15, 14, 15), partner)]
     if shape == 'ladder':
         return [rotate(_px(0, 0, 14, 16, 16, 16), meta)]
+    if shape == 'button':
+        return [rotate(_px(5, 6, 15 if meta & 8 else 14, 11, 10, 16), meta)]
+    if shape == 'plate':
+        return [_px(1, 0, 1, 15, 0.5 if meta else 1, 15)]
+    if shape == 'repeater':
+        return [_px(0, 0, 0, 16, 2, 16)]
     return []
 
 
@@ -225,6 +235,69 @@ def _bed_faces(meta):
             for side, texture in sides.items()]
 
 
+def _wire_faces(meta, links):
+    """Return redstone dust: a line to each side, also up the walls (bits 4 to 7)."""
+    level = (meta + 4) // 5
+    dot, line = slot('redstone_dot_%d' % level), slot('redstone_line_%d' % level)
+    turns = _linked(links)
+    if len(turns) == 1:
+        turns.append((turns[0] + 2) % 4)
+    result = []
+    for turn in turns:
+        half = (0.0, 1 / 64.0, 0.0, 1.0, 1 / 64.0, 0.5)
+        result.append(Face(_corners(half, 0), line, _region(half, 0), 0).rotated(turn))
+        if links >> 4 + turn & 1:
+            wall = (0.0, 0.0, 1 / 64.0, 1.0, 1.0, 1 / 64.0)
+            result.append(Face(_corners(wall, 4), line, _region(wall, 4), 4).rotated(turn))
+    if len(turns) != 2 or (turns[0] - turns[1]) % 2:
+        box = (0.0, 1.3 / 64, 0.0, 1.0, 1.3 / 64, 1.0)
+        result.append(Face(_corners(box, 0), dot, _region(box, 0), 0))
+    return result
+
+
+def _moved(face, change):
+    """Apply a change of coordinates to a face and find which side it is now."""
+    corners = tuple(change(*corner) for corner in face.corners)
+    a, b, c = [np.array(corner) for corner in corners[:3]]
+    normal = np.cross(b - a, c - b)
+    side = int(np.argmax(np.array(FACES) @ normal))
+    return Face(corners, face.tile, face.region, side)
+
+
+def _stick_faces(box, tile):
+    """Return the sides and top of a torch or lever, cut from its picture."""
+    height = (box[4] - box[1]) * 16
+    return [Face(_corners(box, i), tile, _px(7, 6, 9, 8) if i == 0 else _px(7, 6, 9, 6 + height), i)
+            for i in (0, 2, 3, 4, 5)]
+
+
+def _lever_faces(meta):
+    angle = math.radians(-45 if meta & 8 else 45)
+    sin, cos = math.sin(angle), math.cos(angle)
+
+    def tilt(x, y, z):
+        y, z = y - 1 / 16.0, z - 0.5
+        return x, y * cos - z * sin + 1 / 16.0, y * sin + z * cos + 0.5
+
+    result = _box_faces(_px(5, 0, 4, 11, 3, 12), (blocks.BLOCKS[blocks.COBBLESTONE]['tex_spec'][0],) * 3)
+    result += [_moved(face, tilt) for face in _stick_faces(_px(7, 1, 7, 9, 11, 9), slot('lever'))]
+    if meta & 7 < 4:
+        # From the floor to the wall.
+        result = [_moved(face, lambda x, y, z: (x, z, 1 - y)) for face in result]
+    return [face.rotated(meta & 3) for face in result]
+
+
+def _repeater_faces(meta):
+    on = bool(meta & 16)
+    base = blocks.BLOCKS[blocks.SMOOTH_STONE]['tex_spec'][0]
+    result = _box_faces(_px(0, 0, 0, 16, 2, 16), (slot('repeater_on' if on else 'repeater'), base, base))
+    torch = slot('redstone_torch' if on else 'redstone_torch_off')
+    # The second torch moves away with the delay.
+    for z in (2, 6 + 2 * (meta >> 2 & 3)):
+        result += _stick_faces(_px(7, 2, z, 9, 7, z + 2), torch)
+    return [face.rotated(meta & 3) for face in result]
+
+
 def _linked(links):
     return [turn for turn in range(4) if links >> turn & 1]
 
@@ -239,6 +312,12 @@ def faces(block_id, meta=0, links=0):
         return _bed_faces(meta)
     if shape == 'chest':
         return _chest_faces(meta, links)
+    if shape == 'wire':
+        return _wire_faces(meta, links)
+    if shape == 'lever':
+        return _lever_faces(meta)
+    if shape == 'repeater':
+        return _repeater_faces(meta)
     if shape == 'ladder':
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
@@ -335,6 +414,11 @@ def _torch(block_id, meta, texture):
     # The stick's top is the 2x2 pixel square below its tip.
     a, b, c, d = u0 + 7 * du, v0 + 8 * dv, u0 + 9 * du, v0 + 10 * dv
     vertices, uv = torch_vertices(0, 0, 0), list(texture[:8]) * 4 + [a, b, c, b, c, d, a, d]
+    if block_id != blocks.TORCH:
+        # The picture has a glow around the stick, which is left out.
+        sticks = _stick_faces(_px(7, 0, 7, 9, 10, 9), blocks.BLOCKS[block_id]['tex_spec'][0])
+        vertices = [c - 0.5 for face in sticks for corner in face.corners for c in corner]
+        uv = [c for face in sticks for pair in face.atlas_coordinates() for c in pair]
     if meta:
         # On a wall: raised, with the bottom against the wall and leaning out.
         dx, dz = DIRECTIONS[meta - 1]
@@ -361,7 +445,7 @@ def collision(block_id, meta=0, links=0):
     if shape == 'gate':
         return () if meta & OPEN else (rotate(_px(0, 0, 6, 16, 24, 10), meta),)
     boxes = parts(block_id, meta, links)
-    if boxes:
+    if boxes and blocks.is_solid(block_id):
         return tuple(boxes)
     return (FULL,) if blocks.is_solid(block_id) else ()
 
@@ -380,6 +464,10 @@ def selection(block_id, meta=0, links=0):
         return 0.15, 0.0, 0.15, 0.85, 0.8, 0.85
     if shape == 'gate':
         return rotate(_px(0, 0, 6, 16, 16, 10), meta)
+    if shape == 'wire':
+        return _px(0, 0, 0, 16, 1, 16)
+    if shape == 'lever':
+        return _px(4, 0, 4, 12, 10, 12) if meta & 7 >= 4 else rotate(_px(5, 3, 8, 11, 13, 16), meta)
     if shape in ('crop', 'stem'):
         side = 0.0 if shape == 'crop' else 0.375
         # Easy to aim at from the start.
@@ -397,7 +485,9 @@ def support(block_id, meta=0):
     shape = blocks.shape(block_id)
     if shape == 'torch':
         return offset(meta + 1) if meta else (0, -1, 0)
-    if shape in ('ladder', 'trapdoor'):
+    if shape == 'lever' and meta & 7 >= 4:
+        return 0, -1, 0
+    if shape in ('ladder', 'trapdoor', 'lever', 'button'):
         return offset(meta + 2)
     if shape == 'door':
         return None if meta & UPPER else (0, -1, 0)
@@ -436,6 +526,40 @@ def links(world, position, block_id):
                if world.get((x + dx, y, z + dz)) in joined)
 
 
+# Blocks that redstone dust reaches out to. Repeaters only at their ends.
+WIRE_JOINS = blocks.POWER_BLOCKS - {blocks.REPEATER}
+
+
+def wired(world, position):
+    """Return the other wires connected to a wire, also one block up or down."""
+    x, y, z = position
+    found = []
+    covered = blocks.is_opaque(world.get((x, y + 1, z)))
+    for dx, dz in DIRECTIONS:
+        beside = world.get((x + dx, y, z + dz))
+        if beside == blocks.REDSTONE_WIRE:
+            found.append((x + dx, y, z + dz))
+        elif not blocks.is_opaque(beside):
+            if world.get((x + dx, y - 1, z + dz)) == blocks.REDSTONE_WIRE:
+                found.append((x + dx, y - 1, z + dz))
+        elif not covered and world.get((x + dx, y + 1, z + dz)) == blocks.REDSTONE_WIRE:
+            found.append((x + dx, y + 1, z + dz))
+    return found
+
+
+def wire_links(world, position):
+    """Return the directions a wire goes to, one bit each."""
+    x, y, z = position
+    result = 0
+    for cx, _, cz in wired(world, position):
+        result |= 1 << DIRECTIONS.index((cx - x, cz - z))
+    for turn, (dx, dz) in enumerate(DIRECTIONS):
+        beside, meta = world.state((x + dx, y, z + dz))
+        if beside in WIRE_JOINS or (beside == blocks.REPEATER and (meta - turn) % 2 == 0):
+            result |= 1 << turn
+    return result
+
+
 def collision_at(world, position):
     """Return the collision boxes of a cell of the world."""
     block_id, meta = world.state(position)
@@ -467,6 +591,8 @@ def item_faces(block_id):
                 corners = tuple((0.2 + 0.6 * x, 0.15 + 0.6 * y, 0.6 * (z + shift) - 0.1) for x, y, z in face.corners)
                 result.append(Face(corners, face.tile, face.region, face.side))
         return tuple(result)
-    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest'):
+    if shape == 'button':
+        return tuple(_box_faces(_px(5, 6, 6, 11, 10, 10), blocks.BLOCKS[block_id]['tex_spec']))
+    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater'):
         return tuple(faces(block_id))
     return None

@@ -147,7 +147,8 @@ class Mesher(object):
             solid.append(quads.ravel())
         models = np.flatnonzero(self.models[core])
         if models.size:
-            solid += self._shapes(models, core, own_meta, ids, sky, glow, origin)
+            solid += self._shapes(models, core, own_meta, ids, sky, glow, origin, opaque,
+                                  lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel())
         solid = np.concatenate(solid) if solid else None
         return solid if solid is not None and solid.size else None, water
 
@@ -231,7 +232,23 @@ class Mesher(object):
         quads[turned] = np.roll(quads[turned], -1, axis=1)
         return quads, kinds
 
-    def _shapes(self, cells, core, own_meta, ids, sky, glow, origin):
+    @staticmethod
+    def _wire_links(cells, ids, opaque, meta):
+        """Return the look bits of some wires: see ``shapes.wire_links``."""
+        here = _offset((cells & 15) + 1, (cells >> 8) + 1, (cells >> 4 & 15) + 1)
+        looks = np.zeros(cells.size, np.int64)
+        joins = np.zeros(256, bool)
+        joins[list(shapes.WIRE_JOINS)] = True
+        for turn, (dx, dz) in enumerate(shapes.DIRECTIONS):
+            beside = here + _offset(dx, 0, dz)
+            kinds, wall = ids[beside], opaque[beside]
+            climbs = wall & ~opaque[here + 324] & (ids[beside + 324] == blocks.REDSTONE_WIRE)
+            joined = joins[kinds] | climbs | (~wall & (ids[beside - 324] == blocks.REDSTONE_WIRE)) | (
+                (kinds == blocks.REPEATER) & ((meta[beside] - turn) % 2 == 0))
+            looks |= joined.astype(np.int64) << 16 + turn | climbs.astype(np.int64) << 20 + turn
+        return looks
+
+    def _shapes(self, cells, core, own_meta, ids, sky, glow, origin, opaque, get_meta):
         """Return the vertices of blocks that are not cubes, grouped by look."""
         kinds = core.ravel()[cells]
         looks = kinds.astype(np.int64) | own_meta.ravel()[cells].astype(np.int64) << 8
@@ -242,6 +259,9 @@ class Mesher(object):
             for turn, (dx, dz) in enumerate(shapes.DIRECTIONS):
                 joined = shapes.JOINS[kinds[linking], ids[around + _offset(dx, 0, dz)]]
                 looks[linking] |= joined.astype(np.int64) << 16 + turn
+        wires = np.flatnonzero(kinds == blocks.REDSTONE_WIRE)
+        if wires.size:
+            looks[wires] |= self._wire_links(cells[wires], ids, opaque, get_meta())
         result = []
         for look in np.unique(looks).tolist():
             vertices, uv, shades = shapes.mesh(look & 255, look >> 8 & 255, look >> 16)

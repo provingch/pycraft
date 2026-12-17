@@ -127,6 +127,15 @@ FARMLAND = 192
 WHEAT_CROP = 193
 PUMPKIN_STEM = 194
 MELON_STEM = 195
+REDSTONE_WIRE = 196
+REDSTONE_TORCH = 197
+REDSTONE_TORCH_OFF = 198
+LEVER = 199
+STONE_BUTTON = 200
+STONE_PLATE = 201
+WOODEN_PLATE = 202
+REPEATER = 203
+IRON_DOOR = 204
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -289,8 +298,31 @@ _def(WHEAT_CROP, "Wheat Crops", (slot("wheat_stage7"),) * 3, solid=False, transp
 _def(PUMPKIN_STEM, "Pumpkin Stem", (slot("pumpkin_stem"),) * 3, solid=False, transparent=True, hardness=0.0,
      shape="stem")
 _def(MELON_STEM, "Melon Stem", (slot("melon_stem"),) * 3, solid=False, transparent=True, hardness=0.0, shape="stem")
-# They only come from tools and seeds.
-NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM))
+_def(REDSTONE_WIRE, "Redstone Wire", (slot("redstone_dot_0"),) * 3, solid=False, transparent=True, hardness=0.0,
+     drop={"kind": "item", "id": 109, "count": 1}, shape="wire")
+_def(REDSTONE_TORCH, "Redstone Torch", (slot("redstone_torch"),) * 3, solid=False, transparent=True, hardness=0.0,
+     luminous=7, shape="torch")
+_def(REDSTONE_TORCH_OFF, "Redstone Torch", (slot("redstone_torch_off"),) * 3, solid=False, transparent=True,
+     hardness=0.0, drop=REDSTONE_TORCH, shape="torch")
+_def(LEVER, "Lever", (slot("lever"),) * 3, solid=False, transparent=True, hardness=0.5, shape="lever")
+_def(STONE_BUTTON, "Stone Button", BLOCKS[STONE]["tex_spec"], solid=False, transparent=True, hardness=0.5,
+     shape="button")
+_def(STONE_PLATE, "Stone Pressure Plate", BLOCKS[STONE]["tex_spec"], solid=False, transparent=True, hardness=0.5,
+     shape="plate")
+_def(WOODEN_PLATE, "Wooden Pressure Plate", BLOCKS[OAK_PLANKS]["tex_spec"], solid=False, transparent=True,
+     hardness=0.5, shape="plate")
+_def(REPEATER, "Redstone Repeater", (slot("repeater"),) * 3, solid=False, transparent=True, hardness=0.0,
+     shape="repeater")
+_def(IRON_DOOR, "Iron Door", (slot("iron_door_top"), slot("iron_door_bottom"), slot("iron_door_bottom")),
+     transparent=True, hardness=5.0, shape="door")
+# Placed by tools, seeds and other items, or only seen in the world.
+NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF))
+# Blocks that give redstone power, and the cells that can notice: up to two
+# away, as power goes through blocks.
+POWER_BLOCKS = frozenset((REDSTONE_WIRE, REDSTONE_TORCH, REDSTONE_TORCH_OFF, LEVER, STONE_BUTTON, STONE_PLATE,
+                          WOODEN_PLATE, REPEATER))
+POWER_REACH = tuple((dx, dy, dz) for dx in range(-2, 3) for dy in range(-2, 3) for dz in range(-2, 3)
+                    if abs(dx) + abs(dy) + abs(dz) <= 2)
 
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
@@ -307,6 +339,7 @@ _PICKAXE_BLOCKS = {
     COBBLESTONE_SLAB: (1, "pickaxe"), BRICK_SLAB: (1, "pickaxe"), STONE_BRICK_SLAB: (1, "pickaxe"),
     COBBLESTONE_STAIRS: (1, "pickaxe"), BRICK_STAIRS: (1, "pickaxe"), STONE_BRICK_STAIRS: (1, "pickaxe"),
     NETHER_BRICK_STAIRS: (1, "pickaxe"), NETHER_BRICK_FENCE: (1, "pickaxe"), IRON_BARS: (1, "pickaxe"),
+    STONE_PLATE: (1, "pickaxe"), IRON_DOOR: (1, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),
@@ -426,7 +459,7 @@ def is_liquid(block_id):
 
 def needs_ground(block_id):
     """Return whether a block falls off when the one below is removed."""
-    return shape(block_id) in ("cross", "layer", "crop", "stem") and block_id != COBWEB
+    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater") and block_id != COBWEB
 
 
 def is_opaque(block_id):

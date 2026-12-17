@@ -45,6 +45,7 @@ from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldS
 from .generator import GENERATOR
 from .mobs import Mobs
 from .model import Model
+from .redstone import Redstone
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
@@ -56,6 +57,7 @@ PANORAMA_RADIUS = 2
 
 # How far the player can hit.
 MOB_REACH = 4.0
+TNT_POWER = 4.0
 
 # Blocks per second on a ladder.
 CLIMBING_SPEED = 3.0
@@ -152,6 +154,9 @@ class Window(pyglet.window.Window):
         self.mobs = Mobs(self)
         self.fluids = Fluids(self)
         self.farming = Farming(self)
+        self.redstone = Redstone(self)
+        # Lit TNT: position, vertical speed and seconds left.
+        self.lit_tnt = []
         self.air = MAX_AIR
         self.dropped_items = []
         # Sand and gravel in the air: cell center, block ID and speed.
@@ -251,6 +256,8 @@ class Window(pyglet.window.Window):
             self.model.chests = save_data['chests']
             self.mobs.load(save_data.get('mobs', {}))
             self.fluids.load(save_data.get('fluids', []))
+            self.redstone.load(save_data.get('redstone', []))
+            self.lit_tnt = save_data.get('tnt', [])
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
@@ -478,7 +485,7 @@ class Window(pyglet.window.Window):
             self._tick_falling(0.1)
         try:
             storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state(),
-                               self.mobs.state(), self.fluids.state())
+                               self.mobs.state(), self.fluids.state(), self.redstone.state(), self.lit_tnt)
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -575,6 +582,8 @@ class Window(pyglet.window.Window):
         self._tick_furnaces(dt)
         self._tick_falling(dt)
         self.fluids.tick(dt)
+        self.redstone.tick(dt)
+        self._tick_tnt(dt)
         self.farming.tick(dt)
         self.mobs.tick(dt)
         self._tick_dropped_items(dt)
@@ -680,7 +689,7 @@ class Window(pyglet.window.Window):
         x, y, z = self.position
         before_y = y
         moved, wall, landed, climbed = physics.walk(
-            self.model.world, *self._body(), (dx, dy, dz), self.on_ground)
+            self.model.world, *self.body(), (dx, dy, dz), self.on_ground)
         self.position = (x + moved[0], y + moved[1], z + moved[2])
         self.on_ground = landed
         if landed and self.dy < -1:
@@ -717,7 +726,7 @@ class Window(pyglet.window.Window):
 
     def _can_leave(self, dx, dz):
         """Return whether there is room and air above the shore ahead."""
-        low, high = self._body()
+        low, high = self.body()
         ahead = math.hypot(dx, dz) or 1.0
         by = dx / ahead * 0.2, 1.0, dz / ahead * 0.2
         low, high = [[c + b for c, b in zip(corner, by)] for corner in (low, high)]
@@ -824,7 +833,7 @@ class Window(pyglet.window.Window):
         self._show_message('Your home bed was missing or obstructed')
         return None
 
-    def _body(self):
+    def body(self):
         """Return the corners of the space the player takes up."""
         return physics.body(self.position, PLAYER_HALF_WIDTH, PLAYER_FEET, PLAYER_HEAD)
 
@@ -896,6 +905,8 @@ class Window(pyglet.window.Window):
                     return
                 if target == blocks.RED_BED:
                     self._lie_down(block)
+                    return
+                if self.redstone.use(block):
                     return
                 if placement.toggle(self.model, block, self._facing()):
                     return
@@ -973,7 +984,7 @@ class Window(pyglet.window.Window):
 
     def is_player_in(self, cells):
         """Return whether the player takes up part of some cells."""
-        low, high = self._body()
+        low, high = self.body()
         return any(all(low[a] < cell[a] + 0.5 and high[a] > cell[a] - 0.5 for a in range(3)) for cell in cells)
 
     def _try_eat(self):
@@ -999,13 +1010,16 @@ class Window(pyglet.window.Window):
 
     def _try_place(self, target, previous):
         stack = self.held_stack
-        if not items.is_placeable_block(stack):
-            return
+        block_id = items.PLACES.get(stack['id']) if stack else None
+        if block_id is None:
+            if not items.is_placeable_block(stack):
+                return
+            block_id = stack['id']
         world = self.model.world
-        cells = placement.plan(world, stack['id'], target, previous, self._facing())
+        cells = placement.plan(world, block_id, target, previous, self._facing())
         if cells is None:
             return
-        low, high = self._body()
+        low, high = self.body()
         for (x, y, z), block_id, meta in cells:
             for box in shapes.collision(block_id, meta):
                 corners = [c - 0.5 + b for c, b in zip((x, y, z) * 2, box)]
@@ -1054,14 +1068,16 @@ class Window(pyglet.window.Window):
         world = self.model.world
         cells = explosion.broken_cells(world, center, power, random)
         hits = [(mob, explosion.impact(world, center, power, *self.mobs.body(mob))) for mob in self.mobs.all]
-        hit = explosion.impact(world, center, power, *self._body())
+        hit = explosion.impact(world, center, power, *self.body())
         self.explosions.append({'age': 0.0, 'puffs': [
             tuple(c + random.uniform(-power, power) * 0.6 for c in center) + (
                 random.uniform(0.6, 1.4), random.uniform(0.5, 1.0))
             for _ in range(14)]})
         dropped = len(self.dropped_items)
         for cell in cells:
-            if cell in world:
+            if world.get(cell) == blocks.TNT:
+                self.ignite(cell, random.uniform(0.5, 1.5))
+            elif cell in world:
                 # Most of the blocks are lost, but never what chests hold.
                 self.remove_block(cell, harvest=random.random() < 0.3)
         self._merge_drops(dropped)
@@ -1074,6 +1090,27 @@ class Window(pyglet.window.Window):
         if hit > 0:
             self.dy = max(self.dy, hit * 8)
             self.damage_player(explosion.damage(hit, power), ignore_cooldown=True)
+
+    def ignite(self, cell, fuse=4.0):
+        """Light a block of TNT."""
+        self.remove_block(cell, harvest=False)
+        self.lit_tnt.append({'pos': [float(c) for c in cell], 'speed': 3.0, 'fuse': fuse})
+
+    def _tick_tnt(self, dt):
+        for tnt in list(self.lit_tnt):
+            if not self.model.is_loaded(normalize(tnt['pos'])):
+                continue
+            tnt['fuse'] -= dt
+            if tnt['fuse'] <= 0:
+                self.lit_tnt.remove(tnt)
+                self.explode(tuple(tnt['pos']), TNT_POWER)
+                continue
+            tnt['speed'] = max(tnt['speed'] - GRAVITY * dt, -TERMINAL_VELOCITY)
+            fall = tnt['speed'] * dt
+            moved = physics.move(self.model.world, *physics.body(tnt['pos'], 0.49, 0.5, 0.48), (0, fall, 0))
+            tnt['pos'][1] += moved[1]
+            if moved[1] != fall:
+                tnt['speed'] = 0.0
 
     def _merge_drops(self, first):
         """Join equal items dropped since ``first``, to have fewer of them."""
@@ -1095,6 +1132,7 @@ class Window(pyglet.window.Window):
         world = self.model.world
         cells, self.model.disturbed = self.model.disturbed, set()
         self.fluids.wake(cells)
+        self.redstone.wake(cells)
         for x, y, z in cells:
             block_id = world.get((x, y, z))
             if blocks.is_gravity(block_id) and y > 0 and self._is_gap((x, y - 1, z)):
@@ -1679,6 +1717,8 @@ class Window(pyglet.window.Window):
         self._draw_dropped_items()
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
+        for tnt in self.lit_tnt:
+            entities.draw_tnt(self.gui, tnt, self._light_at(tnt['pos']))
         for smoke in self.explosions:
             entities.draw_explosion(self.gui, smoke, self.rotation)
         renderer.draw_translucent(self.model, daylight)

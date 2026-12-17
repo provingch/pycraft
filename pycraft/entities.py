@@ -201,6 +201,22 @@ def draw_falling_block(gui, block, light):
     glPopMatrix()
 
 
+def draw_tnt(gui, tnt, light):
+    """Draw lit TNT, which flashes and swells at the end."""
+    x, y, z = tnt['pos']
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    size = 1.0 + max(0.0, 0.5 - tnt['fuse']) * 0.6
+    glScalef(size, size, size)
+    if int(tnt['fuse'] * 4) % 2:
+        _begin(None)
+        _draw_faces(_box_faces(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5), None, (1.0, 1.0, 1.0))
+        _end(None)
+    else:
+        draw_stack(gui, {'kind': 'block', 'id': blocks.TNT}, light)
+    glPopMatrix()
+
+
 def draw_hand(gui, stack, bob_amount, bob_phase, swing, light):
     """Draw the held item, or the arm, in front of the camera.
 

@@ -23,7 +23,8 @@ YELLOW = (255, 255, 85, 255)
 RED = (255, 85, 85, 255)
 
 # Blocks with their own item sprite.
-BLOCK_SPRITES = {blocks.OAK_DOOR: 'item/oak_door'}
+BLOCK_SPRITES = {blocks.OAK_DOOR: 'item/oak_door', blocks.IRON_DOOR: 'item/iron_door',
+                 blocks.REPEATER: 'item/repeater'}
 
 # Items whose texture name differs from their display name.
 ITEM_TEXTURE_NAMES = {

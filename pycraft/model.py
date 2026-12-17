@@ -262,7 +262,8 @@ class Model(object):
         self.load_chunk((x >> 4, z >> 4))
         self._track(position, block_id | meta << 8)
         chunk, index = self.world.locate(position)
-        same = chunk.blocks[index] == block_id
+        old = chunk.blocks[index]
+        same = old == block_id
         if not same:
             self.furnaces.pop(position, None)
             self.chests.pop(position, None)
@@ -271,6 +272,8 @@ class Model(object):
 
         self.disturbed.add(position)
         self.disturbed.update((x + dx, y + dy, z + dz) for dx, dy, dz in FACES)
+        if not blocks.POWER_BLOCKS.isdisjoint((old, block_id)):
+            self.disturbed.update((x + dx, y + dy, z + dz) for dx, dy, dz in blocks.POWER_REACH)
         self._mark((chunk, index), sections)
         if same:
             # Light does not depend on the state.

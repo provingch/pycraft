@@ -29,6 +29,8 @@
 - **Creative:** flight, instant mining and every block and item at hand.
 - **Farming:** till the ground near water and grow wheat, pumpkins and melons.
   Saplings turn into trees.
+- **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
+  open doors and light TNT.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
   wool.
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
@@ -36,8 +38,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: redstone, enchanting, the
-Nether, sound and multiplayer.
+Not there yet: pistons, enchanting, the Nether, sound and multiplayer.
 
 ## Quick start
 
@@ -79,7 +80,7 @@ alike.
 | `W` `A` `S` `D` | Move; walk into a ladder to climb it |
 | Mouse | Look around |
 | Left click | Break a block or attack |
-| Right click | Place a block, eat, shear a sheep, till, sow, fill or empty a bucket, or use a door, bed, chest, furnace or crafting table |
+| Right click | Place a block, eat, shear a sheep, till, sow, fill or empty a bucket, or use a door, lever, bed, chest, furnace or crafting table |
 | `Space` | Jump, or swim up |
 | `Shift` | Sprint |
 | `Tab` | Fly (creative only) |
@@ -115,6 +116,7 @@ pycraft/
   gui.py           2D drawing: font, sprites, buttons and item icons
   fluids.py        Flowing water and lava
   farming.py       Crops, trees and grass that grow
+  redstone.py      Wires, switches, torches and repeaters
   mobs.py          Animals and monsters: spawning, movement, drops
   explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob

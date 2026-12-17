@@ -62,6 +62,13 @@ SHAPED += [
 SHAPED += [
     ((' I', 'I '), {'I': i.IRON_INGOT}, i.SHEARS, 1),
     (('I I', ' I '), {'I': i.IRON_INGOT}, i.BUCKET, 1),
+    (('R', 'S'), {'R': i.REDSTONE, 'S': i.STICK}, b.REDSTONE_TORCH, 1),
+    (('S', 'C'), {'S': i.STICK, 'C': b.COBBLESTONE}, b.LEVER, 1),
+    (('S', 'S'), {'S': b.STONE}, b.STONE_BUTTON, 1),
+    (('SS',), {'S': b.STONE}, b.STONE_PLATE, 1),
+    (('PP',), {'P': PLANKS}, b.WOODEN_PLATE, 1),
+    (('TRT', 'SSS'), {'T': b.REDSTONE_TORCH, 'R': i.REDSTONE, 'S': b.STONE}, b.REPEATER, 1),
+    (('II', 'II', 'II'), {'I': i.IRON_INGOT}, b.IRON_DOOR, 1),
 ]
 
 # Ingots and gems <-> storage blocks.

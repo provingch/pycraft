@@ -225,6 +225,8 @@ for _id, _name in (
 for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
     ITEMS[_id]["max_stack"] = 1
 
+# Items that become a block with another ID.
+PLACES = {REDSTONE: blocks.REDSTONE_WIRE}
 # Full bucket -> the liquid in it.
 BUCKETS = {WATER_BUCKET: blocks.WATER, LAVA_BUCKET: blocks.LAVA}
 

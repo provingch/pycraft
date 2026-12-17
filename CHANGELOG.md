@@ -58,6 +58,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Swimming, currents, drowning and a murky view underwater.
 - Farming: hoes, farmland that stays wet near water, wheat, pumpkins, melons and bone meal.
 - Saplings grow into trees, cane and cactus get taller, and grass spreads over dirt.
+- Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
+- Redstone lights TNT, which sets off the TNT around it.
 
 ### Changed
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.

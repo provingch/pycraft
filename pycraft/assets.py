@@ -164,6 +164,19 @@ EXTRA_TEXTURES.update({
     'melon_stem': (['melon_stem_disconnected'], (110, 170, 50)),
 })
 EXTRA_TEXTURES.update(('wheat_stage%d' % n, (['wheat_stage_%d' % n], None)) for n in range(8))
+EXTRA_TEXTURES.update({
+    'redstone_torch': (['redstone_torch_on'], None),
+    'redstone_torch_off': ([], None),
+    'lever': ([], None),
+    'repeater': (['repeater_off'], None),
+    'repeater_on': ([], None),
+    'iron_door_bottom': (['door_iron_lower'], None),
+    'iron_door_top': (['door_iron_upper'], None),
+})
+# Redstone dust without power, weak, medium and strong.
+for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 10))):
+    EXTRA_TEXTURES['redstone_dot_%d' % _level] = (['redstone_dust_dot', 'redstone_dust_cross'], _tint)
+    EXTRA_TEXTURES['redstone_line_%d' % _level] = (['redstone_dust_line0', 'redstone_dust_line'], _tint)
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)
