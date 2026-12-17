@@ -11,13 +11,15 @@ class HUD(object):
     def __init__(self, gui):
         self.gui = gui
 
-    def draw(self, inventory, selected, health=None, hunger=None, item_name=None):
+    def draw(self, inventory, selected, health=None, hunger=None, item_name=None, air=None):
         """Draw the crosshair and the bars. Creative passes no health/hunger."""
         self._draw_crosshair()
         self._draw_hotbar(inventory, selected)
         if health is not None:
             self._draw_bar('heart/container', 'heart/full', 'heart/half', health, (220, 30, 30, 255), False)
             self._draw_bar('food_empty', 'food_full', 'food_half', hunger, (190, 120, 50, 255), True)
+        if air is not None:
+            self._draw_bar('air_empty', 'air', 'air', air, (110, 170, 240, 255), True, 40)
         if item_name:
             self.gui.text(item_name, self.gui.width / 2, 34 if health is None else 46, align='center')
 
@@ -42,7 +44,7 @@ class HUD(object):
         for i, stack in enumerate(inventory[:HOTBAR_SLOTS]):
             gui.stack(stack, x0 + 3 + i * 20, 3)
 
-    def _draw_bar(self, empty, full, half, value, color, from_right):
+    def _draw_bar(self, empty, full, half, value, color, from_right, y=30):
         """Draw ten icons worth two points each."""
         gui = self.gui
         value = int(-(-value // 1))
@@ -50,13 +52,13 @@ class HUD(object):
         for i in range(10):
             x = gui.width / 2 + 82 - i * 8 if from_right else gui.width / 2 - 91 + i * 8
             points = value - i * 2
-            if gui.sprite(folder + empty, x, 30):
+            if gui.sprite(folder + empty, x, y):
                 if points >= 1:
-                    gui.sprite(folder + (full if points >= 2 else half), x, 30)
+                    gui.sprite(folder + (full if points >= 2 else half), x, y)
             else:
-                gui.rect(x, 30, 7, 7, (40, 40, 40, 255))
+                gui.rect(x, y, 7, 7, (40, 40, 40, 255))
                 if points >= 1:
-                    gui.rect(x, 30, 7 if points >= 2 else 3.5, 7, color)
+                    gui.rect(x, y, 7 if points >= 2 else 3.5, 7, color)
 
     def draw_mining_bar(self, progress):
         """Progress bar used when the JAR's crack textures are missing."""

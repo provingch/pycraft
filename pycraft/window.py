@@ -11,12 +11,15 @@ from pyglet.window import key, mouse
 from . import assets, blocks, entities, explosion, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
 from .config import (
     CHEST_SLOTS,
+    CURRENT_SPEED,
     DAY_LENGTH_SECONDS,
     FACES,
     FLYING_SPEED,
     GRAVITY,
     INVENTORY_SLOTS,
     JUMP_SPEED,
+    LEAP_SPEED,
+    MAX_AIR,
     MODE_CREATIVE,
     MODE_SURVIVAL,
     EYE_OFFSET,
@@ -26,11 +29,14 @@ from .config import (
     RENDER_DISTANCES,
     SEA_LEVEL,
     SEED,
+    SINK_SPEED,
+    SWIM_SPEED,
     TERMINAL_VELOCITY,
     TEXTURE_PATH,
     TICKS_PER_SEC,
     WALKING_SPEED,
 )
+from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
@@ -122,6 +128,8 @@ class Window(pyglet.window.Window):
         self.mode = mode
         self.flying = False
         self.strafe = [0, 0]
+        # Whether the jump key is held, to swim up.
+        self.jumping = False
         self.position = (0, 0, 0)
         self.rotation = (0, 0)
         self.on_ground = False
@@ -141,6 +149,8 @@ class Window(pyglet.window.Window):
         self.regen_timer = 0.0
         self.starve_timer = 0.0
         self.mobs = Mobs(self)
+        self.fluids = Fluids(self)
+        self.air = MAX_AIR
         self.dropped_items = []
         # Sand and gravel in the air: cell center, block ID and speed.
         self.falling_blocks = []
@@ -202,6 +212,7 @@ class Window(pyglet.window.Window):
         self.mouse_buttons.clear()
         self.strafe = [0, 0]
         self.sprinting = False
+        self.jumping = False
         self.bob_amount = 0.0
         self.mining_pos = None
         self.mining_progress = 0.0
@@ -237,6 +248,7 @@ class Window(pyglet.window.Window):
             self.model.furnaces = save_data['furnaces']
             self.model.chests = save_data['chests']
             self.mobs.load(save_data.get('mobs', {}))
+            self.fluids.load(save_data.get('fluids', []))
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
@@ -464,7 +476,7 @@ class Window(pyglet.window.Window):
             self._tick_falling(0.1)
         try:
             storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state(),
-                               self.mobs.state())
+                               self.mobs.state(), self.fluids.state())
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -560,6 +572,7 @@ class Window(pyglet.window.Window):
             self.swing = 1.0
         self._tick_furnaces(dt)
         self._tick_falling(dt)
+        self.fluids.tick(dt)
         self.mobs.tick(dt)
         self._tick_dropped_items(dt)
         for smoke in self.explosions:
@@ -572,6 +585,7 @@ class Window(pyglet.window.Window):
             self.attack_cooldown = max(0.0, self.attack_cooldown - dt)
             if self.position[1] < -10:
                 self._respawn()
+            self._tick_breath(dt)
             # Hunger drain
             if moving:
                 self.hunger = max(0.0, self.hunger - dt * 0.01)
@@ -632,13 +646,25 @@ class Window(pyglet.window.Window):
         if self.sprinting:
             speed *= 1.8
         d = dt * speed
+        x, y, z = self.position
+        waist = (x, y - PLAYER_FEET + 0.4, z)
+        liquid = None if self.flying else self.fluids.depth(waist)[0]
+        if liquid:
+            d *= 0.5 if liquid == blocks.WATER else 0.3
         dx, dy, dz = self.get_motion_vector()
         dx, dy, dz = dx * d, dy * d, dz * d
 
         if not self.flying:
-            self.dy -= dt * GRAVITY
-            self.dy = max(self.dy, -TERMINAL_VELOCITY)
-            x, y, z = self.position
+            if liquid:
+                # Liquids slow down the fall and any other movement.
+                wanted = SWIM_SPEED if self.jumping else -SINK_SPEED
+                self.dy += (wanted - self.dy) * min(1.0, dt * 6)
+                pull = self.fluids.current(waist)
+                dx, dz = dx + pull[0] * CURRENT_SPEED * dt, dz + pull[1] * CURRENT_SPEED * dt
+                self.fall_start_y = None
+            else:
+                self.dy -= dt * GRAVITY
+                self.dy = max(self.dy, -TERMINAL_VELOCITY)
             climbing = self.model.world.get(normalize((x, y - PLAYER_FEET + 0.01, z))) == blocks.LADDER
             if climbing:
                 self.dy = max(self.dy, -CLIMBING_SPEED)
@@ -657,6 +683,9 @@ class Window(pyglet.window.Window):
         if climbing and wall:
             # Walking into a ladder climbs it.
             self.dy = CLIMBING_SPEED
+        elif liquid and wall and self.jumping and self._can_leave(dx, dz):
+            # Out of the water, onto the shore.
+            self.dy = LEAP_SPEED
         elif landed or moved[1] < dy:
             self.dy = 0
         # The eyes climb steps smoothly.
@@ -680,6 +709,24 @@ class Window(pyglet.window.Window):
         else:
             self.fall_start_y = None
 
+    def _can_leave(self, dx, dz):
+        """Return whether there is room and air above the shore ahead."""
+        low, high = self._body()
+        ahead = math.hypot(dx, dz) or 1.0
+        by = dx / ahead * 0.2, 1.0, dz / ahead * 0.2
+        low, high = [[c + b for c, b in zip(corner, by)] for corner in (low, high)]
+        return physics.is_free(self.model.world, low, high) and self.fluids.depth(
+            (self.position[0], low[1] + 0.2, self.position[2]))[0] is None
+
+    def _tick_breath(self, dt):
+        if self.fluids.depth(self.eye_position)[0] != blocks.WATER:
+            self.air = MAX_AIR
+            return
+        self.air -= dt
+        if self.air <= -1.0:
+            self.air = 0.0
+            self.damage_player(2, ignore_cooldown=True)
+
     def damage_player(self, amount, ignore_cooldown=False):
         if self.is_creative or amount <= 0:
             return
@@ -697,6 +744,7 @@ class Window(pyglet.window.Window):
     def _respawn(self):
         self.health = self.max_health
         self.hunger = self.max_hunger
+        self.air = MAX_AIR
         self.dy = 0
         self.hurt_cooldown = 0.0
         self.attack_cooldown = 0.0
@@ -845,6 +893,8 @@ class Window(pyglet.window.Window):
                     return
                 if placement.toggle(self.model, block, self._facing()):
                     return
+            if self._use_bucket(vector, block, previous):
+                return
             # Eat food.
             if self._try_eat():
                 return
@@ -865,6 +915,31 @@ class Window(pyglet.window.Window):
             self.mining_pos = None
             self.mining_progress = 0.0
             self.mining_target_hardness = 0.0
+
+    def _use_bucket(self, vector, target, previous):
+        """Fill or empty the held bucket. Return whether it is one."""
+        held = self.held_stack
+        item_id = held['id'] if held else None
+        world = self.model.world
+        if item_id == items.BUCKET:
+            source, _ = self.model.hit_test(self.eye_position, vector, sources=True)
+            liquid = world.get(source) if source else None
+            full = [bucket for bucket, inside in items.BUCKETS.items() if inside == liquid]
+            if not full:
+                return True
+            self.model.remove_block(source)
+            result = full[0]
+        elif item_id in items.BUCKETS:
+            cells = placement.plan(world, items.BUCKETS[item_id], target, previous, self._facing())
+            if cells is None:
+                return True
+            self.model.add_block(*cells[0])
+            result = items.BUCKET
+        else:
+            return False
+        if self.is_survival:
+            self.inventory[self.selected_slot] = items.make_stack(result)
+        return True
 
     def _try_eat(self):
         stack = self.held_stack
@@ -917,11 +992,11 @@ class Window(pyglet.window.Window):
         block_id = self.model.world.get(position)
         if block_id is None or not blocks.is_breakable(block_id):
             return
-        self._remove_block(position, harvest=True)
+        self.remove_block(position, harvest=True)
         if self.is_survival:
             self._wear_held()
 
-    def _remove_block(self, position, harvest):
+    def remove_block(self, position, harvest):
         """Remove a block and whatever it was holding up, dropping their items."""
         block_id, meta = self.model.world.state(position)
         for stack in self.model.contents(position):
@@ -932,12 +1007,12 @@ class Window(pyglet.window.Window):
                 self._spawn_dropped_item(position, drop)
         half = placement.other_half(position, block_id, meta)
         if half is not None and self.model.world.get(half) == block_id:
-            self._remove_block(half, harvest=False)
+            self.remove_block(half, harvest=False)
         for face in FACES:
             beside = tuple(p + d for p, d in zip(position, face))
             held = shapes.support(*self.model.world.state(beside))
             if held is not None and tuple(p + d for p, d in zip(beside, held)) == position:
-                self._remove_block(beside, harvest=True)
+                self.remove_block(beside, harvest=True)
 
     def explode(self, center, power):
         """Break blocks and hurt everyone around a point."""
@@ -953,7 +1028,7 @@ class Window(pyglet.window.Window):
         for cell in cells:
             if cell in world:
                 # Most of the blocks are lost, but never what chests hold.
-                self._remove_block(cell, harvest=random.random() < 0.3)
+                self.remove_block(cell, harvest=random.random() < 0.3)
         self._merge_drops(dropped)
         for cell in (self.active_chest or []) + [self.active_furnace_pos]:
             if cell is not None and cell not in world and self.inventory_ui.open:
@@ -984,10 +1059,11 @@ class Window(pyglet.window.Window):
         """Drop sand and gravel that lost their support and move the ones falling."""
         world = self.model.world
         cells, self.model.disturbed = self.model.disturbed, set()
+        self.fluids.wake(cells)
         for x, y, z in cells:
             block_id = world.get((x, y, z))
             if blocks.is_gravity(block_id) and y > 0 and self._is_gap((x, y - 1, z)):
-                self._remove_block((x, y, z), harvest=False)
+                self.remove_block((x, y, z), harvest=False)
                 self.falling_blocks.append({'id': block_id, 'pos': (x, float(y), z), 'speed': 0.0})
         for block in list(self.falling_blocks):
             x, y, z = block['pos']
@@ -1207,7 +1283,7 @@ class Window(pyglet.window.Window):
                 self._break_block(self.mining_pos)
             else:
                 # Break without drop if wrong tool.
-                self._remove_block(self.mining_pos, harvest=False)
+                self.remove_block(self.mining_pos, harvest=False)
             self.mining_pos = None
             self.mining_progress = 0.0
 
@@ -1241,6 +1317,7 @@ class Window(pyglet.window.Window):
             self.keys_down.add(symbol)
             self._update_strafe()
         elif symbol == key.SPACE:
+            self.jumping = True
             if self.on_ground:
                 self.dy = JUMP_SPEED
         elif symbol == key.LSHIFT or symbol == key.RSHIFT:
@@ -1289,6 +1366,8 @@ class Window(pyglet.window.Window):
         if symbol in self.keys_down:
             self.keys_down.discard(symbol)
             self._update_strafe()
+        elif symbol == key.SPACE:
+            self.jumping = False
         elif symbol == key.LSHIFT or symbol == key.RSHIFT:
             self.sprinting = False
 
@@ -1485,7 +1564,7 @@ class Window(pyglet.window.Window):
                     state['burn'] = state['burn_max']
                     fuel['count'] = fuel.get('count', 1) - 1
                     if fuel['count'] <= 0:
-                        state['fuel'] = None
+                        state['fuel'] = items.make_stack(items.BUCKET) if fuel['id'] == items.LAVA_BUCKET else None
             if state.get('burn', 0.0) > 0:
                 state['burn'] = max(0.0, state.get('burn', 0.0) - dt)
                 if result is not None:
@@ -1554,7 +1633,11 @@ class Window(pyglet.window.Window):
             bob_phase=self.bob_phase,
         )
         daylight = sky.daylight(self.time_of_day)
-        sky.draw(self.gui, self.time_of_day, self.eye_position)
+        liquid = self.fluids.depth(self.eye_position)[0]
+        if liquid:
+            renderer.apply_liquid_view(liquid == blocks.LAVA, daylight)
+        else:
+            sky.draw(self.gui, self.time_of_day, self.eye_position)
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
         self._draw_dropped_items()
@@ -1563,6 +1646,9 @@ class Window(pyglet.window.Window):
         for smoke in self.explosions:
             entities.draw_explosion(self.gui, smoke, self.rotation)
         renderer.draw_translucent(self.model, daylight)
+        if liquid:
+            renderer.apply_fog_for_render_distance(self.render_distance)
+            renderer.apply_sky_for_time(self.time_of_day)
 
         vector = self.get_sight_vector()
         focused, _ = self.model.hit_test(self.eye_position, vector)
@@ -1590,6 +1676,7 @@ class Window(pyglet.window.Window):
             self.selected_slot,
             health=self.health if self.is_survival else None,
             hunger=self.hunger if self.is_survival else None,
+            air=self.air / MAX_AIR * 20 if self.is_survival and self.air < MAX_AIR else None,
             item_name=items.stack_name(held) if held and self.item_name_timer > 0 else None,
         )
         if self.mining_pos is not None and self._crack_texture() is None:

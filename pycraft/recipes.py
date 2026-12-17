@@ -59,7 +59,10 @@ SHAPED += [
     (('WWW', 'PPP'), {'W': (b.WHITE_WOOL,) + tuple(range(b.ORANGE_WOOL, b.BLACK_WOOL + 1)), 'P': PLANKS},
      b.RED_BED, 1),
 ]
-SHAPED.append(((' I', 'I '), {'I': i.IRON_INGOT}, i.SHEARS, 1))
+SHAPED += [
+    ((' I', 'I '), {'I': i.IRON_INGOT}, i.SHEARS, 1),
+    (('I I', ' I '), {'I': i.IRON_INGOT}, i.BUCKET, 1),
+]
 
 # Ingots and gems <-> storage blocks.
 for _item, _block in ((i.IRON_INGOT, b.IRON_BLOCK), (i.GOLD_INGOT, b.GOLD_BLOCK),
@@ -126,7 +129,7 @@ SMELTING = {
 SMELTING.update((log, i.CHARCOAL) for log in LOGS)
 
 # Burning time in seconds.
-FUEL = {i.COAL: 80.0, i.CHARCOAL: 80.0, i.BLAZE_ROD: 120.0, i.STICK: 5.0}
+FUEL = {i.COAL: 80.0, i.CHARCOAL: 80.0, i.BLAZE_ROD: 120.0, i.STICK: 5.0, i.LAVA_BUCKET: 1000.0}
 FUEL.update((block, 15.0) for block in LOGS + PLANKS + (
     b.CRAFTING_TABLE, b.BOOKSHELF, b.NOTE_BLOCK, b.JUKEBOX, b.OAK_STAIRS, b.OAK_FENCE,
     b.OAK_FENCE_GATE, b.OAK_TRAPDOOR, b.CHEST))

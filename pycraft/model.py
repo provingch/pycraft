@@ -52,7 +52,7 @@ class Model(object):
         # pos -> 27 stacks or None
         self.chests = {}
 
-        # Cells next to a change, where sand may have lost its support.
+        # Cells next to a change, where sand may fall or water flow.
         self.disturbed = set()
 
         # What load_around() is working on.
@@ -168,10 +168,11 @@ class Model(object):
     # Queries
     # ------------------------------------------------------------------
 
-    def hit_test(self, position, vector, max_distance=8):
+    def hit_test(self, position, vector, max_distance=8, sources=False):
         """Return the first block under the crosshair and the cell in front of it.
 
-        Liquids are ignored, so that cell can be water or lava.
+        Liquids are ignored, so that cell can be water or lava, unless
+        ``sources`` asks for the still ones.
         """
         # Walk the cells the ray crosses, in order. Cells start at -0.5.
         origin = [c + 0.5 for c in position]
@@ -184,8 +185,11 @@ class Model(object):
         distance, previous = 0.0, None
         while distance <= max_distance:
             key = tuple(cell)
-            block_id = self.world.get(key)
-            if block_id is not None and not blocks.is_liquid(block_id):
+            block_id, meta = self.world.state(key)
+            if blocks.is_liquid(block_id):
+                if sources and not meta:
+                    return key, previous
+            elif block_id:
                 hit = self._hit_box(key, origin, vector)
                 if hit is not None and hit[0] <= max_distance:
                     axis = hit[1]
@@ -231,12 +235,16 @@ class Model(object):
 
     def add_block(self, position, block_id, meta=0):
         """Place a block, replacing what was there."""
-        self._set_block(position, block_id, meta)
+        self._set_block(position, block_id, meta, self._urgent)
+
+    def flow(self, position, block_id, meta):
+        """Like ``add_block``, but it can take some frames to show."""
+        self._set_block(position, block_id, meta, self._dirty)
 
     def remove_block(self, position):
         """Remove the block at ``position`` from the world."""
         if position in self.world:
-            self._set_block(position, blocks.AIR, 0)
+            self._set_block(position, blocks.AIR, 0, self._urgent)
 
     def set_meta(self, position, meta):
         """Change the state of a block, such as opening a door."""
@@ -247,18 +255,26 @@ class Model(object):
         self._track(position, chunk.blocks[index] | meta << 8)
         self._mark((chunk, index), self._urgent)
 
-    def _set_block(self, position, block_id, meta):
+    def _set_block(self, position, block_id, meta, sections):
         x, y, z = position
         if not 0 <= y < WORLD_HEIGHT:
             return
         self.load_chunk((x >> 4, z >> 4))
         self._track(position, block_id | meta << 8)
         chunk, index = self.world.locate(position)
-        if chunk.blocks[index] != block_id:
+        same = chunk.blocks[index] == block_id
+        if not same:
             self.furnaces.pop(position, None)
             self.chests.pop(position, None)
         chunk.blocks[index] = block_id
         chunk.meta[index] = meta
+
+        self.disturbed.add(position)
+        self.disturbed.update((x + dx, y + dy, z + dz) for dx, dy, dz in FACES)
+        self._mark((chunk, index), sections)
+        if same:
+            # Light does not depend on the state.
+            return
 
         column = index & 255
         old_height = new_height = chunk.heights[column]
@@ -268,12 +284,7 @@ class Model(object):
             while new_height > 0 and not blocks.opacity(chunk.blocks[new_height << 8 | column]):
                 new_height -= 1
         chunk.heights[column] = new_height
-        changed = self.light.update(chunk, index, old_height, new_height)
-
-        self.disturbed.add(position)
-        self.disturbed.update((x + dx, y + dy, z + dz) for dx, dy, dz in FACES)
-        self._mark((chunk, index), self._urgent)
-        for cell in changed:
+        for cell in self.light.update(chunk, index, old_height, new_height):
             self._mark(cell, self._dirty)
 
     @staticmethod

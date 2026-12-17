@@ -8,6 +8,7 @@ import numpy as np
 
 from . import blocks, shapes
 from .config import FACES
+from .fluids import FALLING
 from .geometry import cube_vertices
 
 # Same layout as OpenGL's GL_T2F_C4UB_V3F.
@@ -59,6 +60,13 @@ def _front_faces():
 _FRONT_FACES = _front_faces()
 
 
+def _around(cells):
+    """Add up the four cells around each corner of some layers."""
+    cells = cells.astype(np.float32)
+    rows = cells[:, :-1] + cells[:, 1:]
+    return rows[:, :, :-1] + rows[:, :, 1:]
+
+
 class Mesher(object):
     def __init__(self, store):
         self.store = store
@@ -66,6 +74,7 @@ class Mesher(object):
         self.cubes = np.zeros(256, bool)
         self.hides_own = np.zeros(256, bool)
         self.liquid = np.zeros(256, bool)
+        self.solid = np.zeros(256, bool)
         self.layer = np.zeros(256, bool)
         self.uv = np.zeros((256, 6, 4, 2), np.float32)
         self.fronts = np.zeros(256, bool)
@@ -80,6 +89,7 @@ class Mesher(object):
             self.opaque[block_id] = blocks.is_opaque(block_id)
             self.hides_own[block_id] = blocks.hides_own_faces(block_id)
             self.liquid[block_id] = blocks.is_liquid(block_id)
+            self.solid[block_id] = blocks.is_solid(block_id)
             shape = blocks.shape(block_id)
             if shape in ('cube', 'layer'):
                 self.cubes[block_id] = True
@@ -110,10 +120,14 @@ class Mesher(object):
         for i, (dx, dy, dz) in enumerate(FACES):
             beside = (slice(1 + dy, 17 + dy), slice(1 + dz, 17 + dz), slice(1 + dx, 17 + dx))
             visible = cubes & ~opaque[beside] & ~(hides & (ids[beside] == core))
+            if i == 0:
+                # The surface of a liquid is below the top of its cell.
+                visible |= self.liquid[core] & (ids[beside] != core)
             found = np.flatnonzero(visible)
             cells.append(found)
             faces.append(np.full(found.size, i))
         cells, faces = np.concatenate(cells), np.concatenate(faces)
+        surface = self._surface(chunk, bottom, ids, core)
         ids, opaque = ids.ravel(), opaque.ravel()
         sky = store.padded(chunk, 'sky_array', bottom, bottom + 16, 0, 15).ravel()
         glow = store.padded(chunk, 'glow_array', bottom, bottom + 16, 0, 0).ravel()
@@ -125,7 +139,7 @@ class Mesher(object):
 
         solid, water = [], None
         if cells.size:
-            quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin)
+            quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin, surface)
             wet = kinds == blocks.WATER
             if wet.any():
                 water = quads[wet].ravel()
@@ -137,6 +151,28 @@ class Mesher(object):
         solid = np.concatenate(solid) if solid else None
         return solid if solid is not None and solid.size else None, water
 
+    def _surface(self, chunk, bottom, ids, core):
+        """Return the height of each liquid at the corners of the cells.
+
+        It is indexed by [block ID][y, z, x], or None without liquids. Corners
+        average the cells around them, so that the surface slopes.
+        """
+        kinds = np.unique(core[self.liquid[core]]).tolist()
+        if not kinds:
+            return None
+        meta = self.store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0)[1:17]
+        still = (meta == 0) | (meta >= FALLING)
+        missing = np.where(still, 1, meta.astype(np.int16) + 1) / 9.0
+        empty = ~self.solid[ids[1:17]]
+        result = np.ones((max(kinds) + 1, 16, 17, 17), np.float32)
+        for kind in kinds:
+            same = ids == kind
+            # Strong cells count more; walls don't count.
+            weight = np.where(same[1:17], np.where(still, 11, 1), empty)
+            gap = weight * np.where(same[1:17], missing, 1.0)
+            result[kind] = np.where(_around(same[2:]) > 0, 1.0, 1 - _around(gap) / np.maximum(_around(weight), 1))
+        return result
+
     @staticmethod
     def _brighten(levels, dark):
         """Give dark cells the light of their brightest neighbor."""
@@ -145,7 +181,7 @@ class Mesher(object):
             wide[1 + dy:19 + dy, 1 + dz:19 + dz, 1 + dx:19 + dx] for dx, dy, dz in FACES])
         return np.where(dark, best.ravel(), levels)
 
-    def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin):
+    def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin, surface):
         y, z, x = cells >> 8, cells >> 4 & 15, cells & 15
         padded = _offset(x + 1, y + 1, z + 1)
         kinds = ids[padded]
@@ -160,6 +196,8 @@ class Mesher(object):
         counted[..., 2] &= ~closed
         # Liquids are lit evenly.
         flat = self.liquid[kinds]
+        # Under a roof, the surface takes the light of its own cell.
+        front = np.where(flat & (faces == 0) & opaque[front], padded, front)
         depth[flat] = 0
         counted[flat] = False
         count = 1 + counted.sum(-1)
@@ -171,14 +209,14 @@ class Mesher(object):
         color[..., 3] = 255
 
         position = _CUBE[faces] + np.stack((x, y, z), -1)[:, None, :]
-        for lowered, amount in (
-            # The water surface sits slightly below the block's top.
-            ((kinds == blocks.WATER) & (ids[padded + 324] != blocks.WATER), 0.1),
-            (self.layer[kinds], 0.875),
-        ):
-            if lowered.any():
-                position[..., 1] -= np.where(
-                    lowered[:, None] & (_CUBE[faces][..., 1] > 0), amount, 0)
+        corners = _CUBE[faces]
+        layer = self.layer[kinds]
+        if layer.any():
+            position[..., 1] -= np.where(layer[:, None] & (corners[..., 1] > 0), 0.875, 0)
+        if flat.any():
+            heights = surface[np.where(flat, kinds, 0)[:, None], y[:, None], z[:, None] + (corners[..., 2] > 0),
+                              x[:, None] + (corners[..., 0] > 0)]
+            position[..., 1] -= np.where(flat[:, None] & (corners[..., 1] > 0), 1 - heights, 0)
         quads = np.empty(color.shape[:2], VERTEX)
         fronts = self.fronts[kinds]
         if fronts.any():

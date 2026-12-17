@@ -18,6 +18,13 @@ GRAVITY = 20.0
 MAX_JUMP_HEIGHT = 1.25
 JUMP_SPEED = math.sqrt(2 * GRAVITY * MAX_JUMP_HEIGHT)
 TERMINAL_VELOCITY = 50
+# In water: rising with the jump key, sinking, climbing out and being carried.
+SWIM_SPEED = 3.0
+SINK_SPEED = 2.0
+LEAP_SPEED = 6.5
+CURRENT_SPEED = 1.4
+# Seconds without breathing before getting hurt.
+MAX_AIR = 15.0
 # The player's position is a point of the body: its distance to the feet, to the
 # top of the head and to the sides.
 PLAYER_FEET = 1.25

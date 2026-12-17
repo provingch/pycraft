@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sand and gravel fall when nothing holds them.
 - Cows, pigs, sheep and chickens, saved with the world, and shears for wool and leaves.
 - Creepers, whose explosions break blocks, and spiders, which climb walls and are calm by day.
+- Water and lava flow, wash plants away and turn into rock where they meet. Buckets carry them, and a lava bucket is fuel.
+- Swimming, currents, drowning and a murky view underwater.
 
 ### Changed
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.

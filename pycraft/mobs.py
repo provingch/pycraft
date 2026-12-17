@@ -4,7 +4,7 @@ import math
 import random
 
 from . import blocks, items, physics, shapes, sky
-from .config import GRAVITY, JUMP_SPEED, PLAYER_FEET, TERMINAL_VELOCITY
+from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, PLAYER_FEET, TERMINAL_VELOCITY
 from .utils import normalize
 
 # Mobs further than this stand still; monsters disappear.
@@ -318,7 +318,8 @@ class Mobs(object):
         if heading and self._is_risky(mob, kind, heading):
             mob['heading'] = heading = None
             mob['wait'] = 0.2
-        if heading is None and mob.get('grounded'):
+        if heading is None and mob.get('grounded') and not blocks.is_liquid(
+                self.game.model.world.get(normalize(mob['pos']))):
             # Standing still: only check the ground from time to time.
             mob['stride'] = max(0.0, mob.get('stride', 0.0) - dt * 5)
             mob['rest'] = mob.get('rest', 0.0) - dt
@@ -363,6 +364,8 @@ class Mobs(object):
         if blocks.is_liquid(world.get(normalize((x, y + 0.4, z)))):
             mob['vel_y'] = min(mob['vel_y'] + 2 * GRAVITY * dt, 2.0)
         dx, dz = [c * speed * dt for c in heading] if heading else (0.0, 0.0)
+        pull = self.game.fluids.current((x, y + 0.2, z))
+        dx, dz = dx + pull[0] * CURRENT_SPEED * dt, dz + pull[1] * CURRENT_SPEED * dt
         moved, wall, landed, _ = physics.walk(
             world, *self.body(mob), (dx, mob['vel_y'] * dt, dz),
             mob['vel_y'] <= 0 and mob.get('grounded', False))
@@ -375,7 +378,7 @@ class Mobs(object):
         elif moved[1] < mob['vel_y'] * dt:
             mob['vel_y'] = 0.0
         if heading:
-            mob['yaw'] = math.degrees(math.atan2(dx, dz))
+            mob['yaw'] = math.degrees(math.atan2(*heading))
             mob['walk'] = mob.get('walk', 0.0) + speed * dt
             mob['stride'] = min(1.0, mob.get('stride', 0.0) + dt * 5)
         else:

@@ -49,6 +49,16 @@ def apply_sky_for_time(time_of_day):
     glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
 
 
+def apply_liquid_view(lava, daylight):
+    """Hide what is far away when the eyes are inside a liquid."""
+    color = (0.6, 0.1, 0.0) if lava else tuple(c * (0.25 + 0.75 * daylight) for c in (0.05, 0.12, 0.35))
+    glClearColor(*color, 1)
+    glClear(GL_COLOR_BUFFER_BIT)
+    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(*color, 1))
+    glFogf(GL_FOG_START, 0.0)
+    glFogf(GL_FOG_END, 2.0 if lava else 28.0)
+
+
 def far_plane(pad):
     """Camera far plane for a given render distance."""
     return pad * SECTOR_SIZE + SECTOR_SIZE * 2

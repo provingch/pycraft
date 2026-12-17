@@ -149,6 +149,9 @@ ENDER_PEARL = 157
 BLAZE_ROD = 158
 GHAST_TEAR = 159
 SPIDER_EYE = 160
+BUCKET = 161
+WATER_BUCKET = 162
+LAVA_BUCKET = 163
 SHEARS = 1021
 
 for _id, _name in (
@@ -202,9 +205,16 @@ for _id, _name in (
     (BLAZE_ROD, "Blaze Rod"),
     (GHAST_TEAR, "Ghast Tear"),
     (SPIDER_EYE, "Spider Eye"),
+    (BUCKET, "Bucket"),
+    (WATER_BUCKET, "Water Bucket"),
+    (LAVA_BUCKET, "Lava Bucket"),
 ):
     _simple(_id, _name)
-ITEMS[MUSHROOM_STEW]["max_stack"] = 1
+for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
+    ITEMS[_id]["max_stack"] = 1
+
+# Full bucket -> the liquid in it.
+BUCKETS = {WATER_BUCKET: blocks.WATER, LAVA_BUCKET: blocks.LAVA}
 
 FOOD_VALUES = {
     APPLE: 4,
