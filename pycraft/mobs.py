@@ -123,7 +123,7 @@ class Mobs(object):
         """Return the corners of the space a mob takes up."""
         return self._body(mob['kind'], mob['pos'])
 
-    def _light(self, cell):
+    def light_level(self, cell):
         """Return the light level of a cell, with less sunlight at night."""
         light = self.game.model.light
         night = 11 * (1 - sky.daylight(self.game.time_of_day))
@@ -153,7 +153,7 @@ class Mobs(object):
             else:
                 continue
             pos = (float(x), y - 1.5 + max(box[4] for box in boxes), float(z))
-            if (4 <= math.hypot(x - px, z - pz) <= 16 and self._light((x, y, z)) < 8
+            if (4 <= math.hypot(x - px, z - pz) <= 16 and self.light_level((x, y, z)) < 8
                     and not blocks.is_liquid(model.world.get((x, y, z))) and self._fits(kind, pos)):
                 return pos
         return None
@@ -245,7 +245,7 @@ class Mobs(object):
                 return
         if mob['kind'] == 'creeper' and self._burn_fuse(mob, dt):
             return
-        if mob['kind'] == 'spider' and not mob.get('angry') and self._light(normalize(mob['pos'])) >= 12:
+        if mob['kind'] == 'spider' and not mob.get('angry') and self.light_level(normalize(mob['pos'])) >= 12:
             # Spiders are calm in the light until someone hits them.
             self._wander(mob, kind, dt)
             return
@@ -371,6 +371,9 @@ class Mobs(object):
             mob['vel_y'] <= 0 and mob.get('grounded', False))
         mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
         mob['grounded'] = landed
+        if landed and mob['vel_y'] < -1:
+            self.game.farming.trample(
+                normalize([p - (a == 1) * 0.3 for a, p in enumerate(mob['pos'])]), mob['vel_y'] ** 2 / (2 * GRAVITY))
         if wall and KINDS[mob['kind']].climbs:
             mob['vel_y'] = 3.0
         elif landed:

@@ -123,6 +123,10 @@ OAK_TRAPDOOR = 188
 LADDER = 189
 CHEST = 190
 RED_BED = 191
+FARMLAND = 192
+WHEAT_CROP = 193
+PUMPKIN_STEM = 194
+MELON_STEM = 195
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -279,6 +283,15 @@ _def(CHEST, "Chest", (slot("chest_top"), slot("chest_top"), slot("chest_side"), 
 _def(RED_BED, "Red Bed", (slot("red_bed_foot_up"), slot("bed_down"), slot("red_bed_foot_east")),
      transparent=True, hardness=0.2, shape="bed")
 
+_def(FARMLAND, "Farmland", (slot("farmland"), (0, 1), (0, 1), slot("farmland_moist")), transparent=True, hardness=0.6,
+     drop=DIRT, shape="farmland")
+_def(WHEAT_CROP, "Wheat Crops", (slot("wheat_stage7"),) * 3, solid=False, transparent=True, hardness=0.0, shape="crop")
+_def(PUMPKIN_STEM, "Pumpkin Stem", (slot("pumpkin_stem"),) * 3, solid=False, transparent=True, hardness=0.0,
+     shape="stem")
+_def(MELON_STEM, "Melon Stem", (slot("melon_stem"),) * 3, solid=False, transparent=True, hardness=0.0, shape="stem")
+# They only come from tools and seeds.
+NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM))
+
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
     STONE: (1, "pickaxe"), COBBLESTONE: (1, "pickaxe"), BRICK: (1, "pickaxe"),
@@ -298,7 +311,7 @@ _PICKAXE_BLOCKS = {
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),
     CLAY: (0, "shovel"), SNOW_BLOCK: (0, "shovel"), SOUL_SAND: (0, "shovel"), MYCELIUM: (0, "shovel"),
-    SNOW_LAYER: (0, "shovel"),
+    SNOW_LAYER: (0, "shovel"), FARMLAND: (0, "shovel"),
 }
 _AXE_BLOCKS = {
     OAK_LOG: (0, "axe"), OAK_PLANKS: (0, "axe"), CRAFTING_TABLE: (0, "axe"),
@@ -399,7 +412,7 @@ def opacity(block_id):
     """Return how many light levels a block absorbs (15 stops all light)."""
     if block_id is None:
         return 0
-    if is_opaque(block_id) or shape(block_id) in ("slab", "stairs"):
+    if is_opaque(block_id) or shape(block_id) in ("slab", "stairs", "farmland"):
         return 15
     if block_id in LEAF_BLOCKS:
         return 1
@@ -413,7 +426,7 @@ def is_liquid(block_id):
 
 def needs_ground(block_id):
     """Return whether a block falls off when the one below is removed."""
-    return shape(block_id) in ("cross", "layer") and block_id != COBWEB
+    return shape(block_id) in ("cross", "layer", "crop", "stem") and block_id != COBWEB
 
 
 def is_opaque(block_id):
@@ -450,7 +463,7 @@ def luminous(block_id):
 
 def all_placeable():
     """Blocks that can appear in creative/hotbar lists."""
-    return [bid for bid, b in BLOCKS.items() if bid != AIR and b.get("tex_spec") is not None]
+    return [bid for bid, b in BLOCKS.items() if bid != AIR and bid not in NOT_ITEMS and b.get("tex_spec") is not None]
 
 
 def preferred_tool(block_id):

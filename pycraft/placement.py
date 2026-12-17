@@ -60,6 +60,12 @@ def _meta(world, block_id, position, side, turn):
         if _is_wall(world, below):
             return 0
         return walls[0] + 1 if walls else None
+    if block_id == blocks.SUGAR_CANE and world.get(below) != block_id:
+        # On soft ground next to water.
+        wet = any(world.get(_step(below, shapes.offset(t))) == blocks.WATER for t in range(4))
+        return 0 if wet and world.get(below) in (blocks.GRASS, blocks.DIRT, blocks.SAND) else None
+    if block_id in (blocks.OAK_SAPLING, blocks.BIRCH_SAPLING, blocks.SPRUCE_SAPLING):
+        return 0 if world.get(below) in (blocks.GRASS, blocks.DIRT) else None
     if blocks.needs_ground(block_id):
         return 0 if _is_wall(world, below) or world.get(below) == block_id else None
     if blocks.shape(block_id) in ('ladder', 'trapdoor'):

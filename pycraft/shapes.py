@@ -116,6 +116,8 @@ def parts(block_id, meta, links):
     shape = blocks.shape(block_id)
     if shape == 'slab':
         return [_px(0, 0, 0, 16, 8, 16)]
+    if shape == 'farmland':
+        return [_px(0, 0, 0, 16, 15, 16)]
     if shape == 'stairs':
         # The state is the direction in which they go up.
         return [_px(0, 0, 0, 16, 8, 16), rotate(_px(0, 8, 0, 16, 16, 8), meta)]
@@ -241,6 +243,8 @@ def faces(block_id, meta=0, links=0):
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
         return [face.rotated(meta) for face in _box_faces(box, spec, (0, 1, 2, 3))]
+    if shape == 'farmland' and meta:
+        spec = (spec[3],) + spec[1:]
     boxes = parts(block_id, meta, links)
     if not boxes:
         return None
@@ -288,10 +292,41 @@ def mesh(block_id, meta=0, links=0):
     texture = blocks.texture(block_id)
     if shape == 'torch':
         vertices, uv = _torch(block_id, meta, texture)
+    elif shape == 'crop':
+        vertices, uv = _crop(meta)
+    elif shape == 'stem':
+        vertices, uv = _stem(meta, texture)
     else:
         vertices, uv = cross_vertices(0, 0, 0), list(texture[:8]) * 4
     vertices = np.array(vertices, np.float32).reshape(-1, 3)
     return vertices, np.array(uv, np.float32).reshape(-1, 2), np.ones(len(vertices), np.float32)
+
+
+# Plants on farmland, whose top is a pixel below the top of its cell.
+_LOWERED = 1 / 16.0
+
+
+def _crop(meta):
+    """Return four rows of wheat, crossed like a # sign."""
+    texture = tex_coord(*slot('wheat_stage%d' % min(meta, 7)))
+    vertices, uv = [], []
+    for at in (-0.25, 0.25):
+        for corners in (((at, -0.5), (at, 0.5)), ((-0.5, at), (0.5, at))):
+            # Seen from both sides.
+            for (ax, az), (bx, bz) in (corners, corners[::-1]):
+                vertices += [(ax, -0.5, az), (bx, -0.5, bz), (bx, 0.5, bz), (ax, 0.5, az)]
+                uv += texture
+    return np.array(vertices) - (0, _LOWERED, 0), uv
+
+
+def _stem(meta, texture):
+    """Return a stem that rises as it grows, showing the top of its texture."""
+    height = (min(meta, 7) + 1) / 8.0
+    vertices = np.array(cross_vertices(0, 0, 0)).reshape(-1, 3)
+    vertices[:, 1] = (vertices[:, 1] + 0.5) * height - 0.5 - _LOWERED
+    uv = np.array(texture[:8]).reshape(-1, 2)
+    uv[:2, 1] = uv[2, 1] - (uv[2, 1] - uv[0, 1]) * height
+    return vertices, np.tile(uv, (4, 1))
 
 
 def _torch(block_id, meta, texture):
@@ -345,6 +380,11 @@ def selection(block_id, meta=0, links=0):
         return 0.15, 0.0, 0.15, 0.85, 0.8, 0.85
     if shape == 'gate':
         return rotate(_px(0, 0, 6, 16, 16, 10), meta)
+    if shape in ('crop', 'stem'):
+        side = 0.0 if shape == 'crop' else 0.375
+        # Easy to aim at from the start.
+        height = max(0.25, (min(meta, 7) + 1) / 8.0 - _LOWERED)
+        return side, 0.0, side, 1 - side, height, 1 - side
     boxes = parts(block_id, meta, links)
     if boxes:
         return tuple(min(b[a] for b in boxes) for a in range(3)) + tuple(

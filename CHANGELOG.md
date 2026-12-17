@@ -56,12 +56,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Creepers, whose explosions break blocks, and spiders, which climb walls and are calm by day.
 - Water and lava flow, wash plants away and turn into rock where they meet. Buckets carry them, and a lava bucket is fuel.
 - Swimming, currents, drowning and a murky view underwater.
+- Farming: hoes, farmland that stays wet near water, wheat, pumpkins, melons and bone meal.
+- Saplings grow into trees, cane and cactus get taller, and grass spreads over dirt.
 
 ### Changed
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.
 - Breaking a chest or furnace drops its contents, tools keep their wear when moved or picked up, and what doesn't fit in the inventory stays on the ground.
 - Monsters appear wherever it is dark, also in caves by day.
 - Gold ore needs an iron pickaxe.
+- Tall grass gives seeds instead of wheat. Cane needs water next to it, and saplings need grass or dirt.
 - Mobs flash when hit, float in water and can't be hit through walls.
 - Items on the ground are no longer lost when the player dies.
 - Thin lines of another texture no longer show between blocks.

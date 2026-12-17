@@ -157,6 +157,14 @@ EXTRA_TEXTURES.update((name, (['red_wool', 'wool_colored_red'], None)) for name 
     'red_bed_head_up', 'red_bed_head_east', 'red_bed_head_west', 'bed_head_north', 'red_bed_foot_up',
     'red_bed_foot_east', 'red_bed_foot_west', 'red_bed_foot_south', 'bed_down'))
 
+EXTRA_TEXTURES.update({
+    'farmland': (['farmland_dry'], None),
+    'farmland_moist': (['farmland_wet'], None),
+    'pumpkin_stem': (['pumpkin_stem_disconnected'], (110, 170, 50)),
+    'melon_stem': (['melon_stem_disconnected'], (110, 170, 50)),
+})
+EXTRA_TEXTURES.update(('wheat_stage%d' % n, (['wheat_stage_%d' % n], None)) for n in range(8))
+
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)
                 for i, name in enumerate(EXTRA_TEXTURES)}

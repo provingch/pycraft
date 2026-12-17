@@ -17,6 +17,7 @@ AXE = "axe"
 SHOVEL = "shovel"
 SWORD = "sword"
 SHEAR = "shears"
+HOE = "hoe"
 
 # Materials (level, speed, durability)
 MATERIALS = {
@@ -152,7 +153,15 @@ SPIDER_EYE = 160
 BUCKET = 161
 WATER_BUCKET = 162
 LAVA_BUCKET = 163
+WHEAT_SEEDS = 164
+PUMPKIN_SEEDS = 165
+MELON_SEEDS = 166
 SHEARS = 1021
+WOODEN_HOE = 1022
+STONE_HOE = 1023
+IRON_HOE = 1024
+GOLDEN_HOE = 1025
+DIAMOND_HOE = 1026
 
 for _id, _name in (
     (FLINT, "Flint"),
@@ -208,6 +217,9 @@ for _id, _name in (
     (BUCKET, "Bucket"),
     (WATER_BUCKET, "Water Bucket"),
     (LAVA_BUCKET, "Lava Bucket"),
+    (WHEAT_SEEDS, "Wheat Seeds"),
+    (PUMPKIN_SEEDS, "Pumpkin Seeds"),
+    (MELON_SEEDS, "Melon Seeds"),
 ):
     _simple(_id, _name)
 for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
@@ -256,6 +268,11 @@ _tool(DIAMOND_AXE, "Diamond Axe", AXE, "diamond")
 _tool(DIAMOND_SHOVEL, "Diamond Shovel", SHOVEL, "diamond")
 _tool(DIAMOND_SWORD, "Diamond Sword", SWORD, "diamond")
 _tool(SHEARS, "Shears", SHEAR, "iron")
+_tool(WOODEN_HOE, "Wooden Hoe", HOE, "wood")
+_tool(STONE_HOE, "Stone Hoe", HOE, "stone")
+_tool(IRON_HOE, "Iron Hoe", HOE, "iron")
+_tool(GOLDEN_HOE, "Golden Hoe", HOE, "gold")
+_tool(DIAMOND_HOE, "Diamond Hoe", HOE, "diamond")
 
 
 def make_stack(item_id, count=1, kind=None):

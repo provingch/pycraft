@@ -71,14 +71,14 @@ for _item, _block in ((i.IRON_INGOT, b.IRON_BLOCK), (i.GOLD_INGOT, b.GOLD_BLOCK)
     SHAPED.append((('B',), {'B': _block}, _item, 9))
 
 for _material, _tools in (
-    (PLANKS, (i.WOODEN_PICKAXE, i.WOODEN_AXE, i.WOODEN_SHOVEL, i.WOODEN_SWORD)),
-    (b.COBBLESTONE, (i.STONE_PICKAXE, i.STONE_AXE, i.STONE_SHOVEL, i.STONE_SWORD)),
-    (i.IRON_INGOT, (i.IRON_PICKAXE, i.IRON_AXE, i.IRON_SHOVEL, i.IRON_SWORD)),
-    (i.GOLD_INGOT, (i.GOLDEN_PICKAXE, i.GOLDEN_AXE, i.GOLDEN_SHOVEL, i.GOLDEN_SWORD)),
-    (i.DIAMOND, (i.DIAMOND_PICKAXE, i.DIAMOND_AXE, i.DIAMOND_SHOVEL, i.DIAMOND_SWORD)),
+    (PLANKS, (i.WOODEN_PICKAXE, i.WOODEN_AXE, i.WOODEN_SHOVEL, i.WOODEN_SWORD, i.WOODEN_HOE)),
+    (b.COBBLESTONE, (i.STONE_PICKAXE, i.STONE_AXE, i.STONE_SHOVEL, i.STONE_SWORD, i.STONE_HOE)),
+    (i.IRON_INGOT, (i.IRON_PICKAXE, i.IRON_AXE, i.IRON_SHOVEL, i.IRON_SWORD, i.IRON_HOE)),
+    (i.GOLD_INGOT, (i.GOLDEN_PICKAXE, i.GOLDEN_AXE, i.GOLDEN_SHOVEL, i.GOLDEN_SWORD, i.GOLDEN_HOE)),
+    (i.DIAMOND, (i.DIAMOND_PICKAXE, i.DIAMOND_AXE, i.DIAMOND_SHOVEL, i.DIAMOND_SWORD, i.DIAMOND_HOE)),
 ):
-    for _rows, _tool in zip((('MMM', ' S ', ' S '), ('MM', 'MS', ' S'), ('M', 'S', 'S'), ('M', 'M', 'S')),
-                            _tools):
+    for _rows, _tool in zip((('MMM', ' S ', ' S '), ('MM', 'MS', ' S'), ('M', 'S', 'S'), ('M', 'M', 'S'),
+                             ('MM', ' S', ' S')), _tools):
         SHAPED.append((_rows, {'M': _material, 'S': i.STICK}, _tool, 1))
 
 # (ingredients, result, count)
@@ -90,6 +90,8 @@ SHAPELESS = [
     ((b.SUGAR_CANE,), i.SUGAR, 1),
     ((b.BROWN_MUSHROOM, b.RED_MUSHROOM, i.BOWL), i.MUSHROOM_STEW, 1),
     ((i.BONE,), i.BONE_MEAL, 3),
+    ((b.PUMPKIN,), i.PUMPKIN_SEEDS, 4),
+    ((i.MELON_SLICE,), i.MELON_SEEDS, 1),
     ((b.POPPY,), i.RED_DYE, 2),
     ((b.DANDELION,), i.YELLOW_DYE, 2),
     ((i.RED_DYE, i.YELLOW_DYE), i.ORANGE_DYE, 2),
@@ -135,7 +137,7 @@ FUEL.update((block, 15.0) for block in LOGS + PLANKS + (
     b.OAK_FENCE_GATE, b.OAK_TRAPDOOR, b.CHEST))
 FUEL[b.OAK_SLAB] = 7.5
 FUEL.update((block, 5.0) for block in (b.OAK_SAPLING, b.BIRCH_SAPLING, b.SPRUCE_SAPLING))
-FUEL.update((tool, 10.0) for tool in (i.WOODEN_PICKAXE, i.WOODEN_AXE, i.WOODEN_SHOVEL, i.WOODEN_SWORD))
+FUEL.update((tool, 10.0) for tool in (i.WOODEN_PICKAXE, i.WOODEN_AXE, i.WOODEN_SHOVEL, i.WOODEN_SWORD, i.WOODEN_HOE))
 
 
 def _matches(item_id, wanted):

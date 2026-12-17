@@ -48,6 +48,15 @@ def _spruce(height, trunk_height):
     return cells
 
 
+def tree(kind, height, roll):
+    """Return the cells of an 'oak', 'birch' or 'spruce' over a ground height."""
+    if kind == 'spruce':
+        return _spruce(height, 6 + roll % 3)
+    if kind == 'birch':
+        return _tree(height, 5 + roll % 2, blocks.BIRCH_LOG, blocks.BIRCH_LEAVES)
+    return _tree(height, 4 + roll % 2, blocks.OAK_LOG, blocks.LEAVES)
+
+
 def generate(cx, cz, generator):
     """Return the blocks of a chunk as an array indexed by [y, z, x]."""
     x0, z0 = cx * 16 - MARGIN, cz * 16 - MARGIN
@@ -137,12 +146,7 @@ def _decorate(world, xs, zs, all_heights, caves):
     for x, z, h, value in _tree_spots(spots, all_heights, n):
         roll = value // 97
         kind = biome[z + MARGIN, x + MARGIN]
-        if kind == SNOWY:
-            cells = _spruce(h, 6 + roll % 3)
-        elif kind == BIRCH_FOREST and roll % 4:
-            cells = _tree(h, 5 + roll % 2, blocks.BIRCH_LOG, blocks.BIRCH_LEAVES)
-        else:
-            cells = _tree(h, 4 + roll % 2, blocks.OAK_LOG, blocks.LEAVES)
+        cells = tree('spruce' if kind == SNOWY else 'birch' if kind == BIRCH_FOREST and roll % 4 else 'oak', h, roll)
         # Leaves right above the ground of a column leave no room for plants.
         if (x, h + 1, z) not in covered:
             grown[(x, z)] = cells

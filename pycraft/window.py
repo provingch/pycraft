@@ -36,6 +36,7 @@ from .config import (
     TICKS_PER_SEC,
     WALKING_SPEED,
 )
+from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
@@ -150,6 +151,7 @@ class Window(pyglet.window.Window):
         self.starve_timer = 0.0
         self.mobs = Mobs(self)
         self.fluids = Fluids(self)
+        self.farming = Farming(self)
         self.air = MAX_AIR
         self.dropped_items = []
         # Sand and gravel in the air: cell center, block ID and speed.
@@ -573,6 +575,7 @@ class Window(pyglet.window.Window):
         self._tick_furnaces(dt)
         self._tick_falling(dt)
         self.fluids.tick(dt)
+        self.farming.tick(dt)
         self.mobs.tick(dt)
         self._tick_dropped_items(dt)
         for smoke in self.explosions:
@@ -680,6 +683,9 @@ class Window(pyglet.window.Window):
             self.model.world, *self._body(), (dx, dy, dz), self.on_ground)
         self.position = (x + moved[0], y + moved[1], z + moved[2])
         self.on_ground = landed
+        if landed and self.dy < -1:
+            self.farming.trample(normalize((self.position[0], self.position[1] - PLAYER_FEET - 0.3, self.position[2])),
+                                 self.dy ** 2 / (2 * GRAVITY))
         if climbing and wall:
             # Walking into a ladder climbs it.
             self.dy = CLIMBING_SPEED
@@ -895,6 +901,8 @@ class Window(pyglet.window.Window):
                     return
             if self._use_bucket(vector, block, previous):
                 return
+            if block and self._try_farm(block, previous):
+                return
             # Eat food.
             if self._try_eat():
                 return
@@ -940,6 +948,33 @@ class Window(pyglet.window.Window):
         if self.is_survival:
             self.inventory[self.selected_slot] = items.make_stack(result)
         return True
+
+    def _try_farm(self, block, previous):
+        """Use a hoe, seeds or bone meal on a block. Return whether it worked."""
+        held = self.held_stack
+        if not held:
+            return False
+        if items.tool_kind(held) == items.HOE:
+            if previous and previous[1] < block[1] or not self.farming.till(block):
+                return False
+            self._wear_held()
+            return True
+        if held['id'] in SEEDS:
+            used = self.farming.sow(block, held['id'])
+        elif held['id'] == items.BONE_MEAL:
+            used = self.farming.fertilize(block)
+        else:
+            return False
+        if used and self.is_survival:
+            held['count'] -= 1
+            if held['count'] <= 0:
+                self._use_up_held()
+        return used
+
+    def is_player_in(self, cells):
+        """Return whether the player takes up part of some cells."""
+        low, high = self._body()
+        return any(all(low[a] < cell[a] + 0.5 and high[a] > cell[a] - 0.5 for a in range(3)) for cell in cells)
 
     def _try_eat(self):
         stack = self.held_stack
@@ -1003,7 +1038,7 @@ class Window(pyglet.window.Window):
             self.drop_stack(position, stack)
         self.model.remove_block(position)
         if harvest and self.is_survival:
-            for drop in self._roll_drops(block_id):
+            for drop in self._roll_drops(block_id, meta):
                 self._spawn_dropped_item(position, drop)
         half = placement.other_half(position, block_id, meta)
         if half is not None and self.model.world.get(half) == block_id:
@@ -1093,7 +1128,7 @@ class Window(pyglet.window.Window):
         else:
             self.drop_stack(position, items.make_stack(block_id))
 
-    def _roll_drops(self, block_id):
+    def _roll_drops(self, block_id, meta=0):
         """Return what a block drops this time, including random amounts."""
         chance, some = random.random(), random.randint
 
@@ -1113,8 +1148,9 @@ class Window(pyglet.window.Window):
         if block_id == blocks.GRAVEL and chance < 0.1:
             return item(items.FLINT)
         if block_id == blocks.TALL_GRASS:
-            # There is no farming yet, so grass gives wheat directly.
-            return item(items.WHEAT) if chance < 0.125 else []
+            return item(items.WHEAT_SEEDS) if chance < 0.125 else []
+        if block_id in CROPS:
+            return [drop for found in crop_drops(block_id, meta) for drop in item(*found)]
         if block_id == blocks.BROWN_MUSHROOM_BLOCK:
             return [blocks.BROWN_MUSHROOM] * some(0, 2)
         if block_id == blocks.RED_MUSHROOM_BLOCK:
