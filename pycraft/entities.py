@@ -10,7 +10,7 @@ import time
 import pyglet
 from pyglet.gl import *
 
-from . import blocks
+from . import blocks, renderer
 from .geometry import tex_coord
 
 PIXEL = 1.0 / 16
@@ -212,9 +212,8 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light):
     punch = math.sin(swing * math.pi)
     glPushMatrix()
     glLoadIdentity()
-    glTranslatef(math.cos(bob_phase * 0.5) * 0.02 * bob_amount - punch * 0.25,
-                 -abs(math.sin(bob_phase * 0.5)) * 0.04 * bob_amount + punch * 0.1,
-                 -punch * 0.2)
+    renderer.apply_view_bob(bob_amount, bob_phase)
+    glTranslatef(-punch * 0.25, punch * 0.1, -punch * 0.2)
     if stack is None:
         texture = gui.texture('entity/player/wide/steve')
         color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)

@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Axes can be crafted, in either orientation.
 - Blocks can be mined and placed through water and lava.
 - Hostile mobs burn in sunlight (not next to torches), with flames, unless they are in the shade or in water.
+- View bobbing sways around the player's head instead of the world origin, follows the distance walked, and stops in the air or against walls.
 
 ## [0.1.0] - 2026-12-15
 

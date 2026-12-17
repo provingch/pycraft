@@ -496,11 +496,10 @@ class Window(pyglet.window.Window):
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
         renderer.apply_sky_for_time(self.time_of_day)
         moving = any(self.strafe)
-        target_bob = 1.0 if moving and not self.flying else 0.0
-        self.bob_amount += (target_bob - self.bob_amount) * min(1.0, dt * 8)
-        self.bob_phase += dt * (13.0 if self.sprinting else 9.0) * self.bob_amount
+        x, _, z = self.position
         for _ in xrange(m):
             self._update(dt / m)
+        self._update_bob(math.hypot(self.position[0] - x, self.position[2] - z), dt)
 
         self.item_name_timer = max(0.0, self.item_name_timer - dt)
         self.swing = max(0.0, self.swing - dt * 4)
@@ -550,6 +549,17 @@ class Window(pyglet.window.Window):
                 if bid == blocks.LAVA:
                     self._apply_damage(2)
                     break
+
+    def _update_bob(self, distance, dt):
+        """Advance view bobbing by the distance walked on the ground."""
+        if dt <= 0:
+            return
+        walking = self.dy == 0 and not self.flying
+        target = min(1.0, distance / dt / 4.0) if walking else 0.0
+        self.bob_amount += (target - self.bob_amount) * min(1.0, dt * 8)
+        if walking:
+            # Cap the rate so sprinting does not shake the view.
+            self.bob_phase += min(distance, 6.0 * dt) * 0.6 * math.pi
 
     def _current_sector(self):
         from .utils import sectorize
@@ -1711,7 +1721,6 @@ class Window(pyglet.window.Window):
             pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
-            menu_open=self.menu_screen is not None,
         )
         renderer.draw_world(self.model)
         if self.is_survival:

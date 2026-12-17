@@ -99,8 +99,18 @@ def set_2d(width, height):
     glLoadIdentity()
 
 
+def apply_view_bob(amount, phase):
+    """Sway the view while walking, like Minecraft. Each step is pi of phase."""
+    if amount <= 0:
+        return
+    side, step = math.sin(phase), abs(math.cos(phase))
+    glTranslatef(side * 0.05 * amount, -step * 0.1 * amount, 0)
+    glRotatef(side * 0.3 * amount, 0, 0, 1)
+    glRotatef(abs(math.cos(phase - 0.2)) * 0.5 * amount, 1, 0, 0)
+
+
 def set_3d(width, height, rotation, position, pad,
-           bob_amount=0.0, bob_phase=0.0, menu_open=False):
+           bob_amount=0.0, bob_phase=0.0):
     """Configure OpenGL for 3D drawing."""
     glEnable(GL_DEPTH_TEST)
     viewport = get_viewport_size()
@@ -110,18 +120,14 @@ def set_3d(width, height, rotation, position, pad,
     gluPerspective(65.0, width / float(height), 0.1, far_plane(pad))
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
+    # Before the camera transform, so the view sways around the player's head.
+    apply_view_bob(bob_amount, bob_phase)
 
     x, y = rotation
     glRotatef(x, 0, 1, 0)
     glRotatef(-y, math.cos(math.radians(x)), 0, math.sin(math.radians(x)))
     x, y, z = position
     glTranslatef(-x, -y, -z)
-
-    if bob_amount > 0.01 and not menu_open:
-        bob_y = math.sin(bob_phase) * 0.05 * bob_amount
-        bob_x = math.cos(bob_phase * 0.5) * 0.025 * bob_amount
-        glRotatef(bob_x * 12, 0, 0, 1)
-        glTranslatef(0, bob_y, 0)
 
 
 def draw_world(model):
