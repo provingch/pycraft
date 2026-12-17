@@ -6,9 +6,18 @@ from .config import SEA_LEVEL, SEED, WORLD_HEIGHT
 from .utils import xrange
 
 
+_seed = SEED
+
+
+def set_seed(seed):
+    """Set the world seed. Call before generating any terrain."""
+    global _seed
+    _seed = int(seed)
+
+
 def _hash(*values):
     """Deterministic 32-bit hash for integer values."""
-    n = SEED & 0xFFFFFFFF
+    n = _seed & 0xFFFFFFFF
     for i, v in enumerate(values):
         n ^= ((int(v) & 0xFFFFFFFF) * (374761393 + i * 668265263)) & 0xFFFFFFFF
         n = (n ^ (n >> 13)) * 1274126177 & 0xFFFFFFFF

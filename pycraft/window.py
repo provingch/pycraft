@@ -27,7 +27,7 @@ from .hud import HUD
 from .inventory_ui import InventoryUI
 from .menu import Menu
 from .model import Model
-from .terrain import terrain_height
+from .terrain import set_seed, terrain_height
 from .utils import nearby_sectors, xrange
 
 
@@ -36,6 +36,7 @@ class Window(pyglet.window.Window):
         super(Window, self).__init__(*args, **kwargs)
 
         self.seed = int(seed)
+        set_seed(self.seed)
         self.mode = mode
         self.exclusive = False
         self.flying = False

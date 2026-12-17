@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - World generation no longer clears the light cache for every block (much faster startup and exploration).
+- `--seed` now changes the generated terrain, not only the save folder.
 
 ## [0.1.0] - 2026-12-15
 
