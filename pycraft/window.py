@@ -2,6 +2,7 @@
 
 import math
 import random
+import sys
 
 import pyglet
 from pyglet.gl import glColor3d
@@ -37,6 +38,7 @@ class Window(pyglet.window.Window):
 
         self.seed = int(seed)
         set_seed(self.seed)
+        self.save_error = None
         self.mode = mode
         self.exclusive = False
         self.flying = False
@@ -229,8 +231,11 @@ class Window(pyglet.window.Window):
     def save_game(self):
         try:
             storage.save_world(self.seed, self.model, self._player_state())
-        except Exception:
-            pass
+            self.save_error = None
+        except Exception as exc:
+            # Keep the game running, but never hide a failed save.
+            self.save_error = exc
+            print(f'Could not save the world: {exc}', file=sys.stderr)
 
     # ------------------------------------------------------------------
     # Mouse / view
@@ -1625,7 +1630,8 @@ class Window(pyglet.window.Window):
         total_minutes = int((self.time_of_day % 1.0) * 24 * 60)
         hh = (6 + total_minutes // 60) % 24
         mm = total_minutes % 60
-        parts = [
+        parts = ['SAVE FAILED'] if self.save_error else []
+        parts += [
             '%02d fps (%.1f, %.1f, %.1f)' % (pyglet.clock.get_fps(), x, y, z),
             'Mode %s' % self.mode.title(),
             'Time %02d:%02d' % (hh, mm),

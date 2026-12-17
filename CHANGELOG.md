@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - World generation no longer clears the light cache for every block (much faster startup and exploration).
 - `--seed` now changes the generated terrain, not only the save folder.
 - Right-clicking an inventory slot no longer crashes or moves an extra item into the crafting grid/furnace.
+- Failed saves are reported in the terminal and HUD instead of being silently ignored.
 
 ## [0.1.0] - 2026-12-15
 
