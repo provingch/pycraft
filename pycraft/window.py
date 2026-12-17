@@ -829,6 +829,7 @@ class Window(pyglet.window.Window):
         self.splashes.tick(dt)
         self.fishing.tick(dt)
         self.gui.casting = self.fishing.bobber is not None
+        self._turn_dials(dt)
         self._tick_dropped_items(dt)
         self.orbs.tick(dt)
         for smoke in self.explosions:
@@ -1737,6 +1738,23 @@ class Window(pyglet.window.Window):
             self._use_up_held()
         if stack['id'] == items.MUSHROOM_STEW:
             self._give_item_stack(items.make_stack(items.BOWL, 1))
+
+    def _turn_dials(self, dt):
+        """Point compasses at the world spawn and turn clocks with the sun. In the Nether they spin."""
+        dials = self.gui.dials
+        if self.model.dimension == NETHER:
+            self.dial_spin = getattr(self, 'dial_spin', 0.0) + dt * random.uniform(-3, 9)
+            dials[items.COMPASS] = int(self.dial_spin * 5) % 32
+            dials[items.CLOCK] = int(self.dial_spin * 7) % 64
+            return
+        if getattr(self.model, 'spawn', None) is None:
+            self.model.spawn = self._spawn_point()
+        dx, dz = self.model.spawn[0] - self.position[0], self.model.spawn[2] - self.position[2]
+        # Straight ahead is picture 16, and they go round clockwise.
+        target = math.degrees(math.atan2(dx, -dz)) if dx or dz else self.rotation[0]
+        dials[items.COMPASS] = int(round((target - self.rotation[0]) / 360.0 * 32 + 16)) % 32
+        # The first picture shows the sun at noon.
+        dials[items.CLOCK] = int((self.time_of_day - 0.25) % 1.0 * 64)
 
     def _rod_tip(self):
         """Return where the fishing line leaves the rod in the player's hand."""

@@ -45,6 +45,8 @@ SHAPED = [
     (('I I', 'IPI', 'IRI'), {'I': i.IRON_INGOT, 'P': b.STONE_PLATE, 'R': i.REDSTONE}, b.DETECTOR_RAIL, 6),
     (('I I', 'III'), {'I': i.IRON_INGOT}, i.MINECART, 1),
     (('PPP', 'PPP', ' S '), {'P': PLANKS, 'S': i.STICK}, i.SIGN, 3),
+    ((' I ', 'IRI', ' I '), {'I': i.IRON_INGOT, 'R': i.REDSTONE}, i.COMPASS, 1),
+    ((' G ', 'GRG', ' G '), {'G': i.GOLD_INGOT, 'R': i.REDSTONE}, i.CLOCK, 1),
     (('  T', ' TS', 'T S'), {'T': i.STICK, 'S': i.STRING}, i.FISHING_ROD, 1),
     (('T  ', 'ST ', 'S T'), {'T': i.STICK, 'S': i.STRING}, i.FISHING_ROD, 1),
     (('MMM', 'SES', 'WWW'), {'M': i.MILK_BUCKET, 'S': i.SUGAR, 'E': i.EGG, 'W': i.WHEAT}, i.CAKE, 1),

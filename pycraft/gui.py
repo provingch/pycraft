@@ -77,6 +77,8 @@ class Gui(object):
         self.scale = 1
         # Whether the player's fishing rod is cast, which changes its picture.
         self.casting = False
+        # Which of their pictures compasses and clocks show now.
+        self.dials = {items.COMPASS: 0, items.CLOCK: 0}
         self.width = self.height = 1
         self._sprites = {}
         self._labels = {}
@@ -371,6 +373,10 @@ class Gui(object):
         item_id = stack['id']
         if item_id == items.FISHING_ROD and self.casting:
             return 'item/fishing_rod_cast'
+        if item_id in self.dials:
+            name = 'item/%s_%02d' % ('compass' if item_id == items.COMPASS else 'clock', self.dials[item_id])
+            if self.texture(name) is not None:
+                return name
         name = ITEM_TEXTURE_NAMES.get(item_id) or items.stack_name(stack).lower().replace(' ', '_')
         return 'item/' + name
 
