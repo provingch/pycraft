@@ -40,6 +40,8 @@ def plan(world, block_id, target, previous, turn):
         return None
     if blocks.shape(block_id) == 'door':
         return _door(world, block_id, position, turn)
+    if blocks.shape(block_id) == 'chest':
+        return _chest(world, block_id, position, turn)
     meta = _meta(world, block_id, position, side, turn)
     return None if meta is None else [(position, block_id, meta)]
 
@@ -87,6 +89,31 @@ def _door(world, block_id, position, turn):
     if paired or (walls(right) > walls(left) and beside[0] != block_id):
         turn |= shapes.RIGHT_HINGE
     return [(position, block_id, turn), (above, block_id, turn | shapes.UPPER)]
+
+
+def _chest(world, block_id, position, turn):
+    beside = [t for t in range(4) if world.get(_step(position, shapes.offset(t))) == block_id]
+    if not beside:
+        return [(position, block_id, turn)]
+    partner = _step(position, shapes.offset(beside[0]))
+    if len(beside) > 1 or shapes.links(world, partner, block_id):
+        # Only two chests can join.
+        return None
+    if (turn - beside[0]) % 2 == 0:
+        # A double chest faces across its long side: keep the other's front if possible.
+        turn = world.state(partner)[1]
+        if (turn - beside[0]) % 2 == 0:
+            turn = (turn + 1) % 4
+    return [(position, block_id, turn), (partner, block_id, turn)]
+
+
+def chest_cells(world, position):
+    """Return the cells of a chest, one or two, in the order of their slots."""
+    block_id, meta = world.state(position)
+    partner = shapes.chest_partner(meta, shapes.links(world, position, block_id))
+    if partner is None:
+        return [position]
+    return sorted([position, _step(position, shapes.offset(partner))])
 
 
 def other_half(position, block_id, meta):

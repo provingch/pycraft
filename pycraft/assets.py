@@ -138,6 +138,22 @@ EXTRA_TEXTURES.update({
     'glass_pane_top': (['glass'], None),
 })
 
+# Chests have no block textures: their tiles are cut from the entity's picture.
+# tile -> (file, [(x, y, source x, source y, width, height)]), from the top left.
+# "left" and "right" are the halves of a double chest seen from the front.
+CHEST_TILES = {
+    'chest_front': ('normal', [(1, 6, 42, 33, 14, 10), (1, 2, 42, 14, 14, 5), (7, 5, 1, 1, 2, 4)]),
+    'chest_side': ('normal', [(1, 6, 0, 33, 14, 10), (1, 2, 0, 14, 14, 5)]),
+    'chest_top': ('normal', [(1, 1, 28, 0, 14, 14)]),
+    'chest_front_left': ('normal_right', [(1, 6, 43, 33, 15, 10), (1, 2, 43, 14, 15, 5), (15, 5, 1, 1, 1, 4)]),
+    'chest_front_right': ('normal_left', [(0, 6, 43, 33, 15, 10), (0, 2, 43, 14, 15, 5), (0, 5, 1, 1, 1, 4)]),
+    'chest_back_left': ('normal_right', [(0, 6, 14, 33, 15, 10), (0, 2, 14, 14, 15, 5)]),
+    'chest_back_right': ('normal_left', [(1, 6, 14, 33, 15, 10), (1, 2, 14, 14, 15, 5)]),
+    'chest_top_left': ('normal_right', [(1, 1, 29, 0, 15, 14)]),
+    'chest_top_right': ('normal_left', [(0, 1, 29, 0, 15, 14)]),
+}
+EXTRA_TEXTURES.update((name, (['oak_planks', 'planks_oak', 'planks', 'wood'], None)) for name in CHEST_TILES)
+
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)
                 for i, name in enumerate(EXTRA_TEXTURES)}
@@ -359,6 +375,25 @@ def _read_texture_any(zf, prefix, names):
     raise last_error
 
 
+def _chest_tile(zf, prefix, name, tile):
+    """Compose one side of a chest as RGBA rows from bottom to top."""
+    file_name, pieces = CHEST_TILES[name]
+    folder = prefix.rsplit('/', 2)[0] + '/entity/chest/'
+    width, height, source = _read_texture_rgba(zf, folder, file_name + '.png', animated=False)
+    pixels = bytearray(tile * tile * 4)
+    for left, top, sx, sy, w, h in pieces:
+        for y in range(top * tile // 16, (top + h) * tile // 16):
+            for x in range(left * tile // 16, (left + w) * tile // 16):
+                # The picture is stored upside down, and its sides also mirrored.
+                u = (x + 0.5) * 16 / tile - left
+                u = sx + (u if name.startswith('chest_top') else w - u)
+                v = sy + h - ((y + 0.5) * 16 / tile - top)
+                i = ((height - 1 - int(v * height / 64)) * width + int(u * width / 64)) * 4
+                o = ((tile - 1 - y) * tile + x) * 4
+                pixels[o:o + 4] = source[i:i + 4]
+    return pixels
+
+
 def build_atlas_image_data(jar_path, grid=None):
     """Build a texture atlas as pyglet ImageData from a Minecraft JAR."""
     import pyglet
@@ -370,6 +405,9 @@ def build_atlas_image_data(jar_path, grid=None):
         prefix = _texture_prefix(zf)
         tile, _, _ = _read_texture_rgba(zf, prefix, 'dirt.png')
         biome = {name: _biome_color(zf, name) for name in DEFAULT_BIOME_COLORS}
+        has_chests = all(
+            prefix.rsplit('/', 2)[0] + '/entity/chest/%s.png' % name in zf.NameToInfo
+            for name in ('normal', 'normal_left', 'normal_right'))
         atlas_w = grid * tile
         atlas_h = grid * tile
         atlas = bytearray(atlas_w * atlas_h * 4)
@@ -378,7 +416,11 @@ def build_atlas_image_data(jar_path, grid=None):
             if col >= grid or row >= grid:
                 continue
             try:
-                tw, th, pixels = _read_texture_any(zf, prefix, names)
+                name = names[0][:-len('.png')]
+                if name in CHEST_TILES and has_chests:
+                    tw, th, pixels = tile, tile, _chest_tile(zf, prefix, name, tile)
+                else:
+                    tw, th, pixels = _read_texture_any(zf, prefix, names)
             except Exception:
                 # Missing texture: use a visible placeholder (magenta/black).
                 pixels = bytearray(tile * tile * 4)

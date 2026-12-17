@@ -121,6 +121,7 @@ GLASS_PANE = 186
 OAK_DOOR = 187
 OAK_TRAPDOOR = 188
 LADDER = 189
+CHEST = 190
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -272,6 +273,8 @@ _def(OAK_DOOR, "Oak Door", (slot("oak_door_top"), slot("oak_door_bottom"), slot(
      transparent=True, hardness=3.0, shape="door")
 _def(OAK_TRAPDOOR, "Oak Trapdoor", (slot("oak_trapdoor"),) * 3, transparent=True, hardness=3.0, shape="trapdoor")
 _def(LADDER, "Ladder", (slot("ladder"),) * 3, transparent=True, hardness=0.4, shape="ladder")
+_def(CHEST, "Chest", (slot("chest_top"), slot("chest_top"), slot("chest_side"), slot("chest_front")),
+     transparent=True, hardness=2.5, shape="chest")
 
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
@@ -301,7 +304,7 @@ _AXE_BLOCKS = {
     JACK_O_LANTERN: (0, "axe"), NOTE_BLOCK: (0, "axe"), JUKEBOX: (0, "axe"),
     BROWN_MUSHROOM_BLOCK: (0, "axe"), RED_MUSHROOM_BLOCK: (0, "axe"),
     OAK_SLAB: (0, "axe"), OAK_STAIRS: (0, "axe"), OAK_FENCE: (0, "axe"), OAK_FENCE_GATE: (0, "axe"),
-    OAK_DOOR: (0, "axe"), OAK_TRAPDOOR: (0, "axe"), LADDER: (0, "axe"),
+    OAK_DOOR: (0, "axe"), OAK_TRAPDOOR: (0, "axe"), LADDER: (0, "axe"), CHEST: (0, "axe"),
 }
 
 for _bid, (_lvl, _kind) in _PICKAXE_BLOCKS.items():

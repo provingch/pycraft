@@ -8,7 +8,7 @@ import re
 import zlib
 from pathlib import Path
 
-from .config import MODE_CREATIVE, SAVE_DIR
+from .config import CHEST_SLOTS, MODE_CREATIVE, SAVE_DIR
 
 
 SAVE_VERSION = 1
@@ -99,6 +99,10 @@ def save_world(world_id, name, seed, model, player_state):
             for pos, value in model.deltas.items()
         ],
         "furnaces": furnaces,
+        "chests": [
+            {"pos": list(pos), "slots": slots}
+            for pos, slots in model.chests.items() if any(slots)
+        ],
     }
     tmp = path / (SAVE_FILE + '.tmp')
     target = path / SAVE_FILE
@@ -130,4 +134,9 @@ def load_world(world_id):
         if isinstance(pos, list) and len(pos) == 3 and isinstance(state, dict):
             furnaces[(int(pos[0]), int(pos[1]), int(pos[2]))] = state
     data["furnaces"] = furnaces
+    chests = {}
+    for item in data.get("chests", []):
+        slots = [stack if isinstance(stack, dict) and "id" in stack else None for stack in item["slots"]]
+        chests[tuple(int(v) for v in item["pos"])] = (slots + [None] * CHEST_SLOTS)[:CHEST_SLOTS]
+    data["chests"] = chests
     return data

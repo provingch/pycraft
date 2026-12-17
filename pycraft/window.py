@@ -10,10 +10,12 @@ from pyglet.window import key, mouse
 
 from . import assets, blocks, entities, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
 from .config import (
+    CHEST_SLOTS,
     DAY_LENGTH_SECONDS,
     FACES,
     FLYING_SPEED,
     GRAVITY,
+    INVENTORY_SLOTS,
     JUMP_SPEED,
     MODE_CREATIVE,
     MODE_SURVIVAL,
@@ -91,9 +93,7 @@ class Window(pyglet.window.Window):
         self.inventory_ui = InventoryUI(
             self.gui,
             get_state=self._inventory_state,
-            on_pick=self._inventory_pick,
-            on_craft=self._inventory_craft_click,
-            on_take_craft=self._inventory_take_craft,
+            on_click=self._inventory_click,
         )
 
         # Small world rotating behind the title screen.
@@ -155,6 +155,8 @@ class Window(pyglet.window.Window):
         self.craft_grid = [None] * 4
         self.craft_result = None
         self.active_furnace_pos = None
+        # Cells of the open chest.
+        self.active_chest = None
         self.cursor_stack = None
 
         # Mining state (survival).
@@ -219,6 +221,7 @@ class Window(pyglet.window.Window):
         if save_data:
             self.world_name = save_data.get('name') or self.world_name
             self.model.furnaces = save_data['furnaces']
+            self.model.chests = save_data['chests']
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
@@ -780,6 +783,12 @@ class Window(pyglet.window.Window):
                 if target == blocks.FURNACE:
                     self._toggle_inventory(craft_size=2, furnace_pos=block)
                     return
+                if target == blocks.CHEST:
+                    cells = placement.chest_cells(self.model.world, block)
+                    above = [self.model.world.get((cx, cy + 1, cz)) for cx, cy, cz in cells]
+                    if not any(bid is not None and blocks.is_opaque(bid) for bid in above):
+                        self._toggle_inventory(chest=cells)
+                    return
                 if placement.toggle(self.model, block, self._facing()):
                     return
             # Eat food.
@@ -866,6 +875,8 @@ class Window(pyglet.window.Window):
     def _remove_block(self, position, harvest):
         """Remove a block and whatever it was holding up, dropping their items."""
         block_id, meta = self.model.world.state(position)
+        for stack in self.model.contents(position):
+            self._drop_in_world(position, stack)
         self.model.remove_block(position)
         if harvest and self.is_survival:
             for drop in self._roll_drops(block_id):
@@ -929,8 +940,10 @@ class Window(pyglet.window.Window):
 
     def _spawn_dropped_item(self, position, drop):
         stack = self._drop_stack(drop)
-        if not stack:
-            return
+        if stack:
+            self._drop_in_world(position, stack)
+
+    def _drop_in_world(self, position, stack):
         self.dropped_items.append({
             'pos': [float(v) for v in position],
             'stack': stack,
@@ -948,15 +961,14 @@ class Window(pyglet.window.Window):
             dist = math.sqrt(dx*dx + dy*dy + dz*dz)
             # Magnet/pickup after a short delay.
             if item['age'] > 0.4 and dist < 1.6:
-                self._give_item_stack(item['stack'])
-                self.dropped_items.remove(item)
+                item['stack']['count'] = self._give_item_stack(item['stack'])
             elif item['age'] > 0.4 and dist < 3.0:
                 s = 3.0 * dt / max(0.1, dist)
                 item['pos'][0] += dx * s
                 item['pos'][1] += dy * s
                 item['pos'][2] += dz * s
             # expire after 5 minutes
-            if item['age'] > 300:
+            if item['age'] > 300 or item['stack']['count'] <= 0:
                 self.dropped_items.remove(item)
 
     def _light_at(self, position):
@@ -970,38 +982,30 @@ class Window(pyglet.window.Window):
             entities.draw_dropped_item(self.gui, item, self._light_at(item['pos']))
 
     def _give_item_stack(self, stack):
-        if not stack:
-            return
+        """Put a stack in the inventory. Return how many items didn't fit."""
         remaining = stack.get('count', 1)
-        kind = stack.get('kind', items.KIND_BLOCK)
-        item_id = stack.get('id')
         max_stack = items.max_stack_size(stack)
         # Merge into existing stacks.
-        for inv in self.inventory:
-            if not inv:
-                continue
-            if inv.get('kind') == kind and inv.get('id') == item_id and inv.get('count', 0) < max_stack:
-                # don't merge damaged tools
-                if items.is_tool(inv) or items.is_tool(stack):
-                    continue
-                space = max_stack - inv.get('count', 0)
-                add = min(space, remaining)
-                inv['count'] = inv.get('count', 0) + add
-                remaining -= add
-                if remaining <= 0:
-                    return
-        # fill None slots
-        for i, inv in enumerate(self.inventory):
+        for held in self.inventory:
+            if remaining > 0 and self._can_stack(held, stack):
+                added = max(0, min(max_stack - held.get('count', 0), remaining))
+                held['count'] = held.get('count', 0) + added
+                remaining -= added
+        for i in range(INVENTORY_SLOTS):
             if remaining <= 0:
                 break
-            if inv is None:
-                add = min(max_stack, remaining)
-                self.inventory[i] = items.make_stack(item_id, add, kind=kind)
-                remaining -= add
-        while remaining > 0:
-            add = min(max_stack, remaining)
-            self.inventory.append(items.make_stack(item_id, add, kind=kind))
-            remaining -= add
+            if i >= len(self.inventory):
+                self.inventory.append(None)
+            if self.inventory[i] is None:
+                # A copy keeps the wear of tools.
+                self.inventory[i] = dict(stack, count=min(max_stack, remaining))
+                remaining -= self.inventory[i]['count']
+        return remaining
+
+    def _give_or_drop(self, stack):
+        left = self._give_item_stack(stack)
+        if left > 0:
+            self._drop_in_world(self.position, dict(stack, count=left))
 
     def _give_item(self, item_id, count=1):
         self._give_item_stack(items.make_stack(item_id, count, kind=items.KIND_BLOCK))
@@ -1164,23 +1168,25 @@ class Window(pyglet.window.Window):
     # Inventory and crafting
     # ------------------------------------------------------------------
 
-    def _toggle_inventory(self, craft_size=2, furnace_pos=None):
+    def _toggle_inventory(self, craft_size=2, furnace_pos=None, chest=None):
         if self.inventory_ui.open:
             # Close: return craft grid items and cursor to inventory.
             self._return_craft_items()
             if self.cursor_stack:
-                self._give_item_stack(self.cursor_stack)
+                self._give_or_drop(self.cursor_stack)
                 self.cursor_stack = None
             self.inventory_ui.open = False
             self.craft_size = 2
             self.craft_grid = [None] * 4
             self.craft_result = None
             self.active_furnace_pos = None
+            self.active_chest = None
         else:
             self.craft_size = craft_size
             self.craft_grid = [None] * (craft_size * craft_size)
             self.craft_result = None
             self.active_furnace_pos = tuple(furnace_pos) if furnace_pos is not None else None
+            self.active_chest = chest
             self.inventory_ui.open = True
         self._release_controls()
         self.set_exclusive_mouse(not self.inventory_ui.open)
@@ -1190,7 +1196,7 @@ class Window(pyglet.window.Window):
     def _return_craft_items(self):
         for i, stack in enumerate(self.craft_grid):
             if stack:
-                self._give_item_stack(stack)
+                self._give_or_drop(stack)
                 self.craft_grid[i] = None
 
     def _inventory_state(self):
@@ -1204,6 +1210,8 @@ class Window(pyglet.window.Window):
             'craft_result': self.craft_result,
             'craft_size': self.craft_size,
             'furnace': furnace,
+            'chest': None if self.active_chest is None else [
+                stack for cell in self.active_chest for stack in self.model.get_chest(cell)],
             'cursor_stack': self.cursor_stack,
             'mouse_pos': self.mouse_pos,
         }
@@ -1226,170 +1234,76 @@ class Window(pyglet.window.Window):
         src['count'] = src.get('count', 0) - move
         return src.get('count', 0)
 
-    def _inventory_pick(self, payload, button):
-        # Furnace slot interaction.
-        if isinstance(payload, tuple) and payload and payload[0] == 'furnace':
-            slot = payload[1]
-            if self.active_furnace_pos is None:
-                return
+    def _inventory_click(self, kind, value, button):
+        """Handle a click on a slot of the open window."""
+        if kind == 'pick':
+            self._pick_from_palette(value, button)
+        elif kind == 'result':
+            self._inventory_take_craft(button)
+        elif kind == 'craft':
+            self._click_slot(self.craft_grid, value, button)
+            self._update_craft_result()
+        elif kind == 'chest':
+            cell, index = divmod(value, CHEST_SLOTS)
+            self._click_slot(self.model.get_chest(self.active_chest[cell]), index, button)
+        elif kind == 'furnace':
             furnace = self.model.get_furnace(self.active_furnace_pos)
-            if slot == 'output':
-                out = furnace.get('output')
-                if not out:
-                    return
-                if self.cursor_stack is None:
-                    self.cursor_stack = dict(out)
-                    furnace['output'] = None
-                elif self._can_stack(self.cursor_stack, out):
-                    left = self._stack_add(self.cursor_stack, out, out.get('count', 1))
-                    if left <= 0:
-                        furnace['output'] = None
-                self.inventory_ui.build()
-                return
-            current = furnace.get(slot)
-            if button == mouse.LEFT:
-                if self.cursor_stack is None:
-                    if current:
-                        self.cursor_stack = dict(current)
-                        furnace[slot] = None
-                elif current is None:
-                    furnace[slot] = dict(self.cursor_stack)
-                    self.cursor_stack = None
-                elif self._can_stack(current, self.cursor_stack):
-                    self._stack_add(current, self.cursor_stack, self.cursor_stack.get('count', 1))
-                    if self.cursor_stack.get('count', 0) <= 0:
-                        self.cursor_stack = None
-                else:
-                    furnace[slot], self.cursor_stack = self.cursor_stack, current
+            if value == 'output':
+                self._take_output(furnace)
             else:
-                if self.cursor_stack is None and current:
-                    take = (current.get('count', 1) + 1) // 2
-                    self.cursor_stack = items.make_stack(current['id'], take, kind=current.get('kind'))
-                    if items.is_tool(current):
-                        self.cursor_stack = dict(current)
-                        furnace[slot] = None
-                    else:
-                        current['count'] = current.get('count', 1) - take
-                        if current['count'] <= 0:
-                            furnace[slot] = None
-                elif self.cursor_stack is not None:
-                    if current is None:
-                        furnace[slot] = items.make_stack(self.cursor_stack['id'], 1, kind=self.cursor_stack.get('kind'))
-                        self.cursor_stack['count'] -= 1
-                    elif self._can_stack(current, self.cursor_stack) and current.get('count', 0) < items.max_stack_size(current):
-                        current['count'] += 1
-                        self.cursor_stack['count'] -= 1
-                    if self.cursor_stack and self.cursor_stack.get('count', 0) <= 0:
-                        self.cursor_stack = None
-            self.inventory_ui.build()
-            return
-
-        # Creative palette
-        if self.is_creative and isinstance(payload, dict):
-            if self.cursor_stack is not None:
-                # Like Minecraft, clicking the palette again discards the item.
-                self.cursor_stack = None
-                return
-            stack = dict(payload)
-            if button == mouse.RIGHT and not items.is_tool(stack):
-                stack['count'] = 1
-            elif not items.is_tool(stack):
-                stack['count'] = 64
-            else:
-                stack['count'] = 1
-                stack['durability'] = items.max_durability(stack)
-            self.cursor_stack = stack
-            self.inventory_ui.build()
-            return
-
-        # Inventory slot
-        if isinstance(payload, int):
-            idx = payload
-            inv = self.inventory
-            if idx < 0:
-                return
-            # Ensure list is big enough for fixed-slot UI.
-            while len(inv) <= idx:
-                inv.append(None)
-            current = inv[idx]
-            if button == mouse.LEFT:
-                if self.cursor_stack is None:
-                    if current:
-                        self.cursor_stack = dict(current)
-                        inv[idx] = None
-                elif current is None:
-                    inv[idx] = dict(self.cursor_stack)
-                    self.cursor_stack = None
-                elif self._can_stack(current, self.cursor_stack):
-                    self._stack_add(current, self.cursor_stack, self.cursor_stack.get('count', 1))
-                    if self.cursor_stack.get('count', 0) <= 0:
-                        self.cursor_stack = None
-                else:
-                    inv[idx], self.cursor_stack = self.cursor_stack, current
-            else:
-                if self.cursor_stack is None and current:
-                    take = (current.get('count', 1) + 1) // 2
-                    self.cursor_stack = items.make_stack(current['id'], take, kind=current.get('kind'))
-                    if items.is_tool(current):
-                        self.cursor_stack = dict(current)
-                        inv[idx] = None
-                    else:
-                        current['count'] = current.get('count', 1) - take
-                        if current['count'] <= 0:
-                            inv[idx] = None
-                elif self.cursor_stack is not None:
-                    if current is None:
-                        inv[idx] = items.make_stack(self.cursor_stack['id'], 1, kind=self.cursor_stack.get('kind'))
-                        self.cursor_stack['count'] -= 1
-                    elif self._can_stack(current, self.cursor_stack) and current.get('count', 0) < items.max_stack_size(current):
-                        current['count'] += 1
-                        self.cursor_stack['count'] -= 1
-                    if self.cursor_stack and self.cursor_stack.get('count', 0) <= 0:
-                        self.cursor_stack = None
-            # Compact None gaps at end only (keep slot positions stable).
-            while inv and inv[-1] is None:
-                inv.pop()
-
-    def _inventory_craft_click(self, index, button):
-        if index < 0 or index >= len(self.craft_grid):
-            return
-        current = self.craft_grid[index]
-        if button == mouse.LEFT:
-            if self.cursor_stack is None:
-                if current:
-                    self.cursor_stack = dict(current)
-                    self.craft_grid[index] = None
-            elif current is None:
-                self.craft_grid[index] = dict(self.cursor_stack)
-                self.cursor_stack = None
-            elif self._can_stack(current, self.cursor_stack):
-                self._stack_add(current, self.cursor_stack, self.cursor_stack.get('count', 1))
-                if self.cursor_stack.get('count', 0) <= 0:
-                    self.cursor_stack = None
-            else:
-                self.craft_grid[index], self.cursor_stack = self.cursor_stack, current
+                self._click_slot(furnace, value, button)
         else:
-            if self.cursor_stack is None and current:
-                take = (current.get('count', 1) + 1) // 2
-                self.cursor_stack = items.make_stack(current['id'], take, kind=current.get('kind'))
-                if items.is_tool(current):
-                    self.cursor_stack = dict(current)
-                    self.craft_grid[index] = None
-                else:
-                    current['count'] = current.get('count', 1) - take
-                    if current['count'] <= 0:
-                        self.craft_grid[index] = None
-            elif self.cursor_stack is not None:
-                if current is None:
-                    self.craft_grid[index] = items.make_stack(self.cursor_stack['id'], 1, kind=self.cursor_stack.get('kind'))
-                    self.cursor_stack['count'] -= 1
-                elif self._can_stack(current, self.cursor_stack) and current.get('count', 0) < items.max_stack_size(current):
-                    current['count'] += 1
-                    self.cursor_stack['count'] -= 1
-                if self.cursor_stack and self.cursor_stack.get('count', 0) <= 0:
-                    self.cursor_stack = None
-        self._update_craft_result()
+            while len(self.inventory) <= value:
+                self.inventory.append(None)
+            self._click_slot(self.inventory, value, button)
+            # Keep slot positions stable, dropping only the empty end.
+            while self.inventory and self.inventory[-1] is None:
+                self.inventory.pop()
         self.inventory_ui.build()
+
+    def _pick_from_palette(self, stack, button):
+        if self.cursor_stack is not None:
+            # Like Minecraft, clicking the palette again discards the item.
+            self.cursor_stack = None
+            return
+        self.cursor_stack = items.make_stack(
+            stack['id'], 1 if button == mouse.RIGHT else items.max_stack_size(stack), kind=stack['kind'])
+
+    def _take_output(self, furnace):
+        output = furnace.get('output')
+        if not output:
+            return
+        if self.cursor_stack is None:
+            self.cursor_stack, furnace['output'] = output, None
+        elif self._can_stack(self.cursor_stack, output) and self._stack_add(self.cursor_stack, output) <= 0:
+            furnace['output'] = None
+
+    def _click_slot(self, slots, key, button):
+        """Move items between the cursor and ``slots[key]``.
+
+        The left button moves whole stacks; the right one takes half or leaves one.
+        """
+        current, cursor = slots[key], self.cursor_stack
+        if cursor is None:
+            if current is None:
+                return
+            count = current.get('count', 1)
+            taken = count if button == mouse.LEFT else (count + 1) // 2
+            self.cursor_stack = dict(current, count=taken)
+            current['count'] = count - taken
+        elif current is None:
+            placed = cursor.get('count', 1) if button == mouse.LEFT else 1
+            current = slots[key] = dict(cursor, count=placed)
+            cursor['count'] = cursor.get('count', 1) - placed
+        elif self._can_stack(current, cursor):
+            self._stack_add(current, cursor, None if button == mouse.LEFT else 1)
+        elif button == mouse.LEFT:
+            slots[key], self.cursor_stack = cursor, current
+            return
+        if current['count'] <= 0:
+            slots[key] = None
+        if self.cursor_stack['count'] <= 0:
+            self.cursor_stack = None
 
     def _inventory_take_craft(self, button):
         result = self.craft_result
@@ -1602,7 +1516,7 @@ class Window(pyglet.window.Window):
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         if self.is_survival:
             self._draw_mobs()
-            self._draw_dropped_items()
+        self._draw_dropped_items()
         renderer.draw_translucent(self.model, daylight)
 
         vector = self.get_sight_vector()

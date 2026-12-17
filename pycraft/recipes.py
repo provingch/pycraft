@@ -55,6 +55,7 @@ SHAPED += [
     (('PP', 'PP', 'PP'), {'P': PLANKS}, b.OAK_DOOR, 1),
     (('PPP', 'PPP'), {'P': PLANKS}, b.OAK_TRAPDOOR, 2),
     (('S S', 'SSS', 'S S'), {'S': i.STICK}, b.LADDER, 3),
+    (('PPP', 'P P', 'PPP'), {'P': PLANKS}, b.CHEST, 1),
 ]
 
 # Ingots and gems <-> storage blocks.
@@ -125,7 +126,7 @@ SMELTING.update((log, i.CHARCOAL) for log in LOGS)
 FUEL = {i.COAL: 80.0, i.CHARCOAL: 80.0, i.BLAZE_ROD: 120.0, i.STICK: 5.0}
 FUEL.update((block, 15.0) for block in LOGS + PLANKS + (
     b.CRAFTING_TABLE, b.BOOKSHELF, b.NOTE_BLOCK, b.JUKEBOX, b.OAK_STAIRS, b.OAK_FENCE,
-    b.OAK_FENCE_GATE, b.OAK_TRAPDOOR))
+    b.OAK_FENCE_GATE, b.OAK_TRAPDOOR, b.CHEST))
 FUEL[b.OAK_SLAB] = 7.5
 FUEL.update((block, 5.0) for block in (b.OAK_SAPLING, b.BIRCH_SAPLING, b.SPRUCE_SAPLING))
 FUEL.update((tool, 10.0) for tool in (i.WOODEN_PICKAXE, i.WOODEN_AXE, i.WOODEN_SHOVEL, i.WOODEN_SWORD))

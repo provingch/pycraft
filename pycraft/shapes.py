@@ -13,6 +13,7 @@ from functools import lru_cache
 import numpy as np
 
 from . import blocks
+from .assets import slot
 from .geometry import cross_vertices, tex_coord, torch_vertices
 
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))
@@ -142,9 +143,42 @@ def parts(block_id, meta, links):
         return [rotate(_px(0, 0, 0, 16, 16, 3), turns)]
     if shape == 'trapdoor':
         return [rotate(_px(0, 0, 13, 16, 16, 16), meta) if meta & OPEN else _px(0, 0, 0, 16, 3, 16)]
+    if shape == 'chest':
+        partner = chest_partner(meta, links)
+        box = _px(1, 0, 1, 15, 14, 15)
+        # Double chests have no gap between their halves.
+        return [box if partner is None else rotate(_px(1, 0, 0, 15, 14, 15), partner)]
     if shape == 'ladder':
         return [rotate(_px(0, 0, 14, 16, 16, 16), meta)]
     return []
+
+
+def chest_partner(meta, links):
+    """Return the direction of the other half of a double chest, or None."""
+    for turn in _linked(links):
+        if (turn - meta) % 2:
+            return turn
+    return None
+
+
+def _chest_faces(meta, links):
+    """Return a chest with its front towards the player who placed it."""
+    partner = chest_partner(meta, links)
+    # Built facing south and turned afterwards.
+    if partner is None:
+        half, left, right, knob, skip = '', 1, 15, (7, 9), ()
+    elif (partner - meta) % 4 == 1:
+        half, left, right, knob, skip = '_left', 1, 16, (15, 16), (3,)
+    else:
+        half, left, right, knob, skip = '_right', 0, 15, (0, 1), (2,)
+    front, top, side = slot('chest_front' + half), slot('chest_top' + half), slot('chest_side')
+    tiles = (top, top, side, side, front, slot('chest_back' + half) if half else side)
+    body = _px(left, 0, 1, right, 14, 15)
+    result = [Face(_corners(body, i), tiles[i], _region(body, i), i) for i in range(6) if i not in skip]
+    lock = _px(knob[0], 7, 15, knob[1], 11, 16)
+    result += [Face(_corners(lock, i), front, _px(knob[0], 5, knob[1], 9), i)
+               for i in range(5) if i not in skip]
+    return [face.rotated(meta) for face in result]
 
 
 def _linked(links):
@@ -157,6 +191,8 @@ def faces(block_id, meta=0, links=0):
     spec = blocks.BLOCKS[block_id].get('tex_spec')
     if shape == 'door':
         return _door_faces(meta, spec)
+    if shape == 'chest':
+        return _chest_faces(meta, links)
     if shape == 'ladder':
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
@@ -295,6 +331,8 @@ def _joins():
                 table[block_id, other] = other == block_id or kind == 'gate' or blocks.is_opaque(other)
             elif shape == 'pane':
                 table[block_id, other] = kind == 'pane' or other == blocks.GLASS or blocks.is_opaque(other)
+            elif shape == 'chest':
+                table[block_id, other] = other == block_id
     return table
 
 
@@ -337,6 +375,6 @@ def item_faces(block_id):
         spec = blocks.BLOCKS[block_id]['tex_spec']
         boxes = (6, 0, 0, 10, 16, 4), (7, 13, 4, 9, 15, 12), (7, 5, 4, 9, 7, 12), (6, 0, 12, 10, 16, 16)
         return tuple(face for box in boxes for face in _box_faces(_px(*box), spec))
-    if shape in ('slab', 'stairs', 'gate', 'trapdoor'):
+    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest'):
         return tuple(faces(block_id))
     return None

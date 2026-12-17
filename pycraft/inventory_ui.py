@@ -17,9 +17,12 @@ SCREENS = {
     'inventory': ('gui/container/inventory', 176, 166),
     'crafting': ('gui/container/crafting_table', 176, 166),
     'furnace': ('gui/container/furnace', 176, 166),
+    'chest': ('gui/container/generic_54', 176, 168),
+    'large_chest': ('gui/container/generic_54', 176, 222),
     'creative': ('gui/container/creative_inventory/tab_items', 195, 136),
 }
-TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8)}
+TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8),
+          'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8)}
 TITLE_COLOR = (64, 64, 64, 255)
 
 
@@ -31,13 +34,11 @@ def creative_palette():
 
 
 class InventoryUI(object):
-    def __init__(self, gui, get_state, on_pick, on_craft, on_take_craft):
+    def __init__(self, gui, get_state, on_click):
         self.gui = gui
         self.open = False
         self.get_state = get_state
-        self.on_pick = on_pick
-        self.on_craft = on_craft
-        self.on_take_craft = on_take_craft
+        self.on_click = on_click  # called with (kind of slot, which one, button)
         self.palette = creative_palette()
         self.scroll_row = 0
         self.screen = 'inventory'
@@ -47,7 +48,9 @@ class InventoryUI(object):
     def build(self):
         """Lay out the slots of the current screen."""
         state = self.get_state()
-        if state['furnace'] is not None:
+        if state['chest'] is not None:
+            self.screen = 'chest' if len(state['chest']) == 27 else 'large_chest'
+        elif state['furnace'] is not None:
             self.screen = 'furnace'
         elif state['craft_size'] == 3:
             self.screen = 'crafting'
@@ -69,11 +72,16 @@ class InventoryUI(object):
                 self._add(9 + i * SLOT, 112, ('inv', i))
             return
 
+        # The player's slots are at the bottom of every window.
+        top = h - 83 if state['chest'] is not None else 84
         for i in range(COLUMNS):
-            self._add(8 + i * SLOT, 142, ('inv', i))
+            self._add(8 + i * SLOT, top + 58, ('inv', i))
         for i in range(27):
-            self._add(8 + i % COLUMNS * SLOT, 84 + i // COLUMNS * SLOT, ('inv', 9 + i))
-        if self.screen == 'furnace':
+            self._add(8 + i % COLUMNS * SLOT, top + i // COLUMNS * SLOT, ('inv', 9 + i))
+        if state['chest'] is not None:
+            for i in range(len(state['chest'])):
+                self._add(8 + i % COLUMNS * SLOT, 18 + i // COLUMNS * SLOT, ('chest', i))
+        elif self.screen == 'furnace':
             self._add(56, 17, ('furnace', 'input'))
             self._add(56, 53, ('furnace', 'fuel'))
             self._add(116, 35, ('furnace', 'output'))
@@ -107,15 +115,7 @@ class InventoryUI(object):
         hit = self._slot_at(x, y)
         if hit is None or button not in (mouse.LEFT, mouse.RIGHT):
             return False
-        kind, value = hit[2]
-        if kind == 'craft':
-            self.on_craft(value, button)
-        elif kind == 'result':
-            self.on_take_craft(button)
-        elif kind == 'furnace':
-            self.on_pick(('furnace', value), button)
-        else:
-            self.on_pick(value, button)
+        self.on_click(*hit[2], button)
         return True
 
     @staticmethod
@@ -127,7 +127,7 @@ class InventoryUI(object):
             return state['craft_result']
         if kind == 'furnace':
             return (state['furnace'] or {}).get(value)
-        slots = state['inventory'] if kind == 'inv' else state['craft_grid']
+        slots = state[{'inv': 'inventory', 'craft': 'craft_grid', 'chest': 'chest'}[kind]]
         return slots[value] if value < len(slots) else None
 
     def draw(self, mouse_x, mouse_y):
@@ -135,7 +135,13 @@ class InventoryUI(object):
         state = self.get_state()
         texture, w, h = SCREENS[self.screen]
         gui.rect(0, 0, gui.width, gui.height, (16, 16, 16, 208), (16, 16, 16, 192))
-        textured = gui.sprite(texture, self.x, self.y, w, h, (0, 0, w, h))
+        if state['chest'] is not None:
+            # The texture has six rows: draw the ones needed and then the player's slots.
+            top = h - 97
+            textured = (gui.sprite(texture, self.x, self.y + h - top, w, top, (0, 0, w, top))
+                        and gui.sprite(texture, self.x, self.y + 1, w, 96, (0, 126, w, 96)))
+        else:
+            textured = gui.sprite(texture, self.x, self.y, w, h, (0, 0, w, h))
         if not textured:
             gui.panel(self.x, self.y, w, h)
             for x, y, _ in self._slots:

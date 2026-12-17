@@ -8,7 +8,7 @@ from pyglet.graphics import TextureGroup
 
 from . import blocks, shapes
 from .chunks import SIZE, BlockStore, Chunk
-from .config import TEXTURE_PATH, WORLD_HEIGHT
+from .config import CHEST_SLOTS, TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, generate
 from .lighting import LightMap
 from .mesher import Mesher
@@ -49,6 +49,8 @@ class Model(object):
 
         # Simple block-entity storage for furnaces.
         self.furnaces = {}
+        # pos -> 27 stacks or None
+        self.chests = {}
 
         # What load_around() is working on.
         self._target = None
@@ -227,8 +229,10 @@ class Model(object):
             return
         self.load_chunk((x >> 4, z >> 4))
         self._track(position, block_id | meta << 8)
-        self.furnaces.pop(position, None)
         chunk, index = self.world.locate(position)
+        if chunk.blocks[index] != block_id:
+            self.furnaces.pop(position, None)
+            self.chests.pop(position, None)
         chunk.blocks[index] = block_id
         chunk.meta[index] = meta
 
@@ -287,3 +291,13 @@ class Model(object):
             state = {"input": None, "fuel": None, "output": None, "burn": 0.0, "burn_max": 0.0, "cook": 0.0}
             self.furnaces[pos] = state
         return state
+
+    def get_chest(self, position):
+        """Return the list of slots of the chest at ``position``."""
+        return self.chests.setdefault(tuple(position), [None] * CHEST_SLOTS)
+
+    def contents(self, position):
+        """Return the stacks kept inside a block."""
+        furnace = self.furnaces.get(position, {})
+        stacks = [furnace.get(name) for name in ('input', 'fuel', 'output')]
+        return [stack for stack in stacks + self.chests.get(position, []) if stack]
