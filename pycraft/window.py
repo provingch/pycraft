@@ -63,6 +63,7 @@ from .nether import GENERATOR as NETHER_GENERATOR
 from .minecarts import Minecarts
 from .mobs import Mobs
 from .model import Model
+from .pistons import PISTONS, Pistons, front as piston_front
 from .portals import Portals
 from .redstone import Redstone
 from .sounds import Sounds
@@ -275,6 +276,7 @@ class Window(pyglet.window.Window):
         self.fire = Fire(self)
         self.farming = Farming(self)
         self.redstone = Redstone(self)
+        self.pistons = Pistons(self)
         # Lit TNT: position, vertical speed and seconds left.
         self.lit_tnt = []
         self.dropped_items = []
@@ -1764,7 +1766,7 @@ class Window(pyglet.window.Window):
                 return False
             block_id = stack['id']
         world = self.model.world
-        cells = placement.plan(world, block_id, target, previous, self._facing())
+        cells = placement.plan(world, block_id, target, previous, self._facing(), self.rotation[1])
         if cells is None:
             return False
         low, high = self.body()
@@ -1814,6 +1816,15 @@ class Window(pyglet.window.Window):
         half = placement.other_half(position, block_id, meta)
         if half is not None and self.model.world.get(half) == block_id:
             self.remove_block(half, harvest=False)
+        if block_id in PISTONS and meta & shapes.PUSHED:
+            head = tuple(p + d for p, d in zip(position, piston_front(meta)))
+            if self.model.world.get(head) == blocks.PISTON_HEAD:
+                self.model.remove_block(head)
+        elif block_id == blocks.PISTON_HEAD:
+            # Breaking the head breaks the piston.
+            base = tuple(p - d for p, d in zip(position, piston_front(meta)))
+            if self.model.world.get(base) in PISTONS:
+                self.remove_block(base, harvest)
         for face in FACES:
             beside = tuple(p + d for p, d in zip(position, face))
             held = shapes.support(*self.model.world.state(beside))

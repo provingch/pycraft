@@ -32,7 +32,8 @@ PLATES = (blocks.STONE_PLATE, blocks.WOODEN_PLATE)
 SWITCHES = (blocks.LEVER, blocks.STONE_BUTTON, blocks.DETECTOR_RAIL) + PLATES
 OPENING = ('door', 'trapdoor', 'gate')
 # Blocks that do something when the power around them changes.
-REACTS = frozenset((WIRE, blocks.REPEATER, blocks.TNT, blocks.POWERED_RAIL) + TORCHES + tuple(
+PISTONS = (blocks.PISTON, blocks.STICKY_PISTON)
+REACTS = frozenset((WIRE, blocks.REPEATER, blocks.TNT, blocks.POWERED_RAIL) + PISTONS + TORCHES + tuple(
     block_id for block_id in blocks.BLOCKS if blocks.shape(block_id) in OPENING))
 
 UP, DOWN = (0, 1, 0), (0, -1, 0)
@@ -179,9 +180,17 @@ class Redstone(object):
                 self.game.ignite(cell)
         elif blocks.shape(kind) in OPENING:
             self._update_door(cell, kind, meta)
+        elif kind in PISTONS:
+            if self._piston_powered(cell, meta) != bool(meta & shapes.PUSHED):
+                self.waiting.setdefault(cell, self.now + 1)
         elif kind == blocks.POWERED_RAIL:
             if self._rail_powered(cell) != bool(meta & rails.ACTIVE):
                 self._put(cell, kind, meta ^ rails.ACTIVE)
+
+    def _piston_powered(self, cell, meta):
+        """Return whether power reaches a piston from any side but its face."""
+        ahead = FACES[meta & shapes.FACING]
+        return any(self._from(cell, face) for face in FACES if face != ahead)
 
     def _rail_powered(self, cell):
         """Return whether power reaches a powered rail, maybe through others in a row."""
@@ -266,7 +275,7 @@ class Redstone(object):
     def _act(self):
         """Do what was delayed until now. All decide before any changes."""
         due = [cell for cell, when in self.waiting.items() if when <= self.now]
-        changes = []
+        changes, moves = [], []
         for cell in due:
             if not self._is_inside(cell):
                 self.waiting[cell] = self.now + RELEASE_DELAY
@@ -293,10 +302,21 @@ class Redstone(object):
                 self.game.sounds.play('switch_off', cell)
             elif kind == blocks.DETECTOR_RAIL and meta & ON:
                 changes.append((cell, kind, meta & ~ON))
+            elif kind in PISTONS:
+                powered = self._piston_powered(cell, meta)
+                if powered != bool(meta & shapes.PUSHED):
+                    moves.append((cell, powered))
             elif kind in REACTS:
                 self.pending.add(cell)
         for change in changes:
             self._put(*change)
+        for cell, out in moves:
+            kind, meta = self.world.state(cell)
+            if kind in PISTONS and bool(meta & shapes.PUSHED) != out:
+                if out:
+                    self.game.pistons.push(cell)
+                else:
+                    self.game.pistons.pull(cell)
 
     def _is_burnt(self, cell):
         recent = [when for when in self.blinks.pop(cell, []) if self.now - when < BURNOUT_STEPS]

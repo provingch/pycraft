@@ -145,6 +145,9 @@ BREWING_STAND = 210
 RAIL = 211
 POWERED_RAIL = 212
 DETECTOR_RAIL = 213
+PISTON = 214
+STICKY_PISTON = 215
+PISTON_HEAD = 216
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -341,9 +344,15 @@ _def(POWERED_RAIL, "Powered Rail", (slot("powered_rail"),) * 3, solid=False, tra
      shape="rail")
 _def(DETECTOR_RAIL, "Detector Rail", (slot("detector_rail"),) * 3, solid=False, transparent=True, hardness=0.7,
      shape="rail")
+_def(PISTON, "Piston", (slot("piston_top"), slot("piston_bottom"), slot("piston_side")), transparent=True,
+     hardness=0.5, shape="piston")
+_def(STICKY_PISTON, "Sticky Piston", (slot("piston_top_sticky"), slot("piston_bottom"), slot("piston_side")),
+     transparent=True, hardness=0.5, shape="piston")
+_def(PISTON_HEAD, "Piston Head", (slot("piston_top"), slot("piston_top"), slot("piston_side")), transparent=True,
+     hardness=0.5, drop=None, shape="piston_head")
 # Placed by tools, seeds and other items, or only seen in the world.
 NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE,
-                       NETHER_PORTAL, NETHER_WART_PLANT))
+                       NETHER_PORTAL, NETHER_WART_PLANT, PISTON_HEAD))
 # Blocks that give redstone power, and the cells that can notice: up to two
 # away, as power goes through blocks.
 POWER_BLOCKS = frozenset((REDSTONE_WIRE, REDSTONE_TORCH, REDSTONE_TORCH_OFF, LEVER, STONE_BUTTON, STONE_PLATE,
@@ -368,6 +377,7 @@ _PICKAXE_BLOCKS = {
     NETHER_BRICK_STAIRS: (1, "pickaxe"), NETHER_BRICK_FENCE: (1, "pickaxe"), IRON_BARS: (1, "pickaxe"),
     STONE_PLATE: (1, "pickaxe"), IRON_DOOR: (1, "pickaxe"), ENCHANTING_TABLE: (1, "pickaxe"),
     MOB_SPAWNER: (1, "pickaxe"), BREWING_STAND: (1, "pickaxe"),
+    PISTON: (0, "pickaxe"), STICKY_PISTON: (0, "pickaxe"), PISTON_HEAD: (0, "pickaxe"),
     RAIL: (0, "pickaxe"), POWERED_RAIL: (0, "pickaxe"), DETECTOR_RAIL: (0, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {

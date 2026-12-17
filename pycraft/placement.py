@@ -19,11 +19,11 @@ def _step(position, by, times=1):
     return tuple(p + d * times for p, d in zip(position, by))
 
 
-def plan(world, block_id, target, previous, turn):
+def plan(world, block_id, target, previous, turn, pitch=0.0):
     """Return the [(position, block ID, meta)] to place, or None if it can't be.
 
     ``target`` is the block aimed at, ``previous`` the cell in front of it and
-    ``turn`` the direction the player looks at.
+    ``turn`` the direction the player looks at, and ``pitch`` how far up, in degrees.
     """
     if (target is not None and block_id in blocks.DOUBLE_SLABS and world.get(target) == block_id
             and previous == _step(target, (0, 1, 0))):
@@ -44,6 +44,10 @@ def plan(world, block_id, target, previous, turn):
         return _bed(world, block_id, position, turn)
     if blocks.shape(block_id) == 'chest':
         return _chest(world, block_id, position, turn)
+    if blocks.shape(block_id) == 'piston':
+        # Its face looks at the player.
+        facing = 0 if pitch < -50 else 1 if pitch > 50 else (5, 3, 4, 2)[(turn + 2) % 4]
+        return [(position, block_id, facing)]
     if blocks.shape(block_id) == 'rail':
         return rails.place(world, block_id, position, turn) if _is_wall(world, _step(position, (0, -1, 0))) else None
     meta = _meta(world, block_id, position, side, turn)

@@ -172,6 +172,8 @@ def parts(block_id, meta, links):
         return [_px(0, 0, 0, 16, 2, 16)]
     if shape == 'portal':
         return [rotate(_px(0, 0, 6, 16, 16, 10), meta)]
+    if shape in ('piston', 'piston_head'):
+        return [_turn_box(box, meta & FACING) for box in _piston_boxes(block_id, meta)]
     return []
 
 
@@ -346,6 +348,56 @@ def _rail_faces(block_id, meta):
     return [Face(corners, slot(name), _region(flat, 0), 0).rotated(_RISE_TURNS[form])]
 
 
+# Bits of the state of pistons: the side they face, in the order of FACES, and
+# whether they are out. Heads keep the second bit for being sticky.
+FACING = 7
+PUSHED = 8
+
+
+def _from_up(facing):
+    """Return the change that turns something facing up to face another side."""
+    return (
+        lambda x, y, z: (x, y, z),
+        lambda x, y, z: (x, 1 - y, 1 - z),
+        lambda x, y, z: (1 - y, x, z),
+        lambda x, y, z: (y, 1 - x, z),
+        lambda x, y, z: (x, 1 - z, y),
+        lambda x, y, z: (x, z, 1 - y),
+    )[facing]
+
+
+def _turn_box(box, facing):
+    change = _from_up(facing)
+    a, b = change(*box[:3]), change(*box[3:])
+    return tuple(min(p, q) for p, q in zip(a, b)) + tuple(max(p, q) for p, q in zip(a, b))
+
+
+def _piston_boxes(block_id, meta):
+    """Return the boxes of a piston that is out, or of its head, facing up."""
+    if blocks.shape(block_id) == 'piston':
+        return [_px(0, 0, 0, 16, 12, 16)] if meta & PUSHED else [FULL]
+    return [_px(0, 12, 0, 16, 16, 16), _px(6, 0, 6, 10, 12, 10)]
+
+
+def _piston_faces(block_id, meta):
+    """Return a piston, in or out, or its head."""
+    side, bottom, face = slot('piston_side'), slot('piston_bottom'), slot('piston_top')
+    sticky = slot('piston_top_sticky')
+    if blocks.shape(block_id) == 'piston':
+        top = face if block_id == blocks.PISTON else sticky
+        result = _box_faces(_piston_boxes(block_id, meta)[0], (slot('piston_inner') if meta & PUSHED else top,
+                                                                bottom, side))
+    else:
+        result = _box_faces(_px(0, 12, 0, 16, 16, 16), (sticky if meta & PUSHED else face, face, side))
+        rod = _px(6, -4, 6, 10, 12, 10)
+        for i in (2, 3, 4, 5):
+            corners = _corners(rod, i)
+            # The wood of the side, turned to run along the rod.
+            result.append(Face(corners[1:] + corners[:1], side, (0.0, 0.0, 1.0, 0.25), i))
+    change = _from_up(meta & FACING)
+    return [_moved(face, change) for face in result]
+
+
 def _linked(links):
     return [turn for turn in range(4) if links >> turn & 1]
 
@@ -370,6 +422,8 @@ def faces(block_id, meta=0, links=0):
         return _repeater_faces(meta)
     if shape == 'rail':
         return _rail_faces(block_id, meta)
+    if shape in ('piston', 'piston_head'):
+        return _piston_faces(block_id, meta)
     if shape == 'ladder':
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
@@ -677,6 +731,6 @@ def item_faces(block_id):
         return tuple(result)
     if shape == 'button':
         return tuple(_box_faces(_px(5, 6, 6, 11, 10, 10), blocks.BLOCKS[block_id]['tex_spec']))
-    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater', 'table'):
+    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater', 'table', 'piston'):
         return tuple(faces(block_id))
     return None

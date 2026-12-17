@@ -30,7 +30,7 @@
 - **Farming:** till the ground near water and grow wheat, pumpkins and melons.
   Saplings turn into trees.
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
-  open doors and light TNT.
+  open doors, light TNT and move pistons, which push up to 12 blocks. Sticky ones pull one back.
 - **Bow:** hold the right button to draw it. Skeletons shoot back.
 - **Experience:** levels from fighting, mining and smelting. If you die, go back for your things: they last five minutes.
 - **Nether:** build a 4x5 obsidian frame (the corners are optional), light it with flint and steel and stand inside.
@@ -54,7 +54,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, the furnace minecart, trading with villagers, the End, music and multiplayer.
+Not there yet: the furnace minecart, trading with villagers, the End, music and multiplayer.
 
 ## Quick start
 
@@ -153,6 +153,7 @@ pycraft/
   villages.py      Villages
   spawners.py      Cages that bring monsters
   rails.py         Rail shapes and how they join
+  pistons.py       Pistons and the blocks they move
   minecarts.py     Minecarts and how they roll
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes

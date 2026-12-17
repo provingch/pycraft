@@ -267,6 +267,8 @@ RECIPES = {
     'travel': (lambda r: _tone(2.0, [400, 120, 60, 45], 1.4) * _fade(2.0, 0.8, 0.05), 0.5),
     'click': (lambda r: _click(r, 900), 0.4),
     'switch_on': (lambda r: _click(r, 620), 0.4),
+    'piston_out': (lambda r: _mix(0.3, (0, _noise(r, 0.25, (900, 400, 1)) * _fade(0.25, 0.1) * 0.6), (0.02, _knock(r, 'wood', 0.2, 1.2, 0.8))), 0.5),
+    'piston_in': (lambda r: _mix(0.3, (0, _noise(r, 0.25, (700, 300, 1)) * _fade(0.25, 0.1) * 0.6), (0.05, _knock(r, 'wood', 0.2, 1.0, 0.8))), 0.45),
     'switch_off': (lambda r: _click(r, 480), 0.4),
     'door_open': (lambda r: _hinge(r, True), 0.6),
     'door_close': (lambda r: _hinge(r, False), 0.6),
