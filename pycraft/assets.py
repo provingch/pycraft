@@ -218,7 +218,7 @@ def resolve_jar():
     return None
 
 
-def _read_texture_rgba(zf, prefix, name):
+def _read_texture_rgba(zf, prefix, name, animated=True):
     """Read a PNG texture from a JAR and return (width, height, rgba_bytes)."""
     import pyglet
 
@@ -235,7 +235,7 @@ def _read_texture_rgba(zf, prefix, name):
         # pyglet fills the missing channel with color data instead of 255.
         raw[3::4] = b'\xff' * (width * height)
     # If animated (taller than wide), keep only the first frame.
-    if height > width:
+    if animated and height > width:
         frame = width
         # pyglet returns rows bottom-to-top; the "top" frame in the file is
         # the last rows in this buffer. Take the top frame.

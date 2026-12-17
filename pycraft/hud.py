@@ -1,151 +1,74 @@
-"""2D HUD: FPS/position label, crosshair and inventory hotbar."""
+"""2D HUD: crosshair, hotbar, health, hunger and debug text."""
 
-import pyglet
-from pyglet.gl import GL_LINES, GL_QUADS
+from pyglet.gl import *
 
-from .config import MENU_FONT_NAME
+from .gui import RED, WHITE
 
-HUD_FONT_NAME = 'Arial'
+HOTBAR_SLOTS = 9
 
 
 class HUD(object):
-    def __init__(self, width, height):
-        self.label = pyglet.text.Label(
-            '',
-            font_name=HUD_FONT_NAME,
-            font_size=18,
-            x=10,
-            y=height - 10,
-            anchor_x='left',
-            anchor_y='top',
-            color=(0, 0, 0, 255),
-        )
-        self.reticle = None
-        self.resize(width, height)
+    def __init__(self, gui):
+        self.gui = gui
 
-    def resize(self, width, height):
-        """Recreate the crosshair and reposition the label."""
-        self.label.y = height - 10
-        if self.reticle:
-            self.reticle.delete()
-        x = width // 2
-        y = height // 2
-        n = 10
-        self.reticle = pyglet.graphics.vertex_list(
-            4,
-            ('v2i', (x - n, y, x + n, y, x, y - n, x, y + n)),
-        )
+    def draw(self, inventory, selected, health=None, hunger=None, item_name=None):
+        """Draw the crosshair and the bars. Creative passes no health/hunger."""
+        self._draw_crosshair()
+        self._draw_hotbar(inventory, selected)
+        if health is not None:
+            self._draw_bar('heart/container', 'heart/full', 'heart/half', health, (220, 30, 30, 255), False)
+            self._draw_bar('food_empty', 'food_full', 'food_half', hunger, (190, 120, 50, 255), True)
+        if item_name:
+            self.gui.text(item_name, self.gui.width / 2, 34 if health is None else 46, align='center')
 
-    def set_text(self, text):
-        self.label.text = text
+    def _draw_crosshair(self):
+        gui = self.gui
+        x, y = gui.width / 2, gui.height / 2
+        # Invert the colors behind the crosshair so it is always visible.
+        glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_COLOR)
+        if not gui.sprite('gui/sprites/hud/crosshair', x - 7.5, y - 7.5):
+            gui.rect(x - 5, y - 0.5, 10, 1, WHITE)
+            gui.rect(x - 0.5, y - 5, 1, 10, WHITE)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
-    def draw(self):
-        """Draw the label and crosshair."""
-        self.label.draw()
-        self.reticle.draw(GL_LINES)
+    def _draw_hotbar(self, inventory, selected):
+        gui = self.gui
+        x0 = gui.width / 2 - 91
+        if not gui.sprite('gui/sprites/hud/hotbar', x0, 0):
+            gui.rect(x0, 0, 182, 22, (20, 20, 20, 180))
+            gui.frame(x0, 0, 182, 22, (90, 90, 90, 255))
+        if not gui.sprite('gui/sprites/hud/hotbar_selection', x0 - 1 + selected * 20, 0):
+            gui.frame(x0 + selected * 20, 0, 22, 22, WHITE)
+        for i, stack in enumerate(inventory[:HOTBAR_SLOTS]):
+            gui.stack(stack, x0 + 3 + i * 20, 3)
 
-    def draw_mining_bar(self, progress, width, height):
-        """Draw a small mining progress bar under the crosshair."""
-        if progress <= 0:
-            return
-        bar_w = 200
-        bar_h = 8
-        x = (width - bar_w) // 2
-        y = height // 2 - 30
-        # background
-        pyglet.graphics.draw(
-            4,
-            GL_QUADS,
-            ('v2i', (x, y, x + bar_w, y, x + bar_w, y + bar_h, x, y + bar_h)),
-            ('c4B', (40, 40, 40, 200) * 4),
-        )
-        fill = int(bar_w * max(0.0, min(1.0, progress)))
-        if fill > 0:
-            pyglet.graphics.draw(
-                4,
-                GL_QUADS,
-                ('v2i', (x, y, x + fill, y, x + fill, y + bar_h, x, y + bar_h)),
-                ('c4B', (220, 220, 220, 230) * 4),
-            )
-
-    def draw_hotbar(self, inventory, selected_index, block_name, width, height):
-        """Draw the inventory hotbar at the bottom of the screen."""
-        slots = len(inventory)
-        if slots == 0:
-            return
-        slot_w, slot_h, gap = 52, 52, 6
-        total_w = slots * slot_w + (slots - 1) * gap
-        x0 = (width - total_w) // 2
-        y0 = 24
-        for i, entry in enumerate(inventory):
-            x = x0 + i * (slot_w + gap)
-            selected = i == selected_index
-            color = (255, 255, 255, 220) if selected else (20, 20, 20, 180)
-            pyglet.graphics.draw(
-                4,
-                GL_QUADS,
-                ('v2i', (x, y0, x + slot_w, y0,
-                         x + slot_w, y0 + slot_h, x, y0 + slot_h)),
-                ('c4B', color * 4),
-            )
-            number = pyglet.text.Label(
-                str(i + 1),
-                font_name=HUD_FONT_NAME,
-                font_size=10,
-                x=x + 4,
-                y=y0 + slot_h - 4,
-                anchor_x='left',
-                anchor_y='top',
-                color=(0, 0, 0, 255) if selected else (255, 255, 255, 255),
-            )
-            number.draw()
-            if not entry:
-                continue
-            # entry can be a stack dict or an old block id int.
-            if isinstance(entry, dict):
-                label_text = entry.get('name') or block_name(entry)
-                count = entry.get('count', 1)
+    def _draw_bar(self, empty, full, half, value, color, from_right):
+        """Draw ten icons worth two points each."""
+        gui = self.gui
+        value = int(-(-value // 1))
+        folder = 'gui/sprites/hud/'
+        for i in range(10):
+            x = gui.width / 2 + 82 - i * 8 if from_right else gui.width / 2 - 91 + i * 8
+            points = value - i * 2
+            if gui.sprite(folder + empty, x, 30):
+                if points >= 1:
+                    gui.sprite(folder + (full if points >= 2 else half), x, 30)
             else:
-                label_text = block_name(entry)
-                count = 1
-            # Shorten long names for the small slot.
-            if len(label_text) > 7:
-                label_text = label_text[:6] + '.'
-            label = pyglet.text.Label(
-                label_text,
-                font_name=HUD_FONT_NAME,
-                font_size=8,
-                x=x + slot_w // 2,
-                y=y0 + 6,
-                anchor_x='center',
-                anchor_y='bottom',
-                color=(0, 0, 0, 255) if selected else (255, 255, 255, 255),
-            )
-            label.draw()
-            if isinstance(entry, dict) and count > 1:
-                count_label = pyglet.text.Label(
-                    str(count),
-                    font_name=HUD_FONT_NAME,
-                    font_size=9,
-                    x=x + slot_w - 4,
-                    y=y0 + slot_h - 4,
-                    anchor_x='right',
-                    anchor_y='top',
-                    color=(0, 0, 0, 255) if selected else (255, 255, 255, 255),
-                )
-                count_label.draw()
-            if isinstance(entry, dict) and entry.get('kind') == 'tool' and 'durability' in entry:
-                dur = entry.get('durability', 0)
-                max_d = entry.get('max_durability', 0)
-                # show simple durability number
-                dur_label = pyglet.text.Label(
-                    str(dur),
-                    font_name=HUD_FONT_NAME,
-                    font_size=7,
-                    x=x + slot_w - 4,
-                    y=y0 + 4,
-                    anchor_x='right',
-                    anchor_y='bottom',
-                    color=(80, 40, 40, 255) if selected else (255, 180, 180, 255),
-                )
-                dur_label.draw()
+                gui.rect(x, 30, 7, 7, (40, 40, 40, 255))
+                if points >= 1:
+                    gui.rect(x, 30, 7 if points >= 2 else 3.5, 7, color)
+
+    def draw_mining_bar(self, progress):
+        """Progress bar used when the JAR's crack textures are missing."""
+        if progress > 0:
+            x, y = self.gui.width / 2 - 50, self.gui.height / 2 - 20
+            self.gui.rect(x, y, 100, 4, (40, 40, 40, 200))
+            self.gui.rect(x, y, 100 * min(1.0, progress), 4, (220, 220, 220, 230))
+
+    def draw_debug(self, lines):
+        for i, line in enumerate(lines):
+            self.gui.text(line, 2, self.gui.height - 10 - i * 10)
+
+    def draw_warning(self, text):
+        self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2,
+                      self.gui.height - 22, RED, 'center')

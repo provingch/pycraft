@@ -41,6 +41,7 @@ def main():
         caption='PyCraft',
         resizable=True,
         texture_group=texture_group,
+        jar_path=jar_path if texture_group else None,
         seed=args.seed,
         mode=args.mode,
     )

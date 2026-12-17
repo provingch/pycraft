@@ -23,7 +23,8 @@ from .config import (
     TICKS_PER_SEC,
     WALKING_SPEED,
 )
-from .hud import HUD
+from .gui import Gui
+from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .menu import Menu
 from .model import Model
@@ -32,7 +33,7 @@ from .utils import nearby_sectors, xrange
 
 
 class Window(pyglet.window.Window):
-    def __init__(self, *args, texture_group=None, seed=SEED, mode=MODE_CREATIVE, **kwargs):
+    def __init__(self, *args, texture_group=None, jar_path=None, seed=SEED, mode=MODE_CREATIVE, **kwargs):
         super(Window, self).__init__(*args, **kwargs)
 
         self.seed = int(seed)
@@ -97,7 +98,11 @@ class Window(pyglet.window.Window):
         self.position = (0, spawn_height + 3, 0)
         self._load_player_state(save_data)
 
-        self.hud = HUD(self.width, self.height)
+        self.gui = Gui(jar_path, self.model.group.texture)
+        self.gui.resize(self.width, self.height)
+        self.hud = HUD(self.gui)
+        self.show_debug = False
+        self.item_name_timer = 0.0
         self.menu = Menu(
             callbacks={
                 'resume': self.toggle_menu,
@@ -118,9 +123,9 @@ class Window(pyglet.window.Window):
         self.cursor_stack = None
         self.mouse_pos = (0, 0)
         self.inventory_ui = InventoryUI(
+            self.gui,
             get_state=self._inventory_state,
             on_pick=self._inventory_pick,
-            on_close=self._toggle_inventory,
             on_craft=self._inventory_craft_click,
             on_take_craft=self._inventory_take_craft,
         )
@@ -133,18 +138,14 @@ class Window(pyglet.window.Window):
 
     @property
     def held_stack(self):
-        if not self.inventory:
-            return None
-        self.selected_slot = max(0, min(self.selected_slot, max(0, len(self.inventory) - 1)))
-        # skip None
-        if self.inventory[self.selected_slot] is None:
-            # find nearest non-None
-            for i, s in enumerate(self.inventory):
-                if s is not None:
-                    self.selected_slot = i
-                    return s
-            return None
-        return self.inventory[self.selected_slot]
+        """The stack in the selected hotbar slot, or None for an empty hand."""
+        if self.selected_slot < len(self.inventory):
+            return self.inventory[self.selected_slot]
+        return None
+
+    def _use_up_held(self):
+        """Empty the selected slot without shifting the others."""
+        self.inventory[self.selected_slot] = None
 
     @property
     def block(self):
@@ -207,23 +208,25 @@ class Window(pyglet.window.Window):
             loaded = []
             for entry in inv:
                 if isinstance(entry, dict) and "id" in entry:
-                    loaded.append({
-                        "id": int(entry["id"]),
-                        "count": int(entry.get("count", 1)),
-                        "kind": entry.get("kind", items.KIND_BLOCK),
-                    })
+                    stack = items.make_stack(int(entry["id"]), int(entry.get("count", 1)),
+                                             kind=entry.get("kind", items.KIND_BLOCK))
+                    if items.is_tool(stack) and "durability" in entry:
+                        stack["durability"] = int(entry["durability"])
+                    loaded.append(stack)
                 elif isinstance(entry, int) and entry in blocks.BLOCKS:
                     loaded.append(items.make_stack(entry, 64))
+                else:
+                    loaded.append(None)
             if loaded:
                 self.inventory = loaded
         slot = player.get("selected_slot")
-        if isinstance(slot, int) and 0 <= slot < len(self.inventory):
+        if isinstance(slot, int) and 0 <= slot < HOTBAR_SLOTS:
             self.selected_slot = slot
         # Backward compat: old "block" field.
         block = player.get("block")
         if isinstance(block, int):
             for i, stack in enumerate(self.inventory):
-                if stack.get("kind") == items.KIND_BLOCK and stack.get("id") == block:
+                if stack and stack.get("kind") == items.KIND_BLOCK and stack.get("id") == block:
                     self.selected_slot = i
                     break
 
@@ -310,6 +313,7 @@ class Window(pyglet.window.Window):
         for _ in xrange(m):
             self._update(dt / m)
 
+        self.item_name_timer = max(0.0, self.item_name_timer - dt)
         self._tick_mining(dt)
         self._tick_furnaces(dt)
         self._tick_mobs(dt)
@@ -503,11 +507,7 @@ class Window(pyglet.window.Window):
                 damage = max(1, base - 2)
             broke = items.damage_tool(held, 1)
             if broke:
-                self.inventory.pop(self.selected_slot)
-                if self.inventory:
-                    self.selected_slot = min(self.selected_slot, len(self.inventory) - 1)
-                else:
-                    self.selected_slot = 0
+                self._use_up_held()
         mob['health'] -= damage
         self.attack_cooldown = 0.35
         # knockback
@@ -531,7 +531,7 @@ class Window(pyglet.window.Window):
             self.menu.handle_click(x, y, button)
             return
         if self.inventory_ui.open:
-            self.inventory_ui.handle_click(x, y, button)
+            self.inventory_ui.handle_click(*self.gui.to_gui(x, y), button)
             return
 
         self.mouse_buttons.add(button)
@@ -588,11 +588,7 @@ class Window(pyglet.window.Window):
             self.hunger = min(self.max_hunger, self.hunger + food)
             stack['count'] -= 1
             if stack['count'] <= 0:
-                self.inventory.pop(self.selected_slot)
-                if self.inventory:
-                    self.selected_slot = min(self.selected_slot, len(self.inventory) - 1)
-                else:
-                    self.selected_slot = 0
+                self._use_up_held()
         else:
             # creative: just show effect
             self.hunger = min(self.max_hunger, self.hunger + food)
@@ -613,11 +609,7 @@ class Window(pyglet.window.Window):
         if self.is_survival:
             stack['count'] -= 1
             if stack['count'] <= 0:
-                self.inventory.pop(self.selected_slot)
-                if self.inventory:
-                    self.selected_slot = min(self.selected_slot, len(self.inventory) - 1)
-                else:
-                    self.selected_slot = 0
+                self._use_up_held()
 
     def _break_block(self, position):
         block_id = self.model.world.get(position)
@@ -635,11 +627,7 @@ class Window(pyglet.window.Window):
             if items.is_tool(held):
                 broke = items.damage_tool(held, 1)
                 if broke:
-                    self.inventory.pop(self.selected_slot)
-                    if self.inventory:
-                        self.selected_slot = min(self.selected_slot, len(self.inventory) - 1)
-                    else:
-                        self.selected_slot = 0
+                    self._use_up_held()
 
     def _drop_stack(self, drop):
         if isinstance(drop, dict):
@@ -859,8 +847,25 @@ class Window(pyglet.window.Window):
             self._toggle_inventory()
         elif symbol in self.num_keys:
             index = (symbol - self.num_keys[0]) % 9
-            self.selected_slot = index
-            self.menu.build(self.width, self.height)
+            self._select_slot(index)
+        elif symbol == key.F3:
+            self.show_debug = not self.show_debug
+
+    def _select_slot(self, index):
+        self.selected_slot = index % HOTBAR_SLOTS
+        self.item_name_timer = 2.0
+
+    def on_mouse_scroll(self, x, y, scroll_x, scroll_y):
+        if self.menu.open:
+            return
+        if self.inventory_ui.open:
+            self.inventory_ui.scroll(scroll_y)
+        elif scroll_y:
+            self._select_slot(self.selected_slot + (1 if scroll_y < 0 else -1))
+
+    def on_mouse_drag(self, x, y, dx, dy, buttons, modifiers):
+        # Keep looking around while a button is held (mining).
+        self.on_mouse_motion(x, y, dx, dy)
 
     def on_key_release(self, symbol, modifiers):
         if symbol == key.W:
@@ -875,10 +880,10 @@ class Window(pyglet.window.Window):
             self.sprinting = False
 
     def on_resize(self, width, height):
-        self.hud.resize(width, height)
+        self.gui.resize(width, height)
         self.menu.build(width, height)
         if self.inventory_ui.open:
-            self.inventory_ui.build(width, height)
+            self.inventory_ui.build()
 
     # ------------------------------------------------------------------
     # Menu actions
@@ -923,7 +928,7 @@ class Window(pyglet.window.Window):
         self.mining_progress = 0.0
         self.set_exclusive_mouse(not self.inventory_ui.open)
         if self.inventory_ui.open:
-            self.inventory_ui.build(self.width, self.height)
+            self.inventory_ui.build()
 
     def _return_craft_items(self):
         for i, stack in enumerate(self.craft_grid):
@@ -982,7 +987,7 @@ class Window(pyglet.window.Window):
                     left = self._stack_add(self.cursor_stack, out, out.get('count', 1))
                     if left <= 0:
                         furnace['output'] = None
-                self.inventory_ui.build(self.width, self.height)
+                self.inventory_ui.build()
                 return
             current = furnace.get(slot)
             if button == mouse.LEFT:
@@ -1019,11 +1024,15 @@ class Window(pyglet.window.Window):
                         self.cursor_stack['count'] -= 1
                     if self.cursor_stack and self.cursor_stack.get('count', 0) <= 0:
                         self.cursor_stack = None
-            self.inventory_ui.build(self.width, self.height)
+            self.inventory_ui.build()
             return
 
         # Creative palette
         if self.is_creative and isinstance(payload, dict):
+            if self.cursor_stack is not None:
+                # Like Minecraft, clicking the palette again discards the item.
+                self.cursor_stack = None
+                return
             stack = dict(payload)
             if button == mouse.RIGHT and not items.is_tool(stack):
                 stack['count'] = 1
@@ -1033,7 +1042,7 @@ class Window(pyglet.window.Window):
                 stack['count'] = 1
                 stack['durability'] = items.max_durability(stack)
             self.cursor_stack = stack
-            self.inventory_ui.build(self.width, self.height)
+            self.inventory_ui.build()
             return
 
         # Inventory slot
@@ -1083,13 +1092,6 @@ class Window(pyglet.window.Window):
             # Compact None gaps at end only (keep slot positions stable).
             while inv and inv[-1] is None:
                 inv.pop()
-            if not inv:
-                self.selected_slot = 0
-            elif self.selected_slot >= len(inv):
-                self.selected_slot = len(inv) - 1
-            self.inventory_ui.build(self.width, self.height)
-            if button == mouse.LEFT and payload < len(self.inventory):
-                self.selected_slot = payload
 
     def _inventory_craft_click(self, index, button):
         if index < 0 or index >= len(self.craft_grid):
@@ -1130,7 +1132,7 @@ class Window(pyglet.window.Window):
                 if self.cursor_stack and self.cursor_stack.get('count', 0) <= 0:
                     self.cursor_stack = None
         self._update_craft_result()
-        self.inventory_ui.build(self.width, self.height)
+        self.inventory_ui.build()
 
     def _inventory_take_craft(self, button):
         result = self.craft_result
@@ -1155,7 +1157,7 @@ class Window(pyglet.window.Window):
         else:
             self.cursor_stack['count'] = self.cursor_stack.get('count', 0) + result.get('count', 1)
         self._update_craft_result()
-        self.inventory_ui.build(self.width, self.height)
+        self.inventory_ui.build()
 
     def _update_craft_result(self):
         self.craft_result = self._craft_recipe(self.craft_grid)
@@ -1559,15 +1561,12 @@ class Window(pyglet.window.Window):
 
     def _cycle_block(self):
         if self.inventory:
-            self.selected_slot = (self.selected_slot + 1) % len(self.inventory)
+            self._select_slot(self.selected_slot + 1)
         self.menu.build(self.width, self.height)
 
     def _quit_game(self):
         self.save_game()
         pyglet.app.exit()
-
-    def _selected_index(self):
-        return self.selected_slot
 
     # ------------------------------------------------------------------
     # Drawing
@@ -1594,7 +1593,12 @@ class Window(pyglet.window.Window):
 
         vector = self.get_sight_vector()
         focused, _ = self.model.hit_test(self.position, vector)
-        renderer.draw_block_outline(focused)
+        if not self.menu.open:
+            renderer.draw_block_outline(focused)
+        if self.mining_pos is not None and self.mining_progress > 0:
+            crack = self._crack_texture()
+            if crack is not None:
+                renderer.draw_breaking(self.mining_pos, crack)
         if not self.menu.open:
             held = self.held_stack
             held_kind = None
@@ -1604,40 +1608,45 @@ class Window(pyglet.window.Window):
                 held_kind = 'tool'
             renderer.draw_hand(self.bob_amount, self.bob_phase, held_kind=held_kind)
 
-        renderer.set_2d(self.width, self.height)
-        self._update_label()
-        self.hud.draw()
-        if not self.menu.open and not self.inventory_ui.open:
-            self.hud.draw_mining_bar(self.mining_progress, self.width, self.height)
-        if not self.menu.open and not self.inventory_ui.open:
-            hotbar = self.inventory[:9]
-            self.hud.draw_hotbar(
-                hotbar,
-                self._selected_index(),
-                items.stack_name,
-                self.width,
-                self.height,
-            )
+        self.gui.begin()
+        if not self.menu.open:
+            self._draw_hud()
         if self.inventory_ui.open:
-            self.inventory_ui.draw(self.width, self.height)
+            self.inventory_ui.draw(*self.gui.to_gui(*self.mouse_pos))
+        self.gui.end()
         if self.menu.open:
+            renderer.set_2d(self.width, self.height)
             self.menu.draw(self.width, self.height)
 
-    def _update_label(self):
+    def _crack_texture(self):
+        """Return the crack texture for the current mining progress, or None."""
+        stage = min(9, int(self.mining_progress * 10))
+        return self.gui.texture('block/destroy_stage_%d' % stage)
+
+    def _draw_hud(self):
+        held = self.held_stack
+        self.hud.draw(
+            self.inventory,
+            self.selected_slot,
+            health=self.health if self.is_survival else None,
+            hunger=self.hunger if self.is_survival else None,
+            item_name=items.stack_name(held) if held and self.item_name_timer > 0 else None,
+        )
+        if self.mining_pos is not None and self._crack_texture() is None:
+            self.hud.draw_mining_bar(self.mining_progress)
+        if self.show_debug:
+            self.hud.draw_debug(self._debug_lines())
+        if self.save_error:
+            self.hud.draw_warning('Save failed: %s' % self.save_error)
+
+    def _debug_lines(self):
         x, y, z = self.position
-        # Time 00:00-24:00 style
         total_minutes = int((self.time_of_day % 1.0) * 24 * 60)
-        hh = (6 + total_minutes // 60) % 24
-        mm = total_minutes % 60
-        parts = ['SAVE FAILED'] if self.save_error else []
-        parts += [
-            '%02d fps (%.1f, %.1f, %.1f)' % (pyglet.clock.get_fps(), x, y, z),
-            'Mode %s' % self.mode.title(),
-            'Time %02d:%02d' % (hh, mm),
-            'Seed %s' % self.seed,
-            'Shown %d/%d' % (len(self.model._shown), len(self.model.world)),
+        return [
+            'PyCraft (%d fps)' % pyglet.clock.get_fps(),
+            'x: %.2f  y: %.2f  z: %.2f' % (x, y, z),
+            'Time: %02d:%02d' % ((6 + total_minutes // 60) % 24, total_minutes % 60),
+            'Mode: %s' % self.mode.title(),
+            'Seed: %s' % self.seed,
+            'Blocks: %d/%d' % (len(self.model._shown), len(self.model.world)),
         ]
-        if self.is_survival:
-            parts.append('HP %d/%d' % (self.health, self.max_health))
-            parts.append('Food %d/%d' % (int(self.hunger), self.max_hunger))
-        self.hud.set_text(' | '.join(parts))

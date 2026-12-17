@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Survival balance pass: player hurt cooldown/attack cooldown, hunger-drain/regen tuning, sprint disabled at low hunger, lava contact damage, safer mob attacks.
 - Basic block lighting: sky/block light sampling per face, per-face shading, and local light refresh when blocks/torches change.
 - Hostile mobs improved a bit: zombie/skeleton variants, basic gravity/wall collision, different speed/damage, and simple drops.
+- Minecraft-style GUI built from the jar: bitmap font, hotbar, hearts, hunger, item icons, container screens, tooltips and mining cracks (plain fallback without a jar).
+- Scrollable creative palette with hotbar access, mouse wheel slot selection and `F3` debug info.
 
 ### Changed
 - Block textures now use the jar properly: biome colors from its colormaps, tinted grass sides, cut-out leaves/glass, crossed plants, a real torch, furnace/crafting table fronts and translucent water.
@@ -49,6 +51,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Failed saves are reported in the terminal and HUD instead of being silently ignored.
 - Saved torches and other light sources light their surroundings again after loading.
 - Blocks missing from the 4x4 fallback atlas show stone instead of a random tile.
+- Loading a save keeps tool durability and empty inventory slots.
+- Using up a stack no longer shifts the other hotbar slots, and empty slots can be selected.
+- The camera can be moved while holding a mouse button.
 
 ## [0.1.0] - 2026-12-15
 

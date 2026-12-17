@@ -1,0 +1,338 @@
+"""2D drawing with Minecraft's own GUI textures and font.
+
+Everything is read at runtime from the user's Minecraft JAR. Without a JAR the
+same layout is drawn with plain rectangles and a system font.
+
+Coordinates are GUI units with the origin at the bottom left. One unit is
+``scale`` screen pixels, like Minecraft's GUI scale.
+"""
+
+import zipfile
+
+import pyglet
+from pyglet.gl import *
+
+from . import assets, blocks, items, renderer
+from .config import MENU_FONT_NAME
+from .geometry import tex_coord
+
+TEXTURES = 'assets/minecraft/textures/'
+WHITE = (255, 255, 255, 255)
+GRAY = (160, 160, 160, 255)
+YELLOW = (255, 255, 85, 255)
+RED = (255, 85, 85, 255)
+
+# Items whose texture name differs from their display name.
+ITEM_TEXTURE_NAMES = {items.RAW_PORKCHOP: 'porkchop'}
+
+
+class Gui(object):
+    def __init__(self, jar_path, atlas):
+        self.atlas = atlas
+        self.scale = 1
+        self.width = self.height = 1
+        self._sprites = {}
+        self._labels = {}
+        self._glyphs = None
+        self._zip = None
+        if jar_path:
+            try:
+                self._zip = zipfile.ZipFile(jar_path)
+            except (OSError, zipfile.BadZipFile):
+                pass
+        self._load_font()
+
+    # ------------------------------------------------------------------
+    # Setup
+    # ------------------------------------------------------------------
+
+    def resize(self, width, height):
+        """Pick the largest scale that still leaves a 320x240 GUI."""
+        self.scale = max(1, min(width // 320, height // 240))
+        self.width = width / self.scale
+        self.height = height / self.scale
+
+    def to_gui(self, x, y):
+        """Convert window pixels to GUI units."""
+        return x / self.scale, y / self.scale
+
+    def begin(self):
+        renderer.set_2d(self.width, self.height)
+        glDisable(GL_CULL_FACE)
+        glDisable(GL_FOG)
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+
+    def end(self):
+        glDisable(GL_BLEND)
+        glEnable(GL_FOG)
+        glEnable(GL_CULL_FACE)
+        glColor4f(1, 1, 1, 1)
+
+    def read_text(self, path):
+        """Return a text file from the JAR, or None."""
+        try:
+            return self._zip.read('assets/minecraft/' + path).decode('utf-8')
+        except (AttributeError, KeyError, UnicodeDecodeError):
+            return None
+
+    # ------------------------------------------------------------------
+    # Shapes and sprites
+    # ------------------------------------------------------------------
+
+    def _quads(self, vertices, colors, tex=None, texture=None):
+        count = len(vertices) // 2
+        data = [('v2f', vertices), ('c4B', colors)]
+        if texture is not None:
+            glEnable(texture.target)
+            glBindTexture(texture.target, texture.id)
+            data.append(('t2f', tex))
+        pyglet.graphics.draw(count, GL_QUADS, *data)
+        if texture is not None:
+            glDisable(texture.target)
+
+    def rect(self, x, y, w, h, color, top_color=None):
+        """Fill a rectangle, optionally with a vertical gradient."""
+        self._quads((x, y, x + w, y, x + w, y + h, x, y + h),
+                    tuple(color) * 2 + tuple(top_color or color) * 2)
+
+    def frame(self, x, y, w, h, color):
+        """Draw a one-unit border inside a rectangle."""
+        self.rect(x, y, w, 1, color)
+        self.rect(x, y + h - 1, w, 1, color)
+        self.rect(x, y + 1, 1, h - 2, color)
+        self.rect(x + w - 1, y + 1, 1, h - 2, color)
+
+    def texture(self, path):
+        """Return a texture from the JAR (path without extension), or None."""
+        if path not in self._sprites:
+            self._sprites[path] = self._load_texture(path)
+        return self._sprites[path]
+
+    def _load_texture(self, path):
+        if self._zip is None:
+            return None
+        folder, _, name = path.rpartition('/')
+        try:
+            w, h, pixels = assets._read_texture_rgba(
+                self._zip, TEXTURES + folder + '/', name + '.png', animated=False)
+        except Exception:
+            return None
+        texture = pyglet.image.ImageData(w, h, 'RGBA', bytes(pixels), pitch=w * 4).get_texture()
+        glBindTexture(texture.target, texture.id)
+        for parameter in (GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER):
+            glTexParameteri(texture.target, parameter, GL_NEAREST)
+        return texture
+
+    def sprite(self, path, x, y, w=None, h=None, region=None, color=WHITE):
+        """Draw a JAR texture. ``region`` is (x, y, w, h) in texels from the top left.
+
+        Return False if the texture is not available.
+        """
+        texture = self.texture(path)
+        if texture is None:
+            return False
+        rx, ry, rw, rh = region or (0, 0, texture.width, texture.height)
+        w = rw if w is None else w
+        h = rh if h is None else h
+        u0, v0 = texture.tex_coords[0:2]
+        u1, v1 = texture.tex_coords[6:8]
+        du, dv = (u1 - u0) / texture.width, (v1 - v0) / texture.height
+        left, right = u0 + rx * du, u0 + (rx + rw) * du
+        top, bottom = v1 - ry * dv, v1 - (ry + rh) * dv
+        self._quads((x, y, x + w, y, x + w, y + h, x, y + h), tuple(color) * 4,
+                    (left, bottom, right, bottom, right, top, left, top), texture)
+        return True
+
+    def tile(self, slot, x, y, w, h, color=WHITE):
+        """Draw one tile of the block atlas."""
+        self._quads((x, y, x + w, y, x + w, y + h, x, y + h), tuple(color) * 4,
+                    tex_coord(*slot), self.atlas)
+
+    def dirt_background(self, offset=0, y0=0, y1=None, shade=64):
+        """Cover the screen (or a horizontal band) with dark dirt."""
+        size = 32
+        y1 = self.height if y1 is None else y1
+        vertices, tex = [], []
+        u0, v0, u1, _, _, v1 = tex_coord(0, 1)[:6]
+        top = y1 + offset % size
+        while top > y0:
+            # Clip tiles to the band so scrolling lists stay inside it.
+            hi, lo = min(top, y1), max(top - size, y0)
+            if hi > lo:
+                va = v1 - (top - hi) / size * (v1 - v0)
+                vb = v1 - (top - lo) / size * (v1 - v0)
+                x = 0
+                while x < self.width:
+                    vertices += [x, lo, x + size, lo, x + size, hi, x, hi]
+                    tex += [u0, vb, u1, vb, u1, va, u0, va]
+                    x += size
+            top -= size
+        if vertices:
+            self._quads(vertices, (shade, shade, shade, 255) * (len(vertices) // 2), tex, self.atlas)
+
+    # ------------------------------------------------------------------
+    # Text
+    # ------------------------------------------------------------------
+
+    def _load_font(self):
+        texture = self.texture('font/ascii')
+        if texture is None:
+            return
+        _, _, pixels = assets._read_texture_rgba(self._zip, TEXTURES + 'font/', 'ascii.png')
+        cell = texture.width // 16
+        widths = {}
+        for code in range(33, 127):
+            col, row = code % 16, code // 16
+            width = 0
+            for px in range(cell):
+                for py in range(cell):
+                    line = texture.height - 1 - (row * cell + py)
+                    if pixels[(line * texture.width + col * cell + px) * 4 + 3] > 0:
+                        width = px + 1
+                        break
+            widths[chr(code)] = width * 8 / cell + 1
+        widths[' '] = 4
+        self._glyphs = widths
+
+    def text_width(self, text, scale=1):
+        if self._glyphs is None:
+            return self._label(text, WHITE, scale).content_width / self.scale
+        return sum(self._glyphs.get(c, self._glyphs['?']) for c in text) * scale
+
+    def fit(self, text, width):
+        """Shorten ``text`` with dots so it fits in ``width``."""
+        if self.text_width(text) <= width:
+            return text
+        while text and self.text_width(text + '...') > width:
+            text = text[:-1]
+        return text + '...'
+
+    def _label(self, text, color, scale):
+        key = (text, color, scale, self.scale)
+        label = self._labels.get(key)
+        if label is None:
+            if len(self._labels) > 300:
+                self._labels.clear()
+            label = pyglet.text.Label(text, font_name=MENU_FONT_NAME, font_size=6 * scale * self.scale,
+                                      color=color, anchor_y='bottom')
+            self._labels[key] = label
+        return label
+
+    def text(self, text, x, y, color=WHITE, align='left', shadow=True, scale=1):
+        """Draw one line of text whose 8-unit-high cell starts at ``y``."""
+        if not text:
+            return
+        if align != 'left':
+            x -= self.text_width(text, scale) / (2 if align == 'center' else 1)
+        # Snap to screen pixels so glyphs stay crisp.
+        x, y = round(x * self.scale) / self.scale, round(y * self.scale) / self.scale
+        if shadow:
+            dark = (color[0] // 4, color[1] // 4, color[2] // 4, color[3])
+            self._draw_text(text, x + scale, y - scale, dark, scale)
+        self._draw_text(text, x, y, color, scale)
+
+    def _draw_text(self, text, x, y, color, scale):
+        if self._glyphs is None:
+            glPushMatrix()
+            glTranslatef(x, y - scale, 0)
+            glScalef(1 / self.scale, 1 / self.scale, 1)
+            self._label(text, color, scale).draw()
+            glPopMatrix()
+            return
+        texture = self.texture('font/ascii')
+        size = 8 * scale
+        vertices, tex = [], []
+        for char in text:
+            if char not in self._glyphs:
+                char = '?'
+            if char != ' ':
+                col, row = ord(char) % 16, ord(char) // 16
+                u, v = col / 16, 1 - row / 16
+                vertices += [x, y, x + size, y, x + size, y + size, x, y + size]
+                tex += [u, v - 1 / 16, u + 1 / 16, v - 1 / 16, u + 1 / 16, v, u, v]
+            x += self._glyphs[char] * scale
+        if vertices:
+            self._quads(vertices, tuple(color) * (len(vertices) // 2), tex, texture)
+
+    # ------------------------------------------------------------------
+    # Widgets and items
+    # ------------------------------------------------------------------
+
+    def button(self, x, y, w, h, text, hovered=False, enabled=True):
+        name = 'button' if enabled and not hovered else 'button_highlighted' if enabled else 'button_disabled'
+        path = 'gui/sprites/widget/' + name
+        half = w / 2
+        if self.texture(path) is not None:
+            # Join both ends of the 200-wide texture, as Minecraft 1.0 did.
+            self.sprite(path, x, y, half, h, (0, 0, half, 20))
+            self.sprite(path, x + half, y, half, h, (200 - half, 0, half, 20))
+        else:
+            shade = (70 if not enabled else 125 if hovered else 105)
+            self.rect(x, y, w, h, (shade, shade, shade, 255))
+            self.frame(x, y, w, h, WHITE if hovered and enabled else (0, 0, 0, 255))
+        color = GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255)
+        self.text(self.fit(text, w - 8), x + half, y + (h - 8) / 2, color, 'center')
+
+    def panel(self, x, y, w, h):
+        """Plain inventory window used when the JAR is not available."""
+        self.rect(x, y, w, h, (198, 198, 198, 255))
+        self.frame(x, y, w, h, (40, 40, 40, 255))
+
+    def slot(self, x, y):
+        self.rect(x - 1, y - 1, 18, 18, (139, 139, 139, 255))
+        self.frame(x - 1, y - 1, 18, 18, (70, 70, 70, 255))
+
+    def item_texture(self, stack):
+        """Return the JAR path of an item's sprite, or None for blocks."""
+        if stack.get('kind') == items.KIND_BLOCK:
+            return None
+        item_id = stack['id']
+        name = ITEM_TEXTURE_NAMES.get(item_id) or items.stack_name(stack).lower().replace(' ', '_')
+        return 'item/' + name
+
+    def icon(self, stack, x, y):
+        """Draw a 16x16 item: a sprite, or a small isometric block."""
+        path = self.item_texture(stack)
+        if path is not None:
+            if not self.sprite(path, x, y, 16, 16):
+                self.text(items.stack_name(stack)[:2], x + 8, y + 4, align='center')
+            return
+        spec = blocks.BLOCKS.get(stack['id'], {}).get('tex_spec')
+        if spec is None:
+            return
+        if blocks.shape(stack['id']) != 'cube':
+            self.tile(spec[0], x, y, 16, 16)
+            return
+        front = spec[3] if len(spec) > 3 else spec[2]
+        l, r, m = x + 1, x + 15, x + 8
+        for tile, shade, quad in (
+            (spec[0], 255, (l, y + 12, m, y + 8.5, r, y + 12, m, y + 15.5)),
+            (front, 200, (l, y + 4, m, y + 0.5, m, y + 8.5, l, y + 12)),
+            (spec[2], 150, (m, y + 0.5, r, y + 4, r, y + 12, m, y + 8.5)),
+        ):
+            self._quads(quad, (shade, shade, shade, 255) * 4, tex_coord(*tile), self.atlas)
+
+    def stack(self, stack, x, y):
+        """Draw an item with its count and durability bar."""
+        if not stack:
+            return
+        self.icon(stack, x, y)
+        count = stack.get('count', 1)
+        if count > 1:
+            self.text(str(count), x + 17, y - 1, align='right')
+        if items.is_tool(stack):
+            maximum = items.max_durability(stack)
+            left = max(0.0, min(1.0, stack.get('durability', maximum) / float(maximum or 1)))
+            if left < 1.0:
+                self.rect(x + 2, y + 1, 13, 2, (0, 0, 0, 255))
+                self.rect(x + 2, y + 2, round(13 * left), 1,
+                          (int(255 * (1 - left)), int(255 * left), 0, 255))
+
+    def tooltip(self, text, x, y):
+        w = self.text_width(text)
+        x = min(x + 8, self.width - w - 6)
+        y = min(y + 8, self.height - 14)
+        self.rect(x - 4, y - 4, w + 8, 16, (16, 0, 16, 240))
+        self.frame(x - 3, y - 3, w + 6, 14, (60, 10, 160, 255))
+        self.text(text, x, y)

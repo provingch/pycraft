@@ -1,259 +1,200 @@
-"""Simple inventory/palette overlay.
+"""Inventory, crafting table, furnace and creative screens.
 
-This is a minimal UI to make the survival loop testable:
-- Creative: shows all placeable blocks + basic tools as a palette.
-- Survival: shows current inventory contents and a small 2x2 craft area.
-
-The UI is intentionally simple (no drag/drop yet).
+The layouts match Minecraft's container textures, so slots line up with them.
+Positions are measured from the top left of the window, in GUI units.
 """
 
-import pyglet
-from pyglet.gl import GL_LINE_LOOP, GL_QUADS
 from pyglet.window import mouse
 
 from . import blocks, items
-from .config import MENU_FONT_NAME
 
-CELL = 44
-PAD = 6
+SLOT = 18
+COLUMNS = 9
+PALETTE_ROWS = 5
+
+# screen -> (texture, width, height)
+SCREENS = {
+    'inventory': ('gui/container/inventory', 176, 166),
+    'crafting': ('gui/container/crafting_table', 176, 166),
+    'furnace': ('gui/container/furnace', 176, 166),
+    'creative': ('gui/container/creative_inventory/tab_items', 195, 136),
+}
+TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8)}
+TITLE_COLOR = (64, 64, 64, 255)
 
 
-class InventoryUI:
-    def __init__(self, get_state, on_pick, on_close, on_craft, on_take_craft):
+def creative_palette():
+    """Return every block and item, one of each."""
+    ids = list(blocks.all_placeable())
+    ids += sorted(items.ITEMS, key=lambda i: (items.ITEMS[i]['kind'] != items.KIND_TOOL, i))
+    return [items.make_stack(item_id, 1) for item_id in ids]
+
+
+class InventoryUI(object):
+    def __init__(self, gui, get_state, on_pick, on_craft, on_take_craft):
+        self.gui = gui
         self.open = False
         self.get_state = get_state
         self.on_pick = on_pick
-        self.on_close = on_close
         self.on_craft = on_craft
         self.on_take_craft = on_take_craft
-        self._cells = []  # (rect, payload)
-        self._craft_cells = []
-        self._craft_result_rect = None
+        self.palette = creative_palette()
+        self.scroll_row = 0
+        self.screen = 'inventory'
+        self.x = self.y = 0
+        self._slots = []  # (x, y, payload), with y measured upwards
 
-    def toggle(self):
-        self.open = not self.open
-
-    def build(self, width, height):
+    def build(self):
+        """Lay out the slots of the current screen."""
         state = self.get_state()
-        self._cells = []
-        self._craft_cells = []
-        self._craft_result_rect = None
-        mode = state.get('mode', 'creative')
-        if mode == 'creative':
-            entries = [items.make_stack(bid, 1) for bid in blocks.all_placeable()]
-            # basic tools
-            for tid in [items.WOODEN_PICKAXE, items.STONE_PICKAXE, items.IRON_PICKAXE,
-                        items.WOODEN_AXE, items.STONE_AXE, items.WOODEN_SHOVEL,
-                        items.STONE_SHOVEL, items.WOODEN_SWORD, items.STONE_SWORD, items.IRON_SWORD,
-                        items.IRON_PICKAXE, items.DIAMOND_PICKAXE, items.IRON_AXE]:
-                entries.append(items.make_stack(tid, 1))
-            for fid in [items.APPLE, items.BREAD, items.COOKED_PORKCHOP, items.RAW_PORKCHOP, items.COAL, items.IRON_INGOT, items.GOLD_INGOT, items.DIAMOND, items.REDSTONE, items.LAPIS]:
-                entries.append(items.make_stack(fid, 1))
-            cols = 10
-            rows = (len(entries) + cols - 1) // cols
-            grid_w = cols * CELL + (cols - 1) * PAD
-            grid_h = rows * CELL + (rows - 1) * PAD
-            x0 = (width - grid_w) // 2
-            y0 = (height - grid_h) // 2
-            for i, stack in enumerate(entries):
-                r = rows - 1 - (i // cols)
-                c = i % cols
-                x = x0 + c * (CELL + PAD)
-                y = y0 + r * (CELL + PAD)
-                self._cells.append(((x, y, CELL, CELL), ('pick', stack)))
+        if state['furnace'] is not None:
+            self.screen = 'furnace'
+        elif state['craft_size'] == 3:
+            self.screen = 'crafting'
+        elif state['mode'] == 'creative':
+            self.screen = 'creative'
+        else:
+            self.screen = 'inventory'
+        _, w, h = SCREENS[self.screen]
+        self.x = int((self.gui.width - w) // 2)
+        self.y = int((self.gui.height - h) // 2)
+        self._slots = []
+
+        if self.screen == 'creative':
+            self.scroll_row = max(0, min(self.scroll_row, self._max_scroll()))
+            first = self.scroll_row * COLUMNS
+            for i, stack in enumerate(self.palette[first:first + PALETTE_ROWS * COLUMNS]):
+                self._add(9 + i % COLUMNS * SLOT, 18 + i // COLUMNS * SLOT, ('pick', stack))
+            for i in range(COLUMNS):
+                self._add(9 + i * SLOT, 112, ('inv', i))
             return
 
-        # Survival: show inventory + crafting (2x2 default, 3x3 at crafting table).
-        inv = state.get('inventory', [])
-        cols = 9
-        rows = 4  # 36 slots fixed
-        grid_w = cols * CELL + (cols - 1) * PAD
-        grid_h = rows * CELL + (rows - 1) * PAD
-        x0 = (width - grid_w) // 2
-        y0 = (height // 2) - grid_h // 2 - 40
+        for i in range(COLUMNS):
+            self._add(8 + i * SLOT, 142, ('inv', i))
+        for i in range(27):
+            self._add(8 + i % COLUMNS * SLOT, 84 + i // COLUMNS * SLOT, ('inv', 9 + i))
+        if self.screen == 'furnace':
+            self._add(56, 17, ('furnace', 'input'))
+            self._add(56, 53, ('furnace', 'fuel'))
+            self._add(116, 35, ('furnace', 'output'))
+        else:
+            size = state['craft_size']
+            cx, cy, result = (30, 17, (124, 35)) if size == 3 else (98, 18, (154, 28))
+            for i in range(size * size):
+                self._add(cx + i % size * SLOT, cy + i // size * SLOT, ('craft', i))
+            self._add(result[0], result[1], ('result', 0))
 
-        craft_size = state.get('craft_size', 2)
-        grid_count = craft_size * craft_size
-        craft_x = x0
-        craft_y = y0 + grid_h + 40
-        craft = state.get('craft_grid', [None] * grid_count)
-        for i in range(grid_count):
-            r = (craft_size - 1) - (i // craft_size)
-            c = i % craft_size
-            x = craft_x + c * (CELL + PAD)
-            y = craft_y + r * (CELL + PAD)
-            self._craft_cells.append(((x, y, CELL, CELL), ('craft', i)))
-        # result slot
-        rx = craft_x + craft_size * (CELL + PAD) + 40
-        ry = craft_y + ((craft_size - 1) * (CELL + PAD)) // 2
-        self._craft_result_rect = (rx, ry, CELL, CELL)
+    def _add(self, left, top, payload):
+        height = SCREENS[self.screen][2]
+        self._slots.append((self.x + left, self.y + height - top - 16, payload))
 
-        total_slots = cols * rows
-        # Show hotbar (0-8) as bottom row, rest above.
-        for i in range(total_slots):
-            if i < 9:
-                row_from_bottom = 0
-                col = i
-            else:
-                row_from_bottom = 1 + ((i - 9) // cols)
-                col = (i - 9) % cols
-            r = row_from_bottom
-            c = col
-            x = x0 + c * (CELL + PAD)
-            y = y0 + r * (CELL + PAD)
-            self._cells.append(((x, y, CELL, CELL), ('inv', i)))
+    def _max_scroll(self):
+        return max(0, -(-len(self.palette) // COLUMNS) - PALETTE_ROWS)
 
-        # Furnace UI if open.
-        furnace = state.get('furnace')
-        if furnace is not None:
-            fx = x0 + grid_w + 40
-            fy = y0 + grid_h - 20
-            self._cells.append(((fx, fy + 60, CELL, CELL), ('furnace', 'input')))
-            self._cells.append(((fx, fy, CELL, CELL), ('furnace', 'fuel')))
-            self._cells.append(((fx + 100, fy + 30, CELL, CELL), ('furnace', 'output')))
+    def scroll(self, amount):
+        if self.screen == 'creative':
+            self.scroll_row -= int(amount)
+            self.build()
+
+    def _slot_at(self, x, y):
+        for sx, sy, payload in self._slots:
+            if sx - 1 <= x < sx + 17 and sy - 1 <= y < sy + 17:
+                return sx, sy, payload
+        return None
 
     def handle_click(self, x, y, button):
-        if button != mouse.LEFT and button != mouse.RIGHT:
+        """Handle a click in GUI units. Return True if it hit a slot."""
+        hit = self._slot_at(x, y)
+        if hit is None or button not in (mouse.LEFT, mouse.RIGHT):
             return False
-        for rect, payload in self._cells:
-            if _hit(rect, x, y):
-                kind = payload[0]
-                if kind == 'pick':
-                    self.on_pick(payload[1], button)
-                    return True
-                if kind == 'inv':
-                    self.on_pick(payload[1], button)
-                    return True
-                if kind == 'furnace':
-                    self.on_pick(('furnace', payload[1]), button)
-                    return True
-        for rect, payload in self._craft_cells:
-            if _hit(rect, x, y):
-                self.on_craft(payload[1], button)
-                return True
-        if self._craft_result_rect and _hit(self._craft_result_rect, x, y):
+        kind, value = hit[2]
+        if kind == 'craft':
+            self.on_craft(value, button)
+        elif kind == 'result':
             self.on_take_craft(button)
-            return True
-        return False
+        elif kind == 'furnace':
+            self.on_pick(('furnace', value), button)
+        else:
+            self.on_pick(value, button)
+        return True
 
-    def draw(self, width, height):
+    @staticmethod
+    def _stack_in(payload, state):
+        kind, value = payload
+        if kind == 'pick':
+            return value
+        if kind == 'result':
+            return state['craft_result']
+        if kind == 'furnace':
+            return (state['furnace'] or {}).get(value)
+        slots = state['inventory'] if kind == 'inv' else state['craft_grid']
+        return slots[value] if value < len(slots) else None
+
+    def draw(self, mouse_x, mouse_y):
+        gui = self.gui
         state = self.get_state()
-        mode = state.get('mode', 'creative')
-        craft_size = state.get('craft_size', 2)
-        title = 'INVENTORY / PALETTE' if mode == 'creative' else f'INVENTORY ({craft_size}x{craft_size} craft)'
-        label = pyglet.text.Label(
-            title,
-            font_name=MENU_FONT_NAME,
-            font_size=24,
-            x=width // 2,
-            y=height - 60,
-            anchor_x='center',
-            anchor_y='center',
-            color=(255, 255, 255, 255),
-        )
-        label.draw()
+        texture, w, h = SCREENS[self.screen]
+        gui.rect(0, 0, gui.width, gui.height, (16, 16, 16, 208), (16, 16, 16, 192))
+        textured = gui.sprite(texture, self.x, self.y, w, h, (0, 0, w, h))
+        if not textured:
+            gui.panel(self.x, self.y, w, h)
+            for x, y, _ in self._slots:
+                gui.slot(x, y)
+        if self.screen in TITLES:
+            title, left = TITLES[self.screen]
+            gui.text(title, self.x + left, self.y + h - 14, TITLE_COLOR, shadow=False)
+        if self.screen == 'inventory':
+            gui.text('Crafting', self.x + 97, self.y + h - 14, TITLE_COLOR, shadow=False)
+            if textured:
+                self._draw_player(self.x + 35, self.y + h - 74)
+        elif self.screen == 'furnace':
+            self._draw_furnace(state['furnace'] or {}, h)
+        elif self.screen == 'creative':
+            self._draw_scrollbar(h)
 
-        # cells
-        for rect, payload in self._cells:
-            self._draw_cell(rect, payload, state)
-        for rect, payload in self._craft_cells:
-            self._draw_cell(rect, payload, state)
-        if self._craft_result_rect:
-            self._draw_result(self._craft_result_rect, state)
+        for x, y, payload in self._slots:
+            gui.stack(self._stack_in(payload, state), x, y)
 
-        furnace = state.get('furnace')
-        if furnace is not None:
-            burn = furnace.get('burn', 0)
-            burn_max = furnace.get('burn_max', 1) or 1
-            cook = furnace.get('cook', 0)
-            info = f'Furnace: burn {burn:.1f}s cook {cook:.1f}/10'
-            pyglet.text.Label(info, font_name=MENU_FONT_NAME, font_size=10,
-                              x=width // 2, y=55, anchor_x='center', anchor_y='center',
-                              color=(255, 220, 180, 255)).draw()
-
-        hint = pyglet.text.Label(
-            'LClick: pick/place | RClick: split/place 1 | E: close | Craft: click result to take',
-            font_name=MENU_FONT_NAME,
-            font_size=9,
-            x=width // 2,
-            y=30,
-            anchor_x='center',
-            anchor_y='center',
-            color=(230, 230, 230, 255),
-        )
-        hint.draw()
-
-        # Cursor stack
-        cursor = state.get('cursor_stack')
-        mx, my = state.get('mouse_pos', (0, 0))
+        cursor = state['cursor_stack']
+        hover = self._slot_at(mouse_x, mouse_y)
+        if hover:
+            gui.rect(hover[0], hover[1], 16, 16, (255, 255, 255, 128))
         if cursor:
-            name = items.stack_name(cursor)
-            if len(name) > 8:
-                name = name[:7] + '.'
-            pyglet.text.Label(name, font_name=MENU_FONT_NAME, font_size=8,
-                              x=mx + 12, y=my - 10, anchor_x='left', anchor_y='center',
-                              color=(255, 255, 120, 255)).draw()
-            cnt = cursor.get('count', 1)
-            if cnt > 1:
-                pyglet.text.Label(str(cnt), font_name=MENU_FONT_NAME, font_size=8,
-                                  x=mx + 28, y=my - 22, anchor_x='left', anchor_y='center',
-                                  color=(255, 255, 200, 255)).draw()
+            gui.stack(cursor, mouse_x - 8, mouse_y - 8)
+        elif hover:
+            stack = self._stack_in(hover[2], state)
+            if stack:
+                gui.tooltip(items.stack_name(stack), mouse_x, mouse_y)
 
-    def _draw_cell(self, rect, payload, state):
-        x, y, w, h = rect
-        pyglet.graphics.draw(4, GL_QUADS,
-            ('v2i', (x, y, x + w, y, x + w, y + h, x, y + h)),
-            ('c4B', (90, 90, 90, 220) * 4))
-        pyglet.graphics.draw(4, GL_LINE_LOOP,
-            ('v2i', (x, y, x + w, y, x + w, y + h, x, y + h)),
-            ('c4B', (255, 255, 255, 255) * 4))
-        stack = None
-        if payload[0] == 'pick':
-            stack = payload[1]
-        elif payload[0] == 'inv':
-            inv = state.get('inventory', [])
-            idx = payload[1]
-            if 0 <= idx < len(inv):
-                stack = inv[idx]
-        elif payload[0] == 'craft':
-            grid = state.get('craft_grid', [None] * 9)
-            idx = payload[1]
-            if 0 <= idx < len(grid):
-                stack = grid[idx]
-        elif payload[0] == 'furnace':
-            furnace = state.get('furnace') or {}
-            stack = furnace.get(payload[1])
-        if stack:
-            name = items.stack_name(stack)
-            if len(name) > 6:
-                name = name[:5] + '.'
-            pyglet.text.Label(name, font_name=MENU_FONT_NAME, font_size=7,
-                              x=x + w // 2, y=y + h // 2, anchor_x='center', anchor_y='center',
-                              color=(255, 255, 255, 255)).draw()
-            count = stack.get('count', 1)
-            if count > 1:
-                pyglet.text.Label(str(count), font_name=MENU_FONT_NAME, font_size=7,
-                                  x=x + w - 3, y=y + h - 3, anchor_x='right', anchor_y='top',
-                                  color=(255, 255, 200, 255)).draw()
+    def _draw_player(self, x, y):
+        """Draw the front of the default player skin, 32x64."""
+        skin = 'entity/player/wide/steve'
+        for left, bottom, w, h, region in (
+            (4, 12, 4, 12, (44, 20, 4, 12)), (12, 12, 4, 12, (44, 20, 4, 12)),
+            (4, 0, 4, 12, (4, 20, 4, 12)), (8, 0, 4, 12, (4, 20, 4, 12)),
+            (4, 12, 8, 12, (20, 20, 8, 12)), (4, 24, 8, 8, (8, 8, 8, 8)),
+        ):
+            if region[0] == 44:
+                left = 0 if left == 4 else 12
+            self.gui.sprite(skin, x - 3 + left * 2, y + bottom * 2, w * 2, h * 2, region)
 
-    def _draw_result(self, rect, state):
-        x, y, w, h = rect
-        pyglet.graphics.draw(4, GL_QUADS,
-            ('v2i', (x, y, x + w, y, x + w, y + h, x, y + h)),
-            ('c4B', (70, 110, 70, 230) * 4))
-        pyglet.graphics.draw(4, GL_LINE_LOOP,
-            ('v2i', (x, y, x + w, y, x + w, y + h, x, y + h)),
-            ('c4B', (255, 255, 255, 255) * 4))
-        result = state.get('craft_result')
-        if result:
-            name = items.stack_name(result)
-            if len(name) > 6:
-                name = name[:5] + '.'
-            pyglet.text.Label(name, font_name=MENU_FONT_NAME, font_size=7,
-                              x=x + w // 2, y=y + h // 2, anchor_x='center', anchor_y='center',
-                              color=(255, 255, 255, 255)).draw()
+    def _draw_furnace(self, furnace, height):
+        folder = 'gui/sprites/container/furnace/'
+        burn = furnace.get('burn', 0) / (furnace.get('burn_max') or 1)
+        cook = min(1.0, furnace.get('cook', 0) / 10.0)
+        flame = round(14 * max(0.0, min(1.0, burn)))
+        arrow = round(24 * cook)
+        x, y = self.x, self.y + height
+        if flame and not self.gui.sprite(folder + 'lit_progress', x + 56, y - 50, 14, flame,
+                                         (0, 14 - flame, 14, flame)):
+            self.gui.rect(x + 56, y - 50, 14, flame, (240, 140, 30, 255))
+        if arrow and not self.gui.sprite(folder + 'burn_progress', x + 79, y - 51, arrow, 16,
+                                         (0, 0, arrow, 16)):
+            self.gui.rect(x + 79, y - 46, arrow, 6, (255, 255, 255, 255))
 
-
-def _hit(rect, x, y):
-    bx, by, bw, bh = rect
-    return bx <= x <= bx + bw and by <= y <= by + bh
+    def _draw_scrollbar(self, height):
+        travel = 112 - 17
+        offset = travel * self.scroll_row / float(self._max_scroll() or 1)
+        x, y = self.x + 175, self.y + height - 18 - 15 - offset
+        if not self.gui.sprite('gui/sprites/container/creative_inventory/scroller', x, y, 12, 15):
+            self.gui.rect(x, y, 12, 15, (90, 90, 90, 255))

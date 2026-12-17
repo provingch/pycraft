@@ -145,6 +145,24 @@ def draw_translucent(model):
     glDisable(GL_BLEND)
 
 
+def draw_breaking(position, texture):
+    """Draw a crack texture over the block being mined."""
+    n = 0.502
+    glEnable(GL_BLEND)
+    glEnable(GL_ALPHA_TEST)
+    # Darken/lighten the block instead of covering it.
+    glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR)
+    glEnable(texture.target)
+    glBindTexture(texture.target, texture.id)
+    glColor4f(1, 1, 1, 1)
+    pyglet.graphics.draw(24, GL_QUADS, ('v3f', cube_vertices(*position, n)),
+                         ('t2f', (0, 0, 1, 0, 1, 1, 0, 1) * 6))
+    glDisable(texture.target)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glDisable(GL_ALPHA_TEST)
+    glDisable(GL_BLEND)
+
+
 def draw_hand(bob_amount, bob_phase, held_kind=None):
     """Draw a simple first-person hand/held item with a swing animation."""
     bob = math.sin(bob_phase) * 0.02 * bob_amount
