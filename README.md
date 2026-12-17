@@ -48,7 +48,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, the fortresses of the Nether, music and multiplayer.
+Not there yet: pistons, potions, villages, music and multiplayer.
 
 ## Quick start
 
@@ -139,6 +139,8 @@ pycraft/
   arrows.py        Arrows in the air and stuck in blocks
   experience.py    Levels and experience orbs
   enchanting.py    Enchantments and what the table offers
+  structures.py    Nether fortresses, dungeons and their loot
+  spawners.py      Cages that bring monsters
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether

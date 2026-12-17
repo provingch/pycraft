@@ -377,7 +377,7 @@ def mesh(block_id, meta=0, links=0):
     if shape == 'torch':
         vertices, uv = _torch(block_id, meta, texture)
     elif shape == 'crop':
-        vertices, uv = _crop(meta)
+        vertices, uv = _crop(block_id, meta)
     elif shape == 'stem':
         vertices, uv = _stem(meta, texture)
     elif shape == 'fire':
@@ -392,9 +392,12 @@ def mesh(block_id, meta=0, links=0):
 _LOWERED = 1 / 16.0
 
 
-def _crop(meta):
-    """Return four rows of wheat, crossed like a # sign."""
-    texture = tex_coord(*slot('wheat_stage%d' % min(meta, 7)))
+def _crop(block_id, meta):
+    """Return four rows of wheat or nether wart, crossed like a # sign."""
+    name = 'wheat_stage%d' % min(meta, 7)
+    if block_id == blocks.NETHER_WART_PLANT:
+        name = 'nether_wart_stage%d' % (0, 1, 1, 2)[min(meta, 3)]
+    texture = tex_coord(*slot(name))
     vertices, uv = [], []
     for at in (-0.25, 0.25):
         for corners in (((at, -0.5), (at, 0.5)), ((-0.5, at), (0.5, at))):
@@ -501,7 +504,8 @@ def selection(block_id, meta=0, links=0):
     if shape in ('crop', 'stem'):
         side = 0.0 if shape == 'crop' else 0.375
         # Easy to aim at from the start.
-        height = max(0.25, (min(meta, 7) + 1) / 8.0 - _LOWERED)
+        ripe = 3 if block_id == blocks.NETHER_WART_PLANT else 7
+        height = max(0.25, (min(meta, ripe) + 1) / (ripe + 1.0) - _LOWERED)
         return side, 0.0, side, 1 - side, height, 1 - side
     boxes = parts(block_id, meta, links)
     if boxes:

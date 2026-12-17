@@ -3,11 +3,12 @@
 import math
 import time
 
+import numpy as np
 from pyglet import image
 from pyglet.graphics import TextureGroup
 
-from . import blocks, nether, shapes
-from .chunks import SIZE, BlockStore, Chunk
+from . import blocks, nether, shapes, structures
+from .chunks import BlockStore, Chunk
 from .config import CHEST_SLOTS, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, generate
 from .lighting import LightMap
@@ -24,7 +25,7 @@ class Model(object):
     """Stores block IDs and keeps the chunks around the player ready to draw."""
 
     def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None,
-                 generator=GENERATOR, dimension=OVERWORLD):
+                 generator=GENERATOR, dimension=OVERWORLD, kept=()):
         if texture_group is not None:
             self.group = texture_group
         else:
@@ -33,6 +34,8 @@ class Model(object):
         # Version of the terrain rules, so old worlds keep their shape.
         self.generator = generator
         self.dimension = dimension
+        # Chunks that existed before there were buildings, and must not get any.
+        self.kept = frozenset(tuple(key) for key in kept)
 
         # Loaded blocks, readable like a {position: block ID} dict.
         self.world = BlockStore()
@@ -155,10 +158,13 @@ class Model(object):
         """Return the generated blocks of a chunk with the player's changes."""
         if self.dimension == NETHER:
             array = nether.generate(*key)
-            meta = bytearray(nether.falls(array).tobytes())
+            meta = nether.falls(array)
         else:
             array = generate(key[0], key[1], self.generator)
-            meta = bytearray(SIZE)
+            meta = np.zeros(array.shape, np.uint8)
+        if self.generator >= (nether.GENERATOR if self.dimension == NETHER else GENERATOR):
+            structures.build(array, meta, key[0], key[1], self.dimension, self.kept)
+        meta = bytearray(meta.tobytes())
         for (x, y, z), value in self._chunk_deltas.get(key, {}).items():
             if 0 <= y < WORLD_HEIGHT:
                 array[y, z & 15, x & 15] = value & 255
@@ -342,10 +348,20 @@ class Model(object):
 
     def get_chest(self, position):
         """Return the list of slots of the chest at ``position``."""
+        self._fill_chest(tuple(position))
         return self.chests.setdefault(tuple(position), [None] * CHEST_SLOTS)
+
+    def _fill_chest(self, position):
+        """Put in a chest of the world what it holds the first time someone looks."""
+        block_id, meta = self.world.state(position)
+        if block_id == blocks.CHEST and position not in self.deltas and position not in self.chests:
+            self.chests[position] = structures.loot(self.dimension, position)
+            # From now on it is the player's, also when it is empty.
+            self._track(position, block_id | meta << 8)
 
     def contents(self, position):
         """Return the stacks kept inside a block."""
+        self._fill_chest(position)
         furnace = self.furnaces.get(position, {})
         stacks = [furnace.get(name) for name in ('input', 'fuel', 'output')]
         return [stack for stack in stacks + self.chests.get(position, []) if stack]

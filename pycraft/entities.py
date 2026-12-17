@@ -145,6 +145,17 @@ def draw_fireball(gui, ball, rotation):
     _end(texture)
 
 
+def draw_spawner(gui, cell, kind, light):
+    """Draw the small monster that turns inside a spawner."""
+    size = 0.22 if kind == 'spider' else 0.4
+    glPushMatrix()
+    glTranslatef(cell[0], cell[1] - 0.4, cell[2])
+    glScalef(size, size, size)
+    draw_mob(gui, {'kind': kind, 'pos': (0.0, 0.0, 0.0), 'yaw': time.time() * 120 % 360, 'stride': 0.0,
+                   'age': time.time() % 1000}, max(0.4, light))
+    glPopMatrix()
+
+
 def draw_arrow(gui, arrow, light):
     """Draw an arrow as two crossed pictures, with its tip at ``arrow['pos']``."""
     if arrow['fire']:

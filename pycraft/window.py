@@ -64,6 +64,7 @@ from .model import Model
 from .portals import Portals
 from .redstone import Redstone
 from .sounds import Sounds
+from .spawners import Spawners
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
@@ -257,6 +258,7 @@ class Window(pyglet.window.Window):
         self.mobs = Mobs(self)
         self.arrows = Arrows(self)
         self.fireballs = Fireballs(self)
+        self.spawners = Spawners(self)
         self.orbs = Orbs(self)
         self.fluids = Fluids(self)
         self.fire = Fire(self)
@@ -355,6 +357,7 @@ class Window(pyglet.window.Window):
         model = self.model
         return {
             'generator': model.generator,
+            'kept': sorted(model.kept),
             'deltas': model.deltas,
             'furnaces': model.furnaces,
             'chests': model.chests,
@@ -372,9 +375,14 @@ class Window(pyglet.window.Window):
         saved = self.elsewhere.pop(dimension, None)
         # Saves from before biomes do not store a version.
         newest = NETHER_GENERATOR if dimension == NETHER else GENERATOR
+        version = saved.get('generator', 1) if saved else newest
+        kept = saved.get('kept', []) if saved else []
+        if version == newest - 1:
+            # Buildings appear in old worlds too, but only far from what the player knows.
+            version, kept = newest, self._known_chunks(dimension, saved)
         self.model = Model(texture_group=self.texture_group, dimension=dimension,
                            deltas=saved['deltas'] if saved else None,
-                           generator=saved.get('generator', 1) if saved else newest)
+                           generator=version, kept=kept)
         # Load the surroundings before playing.
         self.sector = None
         if not saved:
@@ -392,6 +400,16 @@ class Window(pyglet.window.Window):
             if stack:
                 self.drop_stack(item['pos'], stack)
                 self.dropped_items[-1].update(age=float(item['age']), velocity=[0.0, 0.0, 0.0])
+
+    @staticmethod
+    def _known_chunks(dimension, saved):
+        """Return the chunks of a saved world that the player has seen or changed."""
+        # The open world remembers where it put animals. In the Nether, guess from what was built.
+        margin = 6 if dimension == NETHER else 1
+        changed = {(x >> 4, z >> 4) for x, _, z in saved['deltas']}
+        return {(cx + dx, cz + dz) for cx, cz in changed for dx in range(-margin, margin + 1)
+                for dz in range(-margin, margin + 1)} | {
+                    tuple(key) for key in saved.get('mobs', {}).get('populated', [])}
 
     def _settle(self):
         """Let blocks in the air land: they are not saved."""
@@ -761,6 +779,7 @@ class Window(pyglet.window.Window):
         self.mobs.tick(dt)
         self.arrows.tick(dt)
         self.fireballs.tick(dt)
+        self.spawners.tick(dt)
         self._tick_dropped_items(dt)
         self.orbs.tick(dt)
         for smoke in self.explosions:
@@ -1787,7 +1806,7 @@ class Window(pyglet.window.Window):
             return item(items.FLINT)
         if block_id == blocks.TALL_GRASS:
             return item(items.WHEAT_SEEDS) if chance < 0.125 else []
-        if block_id in CROPS:
+        if block_id in CROPS or block_id == blocks.NETHER_WART_PLANT:
             return [drop for found in crop_drops(block_id, meta) for drop in item(*found)]
         if block_id == blocks.BROWN_MUSHROOM_BLOCK:
             return [blocks.BROWN_MUSHROOM] * some(0, 2)
@@ -2561,6 +2580,9 @@ class Window(pyglet.window.Window):
             entities.draw_orb(self.gui, orb, self.rotation)
         for arrow in self.arrows.all:
             entities.draw_arrow(self.gui, arrow, self._light_at(arrow['pos']))
+        for cell in self.spawners.waiting:
+            if self.model.world.get(cell) == blocks.MOB_SPAWNER:
+                entities.draw_spawner(self.gui, cell, self.spawners.kind(cell), self._light_at(cell))
         for ball in self.fireballs.all:
             entities.draw_fireball(self.gui, ball, self.rotation)
         for block in self.falling_blocks:

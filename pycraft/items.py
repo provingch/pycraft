@@ -163,6 +163,7 @@ PUMPKIN_SEEDS = 165
 MELON_SEEDS = 166
 MAGMA_CREAM = 167
 BLAZE_POWDER = 168
+NETHER_WART = 169
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -229,6 +230,7 @@ for _id, _name in (
     (MELON_SEEDS, "Melon Seeds"),
     (MAGMA_CREAM, "Magma Cream"),
     (BLAZE_POWDER, "Blaze Powder"),
+    (NETHER_WART, "Nether Wart"),
 ):
     _simple(_id, _name)
 for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
@@ -239,7 +241,7 @@ PLACES = {REDSTONE: blocks.REDSTONE_WIRE}
 # Block -> item that the middle button gives, if it is not the block itself.
 PICKS = {blocks.REDSTONE_WIRE: REDSTONE, blocks.REDSTONE_TORCH_OFF: blocks.REDSTONE_TORCH,
          blocks.FARMLAND: blocks.DIRT, blocks.WHEAT_CROP: WHEAT_SEEDS, blocks.PUMPKIN_STEM: PUMPKIN_SEEDS,
-         blocks.MELON_STEM: MELON_SEEDS}
+         blocks.MELON_STEM: MELON_SEEDS, blocks.NETHER_WART_PLANT: NETHER_WART}
 # Full bucket -> the liquid in it.
 BUCKETS = {WATER_BUCKET: blocks.WATER, LAVA_BUCKET: blocks.LAVA}
 

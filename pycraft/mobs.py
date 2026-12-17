@@ -3,7 +3,7 @@
 import math
 import random
 
-from . import blocks, items, physics, shapes, sky
+from . import blocks, items, physics, shapes, sky, structures
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .fire import BURNING, HEAT
 from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, TERMINAL_VELOCITY
@@ -95,7 +95,7 @@ KINDS = {
                    weight=70, home=NETHER, fireproof=True),
     'ghast': Kind(10, 3.0, 2.0, 4.0, [(items.GUNPOWDER, 0, 2), (items.GHAST_TEAR, 0, 1)], hostile=True,
                   weight=20, home=NETHER, fireproof=True, flies=True, reach=72),
-    # They only live in fortresses.
+    # They only appear in fortresses, also instead of pigmen.
     'blaze': Kind(20, 2.5, 0.3, 1.8, [(items.BLAZE_ROD, 0, 1)], hostile=True, damage=6, weight=0, home=NETHER,
                   fireproof=True, flies=True, points=10),
     'magma_cube': Kind(16, 4.5, 1.0, 2.04, [(items.MAGMA_CREAM, 0, 1)], hostile=True, damage=6, weight=5, home=NETHER,
@@ -208,6 +208,9 @@ class Mobs(object):
             pos = self._dark_place(kind, 8 if dimension == OVERWORLD else 16)
         if pos is None:
             return
+        fortress = dimension == NETHER and structures.fortress_at(pos[0], pos[2], self.game.model.kept)
+        if kind == 'pigman' and fortress and fortress.holds(pos) and random.random() < 0.4:
+            kind = 'blaze'
         self.spawn(kind, pos)
         if kind == 'pigman':
             # They come in groups.

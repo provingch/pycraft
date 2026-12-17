@@ -21,6 +21,7 @@ MOST_KEPT = 100
 
 # Fewest and most points from mining a block.
 ORE_POINTS = {
+    blocks.MOB_SPAWNER: (15, 43),
     blocks.COAL_ORE: (0, 2),
     blocks.DIAMOND_ORE: (3, 7),
     blocks.LAPIS_ORE: (2, 5),

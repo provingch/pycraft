@@ -9,8 +9,8 @@ from .chunks import SHAPE
 from .config import WORLD_HEIGHT
 from .fluids import FALLING
 
-# Current rules of this terrain, saved with the world.
-GENERATOR = 1
+# Current rules of this terrain, saved with the world. Version 1 had no fortresses.
+GENERATOR = 2
 
 # The sea fills everything open up to this height.
 LAVA_LEVEL = 31

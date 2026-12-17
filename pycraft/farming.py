@@ -10,7 +10,7 @@ import numpy as np
 
 from . import blocks, items
 from .chunks import SIZE
-from .config import WORLD_HEIGHT
+from .config import NETHER, WORLD_HEIGHT
 from .generator import tree
 
 # Chunks around the player where things grow.
@@ -24,9 +24,11 @@ WET = 7
 
 # Seeds -> what they grow into, and stems -> their fruit.
 SEEDS = {items.WHEAT_SEEDS: blocks.WHEAT_CROP, items.PUMPKIN_SEEDS: blocks.PUMPKIN_STEM,
-         items.MELON_SEEDS: blocks.MELON_STEM}
+         items.MELON_SEEDS: blocks.MELON_STEM, items.NETHER_WART: blocks.NETHER_WART_PLANT}
 FRUITS = {blocks.PUMPKIN_STEM: blocks.PUMPKIN, blocks.MELON_STEM: blocks.MELON}
-CROPS = frozenset(SEEDS.values())
+# Those that need farmland and light. Nether wart only needs soul sand.
+CROPS = frozenset(SEEDS.values()) - {blocks.NETHER_WART_PLANT}
+WART_RIPE = 3
 SAPLINGS = frozenset((blocks.OAK_SAPLING, blocks.BIRCH_SAPLING, blocks.SPRUCE_SAPLING))
 
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -34,6 +36,8 @@ SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 def drops(block_id, meta):
     """Return the [(item, count)] of a crop."""
+    if block_id == blocks.NETHER_WART_PLANT:
+        return [(items.NETHER_WART, random.randint(2, 4) if meta >= WART_RIPE else 1)]
     if block_id != blocks.WHEAT_CROP:
         seeds = items.PUMPKIN_SEEDS if block_id == blocks.PUMPKIN_STEM else items.MELON_SEEDS
         return [(seeds, 1)]
@@ -53,6 +57,7 @@ class Farming(object):
         self.actions = {blocks.GRASS: self._grass, blocks.FARMLAND: self._farmland,
                         blocks.SUGAR_CANE: self._tall_plant, blocks.CACTUS: self._tall_plant}
         self.actions[blocks.LAVA] = game.fire.lava
+        self.actions[blocks.NETHER_WART_PLANT] = self._wart
         self.actions.update((crop, self._crop) for crop in CROPS)
         self.actions.update((sapling, self._sapling) for sapling in SAPLINGS)
         self.grows = np.zeros(256, bool)
@@ -123,6 +128,11 @@ class Farming(object):
             self.game.model.set_meta(cell, meta + 1)
         elif block_id in FRUITS:
             self._bear_fruit(cell, FRUITS[block_id])
+
+    def _wart(self, cell, block_id, meta):
+        """Nether wart grows without light, but only in the Nether."""
+        if meta < WART_RIPE and self.game.model.dimension == NETHER and random.random() < 0.1:
+            self.game.model.set_meta(cell, meta + 1)
 
     def growth_chance(self, cell, block_id):
         """Return the chance to grow. Wet ground and separate rows help."""
@@ -214,10 +224,11 @@ class Farming(object):
         return True
 
     def sow(self, cell, seeds):
-        """Plant seeds on farmland. Return whether it was possible."""
+        """Plant seeds on farmland, or nether wart on soul sand. Return whether it was possible."""
         x, y, z = cell
         world = self.game.model.world
-        if world.get(cell) != blocks.FARMLAND or (x, y + 1, z) in world:
+        ground = blocks.SOUL_SAND if seeds == items.NETHER_WART else blocks.FARMLAND
+        if world.get(cell) != ground or (x, y + 1, z) in world:
             return False
         self.game.model.add_block((x, y + 1, z), SEEDS[seeds])
         return True
