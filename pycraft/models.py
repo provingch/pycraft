@@ -36,8 +36,12 @@ class Part(object):
 class Layer(object):
     """Parts that share a texture. The first texture found is used."""
 
-    def __init__(self, textures, color, parts, wool=False, glows=False):
+    def __init__(self, textures, color, parts, wool=False, glows=False, size=None, shooting=None):
         self.textures, self.color, self.parts = textures, color, parts
+        # Measures of the texture that the boxes use, if it may come with others.
+        self.size = size
+        # Texture while it shoots.
+        self.shooting = shooting
         # Wool is dyed and can be sheared; what glows ignores the light.
         self.wool, self.glows = wool, glows
 
@@ -78,7 +82,58 @@ def _spider_legs():
 
 _LYING = (90, 0, 0)
 
+
+def _pigman():
+    """Return a zombie pigman: a person with a wide head, a snout, tusks and only one ear."""
+    parts = [
+        Part((0, 0, 0), (0, 0, -5, -8, -4, 10, 8, 8), (31, 1, -2, -4, -5, 4, 4, 1),
+             (2, 4, 2, -2, -5, 1, 2, 1), (2, 0, -3, -2, -5, 1, 2, 1), (51, 6, 4.5, -6, -2, 1, 5, 4)),
+        Part((0, 0, 0), (16, 16, -4, 0, -2, 8, 12, 4)),
+    ]
+    for side, (u, v) in ((-1, (40, 16)), (1, (32, 48))):
+        parts.append(Part((6 * side, 2, 0), (u, v, -2, -2, -2, 4, 12, 4), turn=(-90, 0, 0)))
+    for side, (u, v), (cu, cv) in ((-1, (0, 16), (0, 32)), (1, (16, 48), (0, 48))):
+        parts.append(Part((2 * side, 12, 0), (u, v, -2, 0, -2, 4, 12, 4), (cu, cv, -2, 0, -2, 4, 12, 4, 0.25),
+                          swing=side))
+    return parts
+
+
+# Tentacles of a ghast: their length, in rows of three.
+_TENTACLES = (9, 13, 10, 12, 8, 14, 11, 9, 13)
+
+
+def _ghast():
+    return [Part((0, 16, 0), (0, 0, -8, -8, -8, 16, 16, 16))] + [
+        Part(((i % 3 - 1) * 5 + (1.2 if i // 3 % 2 else -1.2), 23, (i // 3 - 1) * 5),
+             (0, 0, -1, 0, -1, 2, length, 2)) for i, length in enumerate(_TENTACLES)]
+
+
+def _magma_cube():
+    """Return eight slices around a core of lava."""
+    return [Part((0, 18, 0), (24, 40, -2, 0, -2, 4, 4, 4))] + [
+        Part((0, 16 + i, 0), (i // 4 * 32, i % 4 * 9, -4, 0, -4, 8, 1, 8)) for i in range(8)]
+
+
+def _blaze_rod(index, age):
+    """Return where one of the twelve rods of a blaze is, in pixels: three rings that turn."""
+    ring, i = divmod(index, 4)
+    speed, start, radius, height, wave = ((-6.3, 0.0, 9, -2, 5.0), (1.9, 0.8, 7, 2, 5.0), (-3.1, 0.5, 5, 11, 10.0))[ring]
+    angle = age * speed + start + i * math.pi / 2
+    return math.cos(angle) * radius, height + math.cos(index * 0.5 + age * wave), math.sin(angle) * radius
+
+
+# Mobs that are another one with a different size.
+SCALES = {'ghast': ('ghast', 4.0), 'magma_cube': ('magma_cube', 4.08), 'medium_magma_cube': ('magma_cube', 2.04),
+          'small_magma_cube': ('magma_cube', 1.02)}
+
 MODELS = {
+    'pigman': [Layer(('entity/piglin/zombified_piglin',), (0.85, 0.5, 0.5), _pigman(), size=(64, 64))],
+    'ghast': [Layer(('entity/ghast/ghast', 'entity/ghast'), (0.95, 0.95, 0.95), _ghast(), size=(64, 32),
+                    shooting=('entity/ghast/ghast_shooting', 'entity/ghast_fire'))],
+    'blaze': [Layer(('entity/blaze/blaze', 'entity/blaze'), (0.95, 0.7, 0.1), [
+        Part((0, 0, 0), (0, 0, -4, -4, -4, 8, 8, 8))] + [
+            Part((0, 0, 0), (0, 16, 0, 0, 0, 2, 8, 2)) for _ in range(12)], glows=True)],
+    'magma_cube': [Layer(('entity/slime/magmacube',), (0.3, 0.1, 0.05), _magma_cube(), size=(64, 64), glows=True)],
     'zombie': [Layer(('entity/zombie/zombie', 'entity/zombie'), (0.25, 0.5, 0.25), _person(4, True))],
     'skeleton': [Layer(('entity/skeleton/skeleton', 'entity/skeleton'), (0.8, 0.8, 0.8), _person(2, False))],
     'creeper': [Layer(('entity/creeper/creeper', 'entity/creeper'), (0.35, 0.75, 0.3), [
@@ -167,8 +222,9 @@ def _part_list(kind, layer_index, part_index, texture, color):
     """Return the display list of a part in one color, made the first time."""
     key = kind, layer_index, part_index, texture is not None, color
     if key not in _lists:
-        size = (64, 32) if texture is None else (texture.width, texture.height)
-        corners, texels, shades = _quads(MODELS[kind][layer_index].parts[part_index], np.array(size, float))
+        layer = MODELS[kind][layer_index]
+        size = layer.size or ((64, 32) if texture is None else (texture.width, texture.height))
+        corners, texels, shades = _quads(layer.parts[part_index], np.array(size, float))
         vertices = np.empty(len(corners), VERTEX)
         right, top = (1.0, 1.0) if texture is None else texture.tex_coords[6:8]
         vertices['uv'] = np.stack((texels[:, 0] * right, (1 - texels[:, 1]) * top), -1)
@@ -188,7 +244,7 @@ def arm_angle(mob, side):
     sway = math.sin(mob.get('age', 0.0) * 1.5) * 3 * side
     bite = math.sin(min(1.0, mob.get('bite', 0.0) / 0.3) * math.pi)
     step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0) * side
-    if mob['kind'] == 'zombie':
+    if mob['kind'] in ('zombie', 'pigman'):
         step = 0.0
     return (sway + step) * (1 - aim) - bite * 45 - aim * 90
 
@@ -198,9 +254,12 @@ def draw(gui, mob, light):
     # Few different brightnesses, so that their lists can be reused.
     light = math.ceil(light * 24) / 24.0
     tint = (light, light * 0.45, light * 0.45) if mob.get('hurt', 0) > 0 else (light,) * 3
+    # What shines only changes when it is hit, except for eyes.
+    glow = (1.0, 0.45, 0.45) if mob.get('hurt', 0) > 0 and mob['kind'] != 'spider' else (1.0, 1.0, 1.0)
     # Legs swing with the distance walked, so fast ones don't slide.
     step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0)
-    kind = mob['kind']
+    kind, scale = SCALES.get(mob['kind'], (mob['kind'], 1.0))
+    age = mob.get('age', 0.0)
     # A creeper about to explode swells and flashes.
     swell = mob.get('swell', 0.0)
     flashes = int(swell * 8) % 2 == 1
@@ -212,12 +271,16 @@ def draw(gui, mob, light):
     if 'dying' in mob:
         # It falls on its side.
         glRotatef(90 * min(1.0, math.sqrt(mob['dying'] * 2.5)), 0, 0, 1)
-    glScalef(1 + swell * 0.15, 1 + swell * 0.05, 1 + swell * 0.15)
+    squash = mob.get('squash', 0.0)
+    wide, tall = scale * (1 + swell * 0.15) / math.sqrt(1 + squash), scale * (1 + swell * 0.05) * (1 + squash)
+    glScalef(wide, tall, wide)
     glTranslatef(0, 24 * PIXEL, 0)
     for layer_index, layer in enumerate(MODELS[kind]):
         if layer.wool and mob.get('sheared'):
             continue
-        texture = next((t for t in map(gui.texture, layer.textures) if t is not None), None)
+        names = layer.shooting if layer.shooting and mob.get('shooting') else layer.textures
+        texture = next((t for t in map(gui.texture, names) if t is not None and (
+            layer.size is None or t.width * layer.size[1] == t.height * layer.size[0])), None)
         if flashes:
             texture = None
         elif texture is None and layer.color is None:
@@ -225,19 +288,21 @@ def draw(gui, mob, light):
         color = layer.color if texture is None and not flashes else (1.0, 1.0, 1.0)
         if layer.wool:
             color = [a * b for a, b in zip(color, WOOL_TINTS[mob.get('color', 'white')])]
-        color = tuple(round(a * b, 3) for a, b in zip(color, (1.0, 1.0, 1.0) if layer.glows or flashes else tint))
+        color = tuple(round(a * b, 3) for a, b in zip(color, (1.0, 1.0, 1.0) if flashes else glow if layer.glows else tint))
         if texture is not None:
             glEnable(texture.target)
             glBindTexture(texture.target, texture.id)
         for part_index, part in enumerate(layer.parts):
             glPushMatrix()
-            x, y, z = part.pivot
+            x, y, z = _blaze_rod(part_index - 1, age) if kind == 'blaze' and part_index else part.pivot
             glTranslatef(x * PIXEL, -y * PIXEL, -z * PIXEL)
             if part_index == 0:
                 # The first part of every model is the head.
                 glRotatef(mob.get('head', 0.0), 0, 1, 0)
                 glRotatef(mob.get('tilt', 0.0), 1, 0, 0)
-            elif kind in ('zombie', 'skeleton') and part_index in (2, 3):
+            elif kind == 'ghast':
+                glRotatef(math.sin(age * 6 + part_index) * 11.5 + 23, 1, 0, 0)
+            elif kind in ('zombie', 'skeleton', 'pigman') and part_index in (2, 3):
                 side = 1 if part_index == 2 else -1
                 # Both hands go to the bow.
                 glRotatef(mob.get('aim', 0.0) * (8 if side > 0 else -35), 0, 1, 0)

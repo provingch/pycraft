@@ -297,6 +297,20 @@ RECIPES = {
     'skeleton': (lambda r: _rattle(r, 0.6, 9, 900, 1700), 0.4), 'skeleton_hurt': (lambda r: _rattle(r, 0.3, 7, 1100, 2100), 0.5),
     'skeleton_death': (lambda r: _rattle(r, 0.8, 18, 700, 1700), 0.5),
     'spider': (_spider, 0.4), 'spider_hurt': (lambda r: _spider(r, 1.4), 0.5), 'spider_death': (lambda r: _spider(r, 0.75), 0.5),
+    'pigman': (lambda r: _pig(r, 0.75) * 0.6 + _zombie(r, 1.4, 0.5) * 0.5, 0.45),
+    'pigman_angry': (lambda r: _pig(r, 1.5), 0.7), 'pigman_hurt': (lambda r: _pig(r, 1.2), 0.6),
+    'pigman_death': (lambda r: _pig(r, 0.6), 0.6),
+    'ghast': (lambda r: _voice(r, 1.6, [620, 820, 700, 520], [(900, 300, 1), (1900, 400, 0.4)], 0.2, (6, 0.4)), 0.5),
+    'ghast_hurt': (lambda r: _voice(r, 0.6, [900, 1200, 800], [(1200, 400, 1), (2400, 500, 0.5)], 0.2, (9, 0.4)), 0.7),
+    'ghast_death': (lambda r: _voice(r, 1.4, [1000, 700, 350], [(1000, 400, 1), (2000, 500, 0.4)], 0.2, (7, 0.5)), 0.7),
+    'ghast_charge': (lambda r: _voice(r, 0.9, [700, 1300, 1500], [(1300, 400, 1), (2600, 500, 0.5)], 0.25, (12, 0.4)), 0.8),
+    'ghast_shoot': (lambda r: _noise(r, 0.7, (350, 250, 1), (1200, 500, 0.4)) * _fade(0.7, 0.2, 0.02), 0.7),
+    'blaze': (lambda r: _noise(r, 1.0, (500, 200, 1), (2200, 700, 0.3)) * _fade(1.0, 0.5, 0.2), 0.4),
+    'blaze_hurt': (lambda r: _knock(r, 'metal', 0.3, 1.2, 1.3), 0.5), 'blaze_death': (lambda r: _knock(r, 'metal', 0.6, 2.0, 0.7), 0.6),
+    'magma_cube': (lambda r: _knock(r, 'gravel', 0.2, 1.2, 0.6) * 0.5 + _tone(0.2, [140, 90]) * _fade(0.2, 0.06) * 0.6, 0.3),
+    'magma_cube_jump': (lambda r: _tone(0.2, [110, 190, 120]) * _fade(0.2, 0.07) + 0.3 * _knock(r, 'gravel', 0.2, 1.0, 0.7), 0.35),
+    'magma_cube_hurt': (lambda r: _knock(r, 'gravel', 0.25, 1.5, 0.7), 0.5),
+    'magma_cube_death': (lambda r: _knock(r, 'gravel', 0.4, 2.0, 0.5), 0.5),
     'creeper_hurt': (lambda r: _hiss(r, 0.25), 0.5), 'creeper_death': (lambda r: _hiss(r, 0.6) * _fade(0.6, 0.3), 0.5),
 }
 for _name in MATERIALS:
@@ -362,7 +376,7 @@ class Sounds(object):
         if position is not None:
             x, y, z = [a - b for a, b in zip(position, self.game.eye_position)]
             distance = math.sqrt(x * x + y * y + z * z)
-            reach = HEARING_DISTANCE * (4 if name == 'explode' else 1)
+            reach = HEARING_DISTANCE * (4 if name == 'explode' or name.startswith('ghast') else 1)
             if distance >= reach:
                 return
             volume *= (1 - distance / reach) ** 1.5

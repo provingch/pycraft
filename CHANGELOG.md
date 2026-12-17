@@ -61,7 +61,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
 - Experience from monsters, animals, ores and furnaces, with orbs, levels and a bar.
-- The Nether: caverns over a sea of lava, with soul sand, gravel, glowstone and fires. Nothing lives there yet.
+- The Nether: caverns over a sea of lava, with soul sand, gravel, glowstone and fires.
+- Zombie pigmen, which only attack if one of them is hit, ghasts, magma cubes and blazes (these do not appear by themselves yet).
+- Fireballs. Those of ghasts explode and can be hit back.
+- Blaze powder and magma cream.
 - Nether portals: a 4x5 obsidian frame lit with flint and steel. One block there is eight in the open world, and both worlds are saved.
 - In the Nether water boils away, lava runs further and beds explode. Soul sand slows you down.
 - Fire: light it with flint and steel. It spreads, burns wood, leaves and wool, and lights TNT. Lava starts fires too.

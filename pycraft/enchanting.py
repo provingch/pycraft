@@ -4,7 +4,7 @@ import random
 
 from . import blocks, items
 
-UNDEAD = ('zombie', 'skeleton')
+UNDEAD = ('zombie', 'skeleton', 'pigman')
 ARTHROPODS = ('spider',)
 
 MOST_SHELVES = 15

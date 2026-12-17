@@ -86,7 +86,9 @@ def draw_mob(gui, mob, light):
     models.draw(gui, mob, light)
     if mob['kind'] == 'skeleton' and 'dying' not in mob:
         _draw_bow(gui, mob, light)
-    if mob.get('burning'):
+    if mob['kind'] == 'pigman' and 'dying' not in mob:
+        _draw_sword(gui, mob, light)
+    if mob.get('burning') or (mob['kind'] == 'blaze' and mob.get('shooting')):
         _draw_fire(gui, mob['pos'], 0.75 if mob['kind'] == 'spider' else 0.45)
 
 
@@ -107,6 +109,40 @@ def _draw_bow(gui, mob, light):
     glScalef(0.9, 0.9, 0.9)
     draw_stack(gui, items.make_stack(items.BOW), light, pull=aim if aim > 0.3 else 0.0)
     glPopMatrix()
+
+
+def _draw_sword(gui, mob, light):
+    """Draw the golden sword of a zombie pigman."""
+    glPushMatrix()
+    glTranslatef(*mob['pos'])
+    glRotatef(mob['yaw'], 0, 1, 0)
+    glTranslatef(-6 * PIXEL, 22 * PIXEL, 0)
+    glRotatef(-90 + models.arm_angle(mob, 1), 1, 0, 0)
+    glTranslatef(0, -9 * PIXEL, 0)
+    # The blade goes up and forward from the hand.
+    glRotatef(60, 1, 0, 0)
+    glRotatef(-90, 0, 1, 0)
+    glTranslatef(0.25, 0.25, 0)
+    glScalef(0.85, 0.85, 0.85)
+    draw_stack(gui, items.make_stack(items.GOLDEN_SWORD), light)
+    glPopMatrix()
+
+
+def draw_fireball(gui, ball, rotation):
+    """Draw a fireball facing the camera."""
+    texture = gui.texture('item/fire_charge') or gui.texture('item/fireball')
+    uvs, color = None, (1.0, 0.45, 0.1)
+    if texture is not None:
+        uvs, color = [(0.0, 0.0, texture.tex_coords[6], texture.tex_coords[7])], (1.0, 1.0, 1.0)
+    size = 0.5 if ball['big'] else 0.2
+    _begin(texture)
+    glPushMatrix()
+    glTranslatef(*ball['pos'])
+    glRotatef(-rotation[0], 0, 1, 0)
+    glRotatef(rotation[1], 1, 0, 0)
+    _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, color)
+    glPopMatrix()
+    _end(texture)
 
 
 def draw_arrow(gui, arrow, light):

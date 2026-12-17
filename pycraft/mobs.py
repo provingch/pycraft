@@ -6,13 +6,16 @@ import random
 from . import blocks, items, physics, shapes, sky
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .fire import BURNING, HEAT
-from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, OVERWORLD, PLAYER_FEET, TERMINAL_VELOCITY
+from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, TERMINAL_VELOCITY
 from .utils import normalize
 
 # Mobs further than this stand still; monsters disappear.
 ACTIVE_DISTANCE = 48
 MONSTER_DISTANCE = 40
-MAX_MONSTERS = 6
+# Most monsters at once, and seconds between new ones, in each dimension.
+MAX_MONSTERS = {OVERWORLD: 6, NETHER: 10}
+SPAWN_SECONDS = {OVERWORLD: 12.0, NETHER: 5.0}
+MAX_GHASTS = 2
 # Chunks around the player that get their animals, and how many do.
 POPULATE_RADIUS = 4
 HERD_CHANCE = 0.1
@@ -35,6 +38,15 @@ DEATH_SECONDS = 0.8
 # Skeletons shoot from this close, so many seconds apart, aiming for the last of them.
 SHOOT_DISTANCE = 11.0
 SHOOT_SECONDS, AIM_SECONDS = 2.5, 1.0
+# Ghasts and blazes shoot from this close. A ghast charges and shoots a second
+# later; a blaze burns for a moment and shoots three times.
+FIREBALL_DISTANCE = {'ghast': 48.0, 'blaze': 24.0}
+GHAST_SECONDS, GHAST_CHARGE = 3.0, 1.0
+BLAZE_SECONDS, BLAZE_CHARGE, BLAZE_SHOTS, BLAZE_GAP = 5.0, 1.0, 3, 0.3
+# How far pigmen call each other, and how long they stay angry.
+RAGE_DISTANCE, RAGE_SECONDS = 32.0, (20.0, 40.0)
+# Seconds that magma cubes wait between jumps, near the player and alone.
+HOP_SECONDS = (0.6, 1.5), (2.0, 5.0)
 # Seconds between the sounds a mob makes, and blocks between its steps.
 TALK_SECONDS = 6.0, 20.0
 STRIDE = 1.2
@@ -46,7 +58,9 @@ def _turn(angle, wanted, most):
 
 
 class Kind(object):
-    def __init__(self, health, speed, half_width, height, drops, hostile=False, damage=0, burns=False, climbs=False, weight=1):
+    def __init__(self, health, speed, half_width, height, drops, hostile=False, damage=0, burns=False, climbs=False, weight=1,
+                 home=OVERWORLD, fireproof=False, flies=False, hop=0.0, splits=None, voice=None, reach=MONSTER_DISTANCE,
+                 points=5):
         self.health, self.speed = health, speed
         self.half_width, self.height = half_width, height
         # (item, fewest, most)
@@ -55,6 +69,16 @@ class Kind(object):
         self.climbs = climbs
         # How common it is among the animals or the monsters.
         self.weight = weight
+        self.home = home
+        self.fireproof, self.flies = fireproof, flies
+        # Speed of the jumps of those that move that way, and what they break into.
+        self.hop, self.splits = hop, splits
+        # Whose sounds it makes, if they are not its own.
+        self.voice = voice
+        # How far from the player it disappears.
+        self.reach = reach
+        # Experience of a monster.
+        self.points = points
 
 
 # Seconds after a hit in which a dying mob still gives its experience to the player.
@@ -67,6 +91,19 @@ KINDS = {
     'creeper': Kind(20, 1.2, 0.3, 1.7, [(items.GUNPOWDER, 0, 2)], hostile=True, weight=20),
     'spider': Kind(16, 1.7, 0.7, 0.9, [(items.STRING, 0, 2), (items.SPIDER_EYE, 0, 1)],
                    hostile=True, damage=2, climbs=True, weight=20),
+    'pigman': Kind(20, 1.2, 0.3, 1.9, [(items.ROTTEN_FLESH, 0, 1), (items.GOLD_NUGGET, 0, 1)], hostile=True, damage=5,
+                   weight=70, home=NETHER, fireproof=True),
+    'ghast': Kind(10, 3.0, 2.0, 4.0, [(items.GUNPOWDER, 0, 2), (items.GHAST_TEAR, 0, 1)], hostile=True,
+                  weight=20, home=NETHER, fireproof=True, flies=True, reach=72),
+    # They only live in fortresses.
+    'blaze': Kind(20, 2.5, 0.3, 1.8, [(items.BLAZE_ROD, 0, 1)], hostile=True, damage=6, weight=0, home=NETHER,
+                  fireproof=True, flies=True, points=10),
+    'magma_cube': Kind(16, 4.5, 1.0, 2.04, [(items.MAGMA_CREAM, 0, 1)], hostile=True, damage=6, weight=5, home=NETHER,
+                       fireproof=True, hop=15.0, splits='medium_magma_cube', points=4),
+    'medium_magma_cube': Kind(4, 3.8, 0.5, 1.02, [(items.MAGMA_CREAM, 0, 1)], hostile=True, damage=4, weight=5,
+                              home=NETHER, fireproof=True, hop=11.5, splits='small_magma_cube', voice='magma_cube', points=2),
+    'small_magma_cube': Kind(1, 3.2, 0.25, 0.51, [], hostile=True, damage=3, weight=5, home=NETHER, fireproof=True,
+                             hop=9.5, voice='magma_cube', points=1),
     'cow': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=8),
     'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
@@ -161,13 +198,38 @@ class Mobs(object):
         return max(light.block_at(cell), light.sky_at(cell) - night)
 
     def _spawn_monster(self):
-        kind = _pick(random, {name: k.weight for name, k in KINDS.items() if k.hostile})
-        pos = self._dark_place(kind)
-        if pos is not None:
-            self.spawn(kind, pos)
+        dimension = self.game.model.dimension
+        kind = _pick(random, {name: k.weight for name, k in KINDS.items() if k.hostile and k.home == dimension})
+        if kind == 'ghast':
+            if sum(mob['kind'] == 'ghast' for mob in self.all) >= MAX_GHASTS:
+                return
+            pos = self._open_place(kind)
+        else:
+            pos = self._dark_place(kind, 8 if dimension == OVERWORLD else 16)
+        if pos is None:
+            return
+        self.spawn(kind, pos)
+        if kind == 'pigman':
+            # They come in groups.
+            for _ in range(random.randint(1, 3)):
+                beside = pos[0] + random.randint(-2, 2), pos[1], pos[2] + random.randint(-2, 2)
+                if self._fits(kind, beside) and not self._fits(kind, (beside[0], beside[1] - 1, beside[2])):
+                    self.spawn(kind, beside)
 
-    def _dark_place(self, kind):
-        """Return a dark place near the player where a monster fits, or None."""
+    def _open_place(self, kind):
+        """Return a place in the air, not too close, where a big one fits, or None."""
+        world = self.game.model.world
+        for _ in range(12):
+            angle, away = random.uniform(0, 2 * math.pi), random.uniform(18, 40)
+            x, y, z = [p + d for p, d in zip(self.game.position, (
+                math.cos(angle) * away, random.uniform(-12, 16), math.sin(angle) * away))]
+            middle = normalize((x, y + 2, z))
+            if self.game.model.is_loaded(middle) and 34 < y < 115 and not world.get(middle) and self._fits(kind, (x, y, z)):
+                return x, y, z
+        return None
+
+    def _dark_place(self, kind, brightest=8):
+        """Return a place near the player, with less light than some, where a monster fits, or None."""
         px, py, pz = self.game.position
         model = self.game.model
         for _ in range(20):
@@ -184,7 +246,7 @@ class Mobs(object):
             else:
                 continue
             pos = (float(x), y - 1.5 + max(box[4] for box in boxes), float(z))
-            if (4 <= math.hypot(x - px, z - pz) <= 16 and self.light_level((x, y, z)) < 8
+            if (4 <= math.hypot(x - px, z - pz) <= 16 and self.light_level((x, y, z)) < brightest
                     and not blocks.is_liquid(model.world.get((x, y, z))) and self._fits(kind, pos)):
                 return pos
         return None
@@ -238,13 +300,14 @@ class Mobs(object):
     def tick(self, dt):
         if not self.game.is_survival:
             self.remove_monsters()
-        elif self.game.model.dimension == OVERWORLD:
+        else:
+            dimension = self.game.model.dimension
             self.spawn_timer += dt
-            if self.spawn_timer >= 12.0:
+            if self.spawn_timer >= SPAWN_SECONDS[dimension]:
                 self.spawn_timer = 0.0
-                if len(self.monsters()) < MAX_MONSTERS:
+                if len(self.monsters()) < MAX_MONSTERS[dimension]:
                     self._spawn_monster()
-        # What lives in the Nether is still to come.
+        # There are no animals in the Nether.
         wild = self.game.model.dimension == OVERWORLD
         self.populate_timer += dt
         if wild and self.populate_timer >= 0.1:
@@ -269,10 +332,10 @@ class Mobs(object):
             kind = KINDS[mob['kind']]
             away = self._away(mob)
             loaded = self.game.model.is_loaded(normalize(mob['pos']))
-            if kind.hostile and (away > MONSTER_DISTANCE or not loaded
-                                 or abs(mob['pos'][1] - self.game.position[1]) > 24):
+            if kind.hostile and (away > kind.reach or not loaded
+                                 or abs(mob['pos'][1] - self.game.position[1]) > max(24, kind.reach - 16)):
                 self.all.remove(mob)
-            elif loaded and away < ACTIVE_DISTANCE:
+            elif loaded and away < max(ACTIVE_DISTANCE, kind.reach):
                 mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
                 mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
                 if self._burn(mob, kind, dt):
@@ -290,7 +353,7 @@ class Mobs(object):
     def _sound(self, mob, what=''):
         """Play a mob's own voice, or how it complains or dies. Creepers are silent."""
         if what or mob['kind'] != 'creeper':
-            self.game.sounds.play(mob['kind'] + what, mob['pos'])
+            self.game.sounds.play((KINDS[mob['kind']].voice or mob['kind']) + what, mob['pos'])
 
     def _look(self, mob, kind, dt):
         """Turn the head to the player when near, or somewhere else now and then."""
@@ -314,6 +377,20 @@ class Mobs(object):
             mob[name] = mob.get(name, 0.0) + (wanted - mob.get(name, 0.0)) * ease
 
     def _tick_monster(self, mob, kind, dt):
+        if mob['kind'] == 'ghast':
+            self._tick_ghast(mob, kind, dt)
+            return
+        if mob['kind'] == 'blaze':
+            self._tick_blaze(mob, kind, dt)
+            return
+        if kind.hop:
+            self._tick_cube(mob, kind, dt)
+            return
+        if mob['kind'] == 'pigman':
+            mob['rage'] = max(0.0, mob.get('rage', 0.0) - dt)
+            if mob['rage'] <= 0:
+                self._wander(mob, kind, dt)
+                return
         if mob['kind'] == 'creeper' and self._burn_fuse(mob, dt):
             return
         if mob['kind'] == 'spider' and not mob.get('angry') and self.light_level(normalize(mob['pos'])) >= 12:
@@ -324,12 +401,149 @@ class Mobs(object):
             return
         self._chase(mob, kind, dt)
 
+    # ------------------------------------------------------------------
+    # The Nether
+    # ------------------------------------------------------------------
+
+    def _sees(self, mob, eye, dt):
+        """Return whether a mob that shoots fire has the player in sight, checked now and then."""
+        mob['look_again'] = mob.get('look_again', 0.0) - dt
+        if mob['look_again'] <= 0:
+            mob['look_again'] = 0.25
+            eyes = self.game.eye_position
+            mob['sees'] = math.dist(eye, eyes) < min(
+                FIREBALL_DISTANCE[mob['kind']], self.game.render_distance * 16) and physics.is_clear(
+                    self.game.model.world, eye, eyes)
+        return mob['sees']
+
+    def _face(self, mob, dt, speed=TURN_SPEED):
+        x, _, z = [a - b for a, b in zip(self.game.position, mob['pos'])]
+        mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(x, z)), speed * dt)
+
+    def _fly(self, mob, wanted, dt):
+        """Move in the air, changing speed little by little. Return whether something is in the way."""
+        ease = min(1.0, dt * 1.5)
+        drift = [v + (w - v) * ease for v, w in zip(mob.get('drift', (0.0, 0.0, 0.0)), wanted)]
+        push = [p * AIR_GLIDE ** (dt * 20) for p in mob.get('push', (0.0, 0.0))]
+        step = (drift[0] + push[0]) * dt, drift[1] * dt, (drift[2] + push[1]) * dt
+        moved = physics.move(self.game.model.world, *self.body(mob), step)
+        mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
+        blocked = [abs(m - s) > 1e-9 for m, s in zip(moved, step)]
+        mob['drift'] = [0.0 if b else v for v, b in zip(drift, blocked)]
+        mob['push'] = push
+        mob['vel_y'] = 0.0
+        return any(blocked)
+
+    def _tick_ghast(self, mob, kind, dt):
+        """Drift from place to place, and shoot at the player when in sight."""
+        mob['head'] = mob['tilt'] = 0.0
+        x, y, z = mob['pos']
+        mob['wait'] = mob.get('wait', 0.0) - dt
+        goal = mob.get('goal')
+        if goal is None or mob['wait'] <= 0 or math.dist(goal, mob['pos']) < 1.5:
+            goal = mob['goal'] = [x + random.uniform(-16, 16), max(34, min(112, y + random.uniform(-10, 10))),
+                                  z + random.uniform(-16, 16)]
+            mob['wait'] = random.uniform(5, 10)
+        away = max(0.1, math.dist(goal, mob['pos']))
+        if self._fly(mob, [(g - p) / away * kind.speed for g, p in zip(goal, mob['pos'])], dt):
+            mob['goal'] = None
+        charge, eye = mob.get('charge', 0.0), (x, y + 2.0, z)
+        if self._sees(mob, eye, dt):
+            self._face(mob, dt, 180.0)
+            mob['charge'] = charge + dt
+            if charge < GHAST_SECONDS - GHAST_CHARGE <= mob['charge']:
+                self.game.sounds.play('ghast_charge', mob['pos'])
+            elif mob['charge'] >= GHAST_SECONDS:
+                mob['charge'] = 0.0
+                aim = [a - b for a, b in zip(self.game.eye_position, eye)]
+                far = max(0.1, math.hypot(aim[0], aim[2]))
+                self.game.sounds.play('ghast_shoot', mob['pos'])
+                self.game.fireballs.shoot((x + aim[0] / far * 2.4, eye[1], z + aim[2] / far * 2.4),
+                                          (aim[0], aim[1] - 0.4, aim[2]), mob, big=True)
+        else:
+            mob['charge'] = max(0.0, charge - dt)
+            drift = mob['drift']
+            if math.hypot(drift[0], drift[2]) > 0.3:
+                mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(drift[0], drift[2])), 60.0 * dt)
+        mob['shooting'] = mob['charge'] > GHAST_SECONDS - GHAST_CHARGE
+
+    def _tick_blaze(self, mob, kind, dt):
+        """Hover at the height of the player and shoot three fireballs in a row."""
+        x, y, z = mob['pos']
+        eyes, eye = self.game.eye_position, (x, y + 1.5, z)
+        sees = self._sees(mob, eye, dt)
+        dx, dz = eyes[0] - x, eyes[2] - z
+        away = max(0.1, math.hypot(dx, dz))
+        wanted = [0.0, -0.6 + math.sin(mob['age'] * 2) * 0.3, 0.0]
+        if sees:
+            self._face(mob, dt)
+            # It comes close, but not too much, unless it is already next to the player.
+            by = kind.speed if away > 9 or away < 3 else 0.0
+            wanted = [dx / away * by, max(-2.0, min(2.5, eyes[1] + 0.6 - eye[1])) + math.sin(mob['age'] * 2) * 0.4,
+                      dz / away * by]
+        self._fly(mob, wanted, dt)
+        mob['charge'] = charge = mob.get('charge', 0.0) + dt if sees else 0.0
+        first = BLAZE_SECONDS - BLAZE_GAP * (BLAZE_SHOTS - 1)
+        mob['shooting'] = charge > first - BLAZE_CHARGE
+        shots = int((charge - first) / BLAZE_GAP) + 1 if charge >= first else 0
+        if shots > mob.get('shots', 0):
+            self.game.sounds.play('ghast_shoot', mob['pos'])
+            self.game.fireballs.shoot((x + dx / away * 0.6, eye[1], z + dz / away * 0.6),
+                                      (dx, eyes[1] - 0.4 - eye[1], dz), mob, big=False, spread=0.04)
+        mob['shots'] = shots
+        if shots >= BLAZE_SHOTS:
+            mob['charge'], mob['shots'] = 0.0, 0
+        self._touch(mob, kind, dt)
+
+    def _tick_cube(self, mob, kind, dt):
+        """Jump towards the player, or anywhere, resting in between."""
+        x, _, z = [a - b for a, b in zip(self.game.position, mob['pos'])]
+        away = max(0.1, math.hypot(x, z))
+        near = away < 16 and self.game.alive
+        if mob.get('grounded'):
+            mob['hop'] = min(mob.get('hop', 1.0), HOP_SECONDS[0][1]) - dt if near else mob.get('hop', 1.0) - dt
+            mob['heading'] = None
+            if mob['hop'] <= 0:
+                mob['hop'] = random.uniform(*HOP_SECONDS[0 if near else 1])
+                angle = random.uniform(0, 2 * math.pi)
+                mob['heading'] = (x / away, z / away) if near else (math.cos(angle), math.sin(angle))
+                mob['vel_y'], mob['grounded'] = kind.hop, False
+                self._sound(mob, '_jump')
+        before = mob['vel_y']
+        self._walk(mob, mob.get('heading'), kind.speed, dt)
+        if mob['grounded'] and before < -3:
+            self._sound(mob, '_jump')
+            mob['squash'] = -0.35
+            mob['vel_y'], mob['heading'] = 0.0, None
+        # Tall in the air and flat after landing.
+        wanted = 0.0 if mob['grounded'] else min(0.3, abs(mob['vel_y']) * 0.03)
+        mob['squash'] = mob.get('squash', 0.0) + (wanted - mob.get('squash', 0.0)) * min(1.0, dt * 8)
+        self._touch(mob, kind, dt)
+
+    def _touch(self, mob, kind, dt):
+        """Hurt the player by contact."""
+        mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
+        if mob['attack_cooldown'] > 0:
+            return
+        (low, high), (feet, head) = self.body(mob), self.game.body()
+        if all(high[a] + 0.15 > feet[a] and low[a] - 0.15 < head[a] for a in range(3)):
+            mob['attack_cooldown'] = 0.8
+            self.game.damage_player(kind.damage, source=mob['pos'])
+
     def burn(self, mob, seconds):
         """Set a mob on fire."""
         mob['fire'] = max(mob.get('fire', 0.0), seconds)
 
     def _burn(self, mob, kind, dt):
         """Suffer fire, lava and sunlight. Return whether it died."""
+        if kind.fireproof:
+            mob['fire'], mob['burning'] = 0.0, False
+            if mob['kind'] == 'blaze' and self.game.model.world.get(normalize(mob['pos'])) == blocks.WATER:
+                mob['health'] -= 2 * dt
+                if mob['health'] <= 0:
+                    self._die(mob)
+                    return True
+            return False
         inside = self.game.fire.touching(*self.body(mob))
         heat = 0.0
         if blocks.WATER in inside:
@@ -416,7 +630,8 @@ class Mobs(object):
         dx, dz = x - mob['pos'][0], z - mob['pos'][2]
         distance = math.hypot(dx, dz)
         walks = kind.half_width + 0.5 < distance < 24
-        self._walk(mob, (dx / distance, dz / distance) if walks else None, kind.speed, dt)
+        self._walk(mob, (dx / distance, dz / distance) if walks else None,
+                   kind.speed * (2.2 if mob.get('rage') else 1.0), dt)
         mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
         mob['bite'] = max(0.0, mob.get('bite', 0.0) - dt)
         # Not through the roof of a cave.
@@ -561,19 +776,36 @@ class Mobs(object):
         self._sound(mob, '_death')
         mob['dying'] = 0.0
         if mob.get('claimed', 0.0) > 0:
-            self.game.orbs.drop(mob['pos'], 5 if KINDS[mob['kind']].hostile else random.randint(1, 3))
+            self.game.orbs.drop(mob['pos'], KINDS[mob['kind']].points if KINDS[mob['kind']].hostile else random.randint(1, 3))
         mob['swell'] = 0.0
         for item_id, fewest, most in KINDS[mob['kind']].drops:
             self._drop(mob, ROASTED.get(item_id, item_id) if mob.get('fire', 0.0) > 0 else item_id,
                        random.randint(fewest, most + looting))
         if mob['kind'] == 'sheep' and not mob.get('sheared'):
             self._drop(mob, WOOL[mob['color']], 1)
+        smaller = KINDS[mob['kind']].splits
+        for _ in range(random.randint(2, 4) if smaller else 0):
+            x, y, z = mob['pos']
+            by = KINDS[mob['kind']].half_width / 2
+            pos = x + random.uniform(-by, by), y + 0.1, z + random.uniform(-by, by)
+            if self._fits(smaller, pos):
+                self.spawn(smaller, pos, hop=random.uniform(0.3, 1.0), vel_y=4.0, hurt=0.3)
+
+    def _enrage(self, position):
+        """Make all the pigmen around a place go after the player."""
+        for mob in self.all:
+            if mob['kind'] == 'pigman' and math.dist(mob['pos'], position) < RAGE_DISTANCE:
+                if not mob.get('rage'):
+                    self._sound(mob, '_angry')
+                mob.update(rage=random.uniform(*RAGE_SECONDS), heading=None, rest=0.0)
 
     def hurt(self, mob, damage, source, push=1.0, by_player=False, looting=0):
         """Damage a mob and throw it back, away from ``source``."""
         mob['health'] -= damage
         if by_player:
             mob['claimed'] = CLAIM_SECONDS
+            if mob['kind'] == 'pigman':
+                self._enrage(mob['pos'])
         mob['hurt'] = 0.3
         mob['panic'] = 0.0 if KINDS[mob['kind']].hostile else 4.0
         mob['angry'] = True

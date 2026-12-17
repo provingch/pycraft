@@ -18,7 +18,7 @@ def _resistance(block_id):
         return 0.0
     if not blocks.is_breakable(block_id):
         return 1000.0
-    if blocks.preferred_tool(block_id) == 'pickaxe' and block_id != blocks.ICE:
+    if blocks.preferred_tool(block_id) == 'pickaxe' and block_id not in (blocks.ICE, blocks.NETHERRACK):
         return 6.0
     return 3.0 if blocks.preferred_tool(block_id) == 'axe' else blocks.hardness(block_id)
 

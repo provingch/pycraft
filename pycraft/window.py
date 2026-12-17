@@ -50,6 +50,7 @@ from .config import (
 from .arrows import FULL_SPEED, Arrows, draw_power
 from .experience import MOST_KEPT, ORE_POINTS, SMELTING_POINTS, Orbs, add_points, points_to_next, whole
 from .fire import BURNING, HEAT, Fire
+from .fireballs import Fireballs
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fluids import Fluids
 from .gui import Gui
@@ -255,6 +256,7 @@ class Window(pyglet.window.Window):
         """Forget everything that belongs to the dimension the player was in."""
         self.mobs = Mobs(self)
         self.arrows = Arrows(self)
+        self.fireballs = Fireballs(self)
         self.orbs = Orbs(self)
         self.fluids = Fluids(self)
         self.fire = Fire(self)
@@ -758,6 +760,7 @@ class Window(pyglet.window.Window):
         self.farming.tick(dt)
         self.mobs.tick(dt)
         self.arrows.tick(dt)
+        self.fireballs.tick(dt)
         self._tick_dropped_items(dt)
         self.orbs.tick(dt)
         for smoke in self.explosions:
@@ -1382,6 +1385,9 @@ class Window(pyglet.window.Window):
                 return
             self._try_place(block, previous)
         elif button == mouse.LEFT:
+            if self.fireballs.hit_back(self.eye_position, vector, MOB_REACH):
+                self.sounds.play('hit')
+                return
             if mob:
                 self._attack_mob(mob)
                 return
@@ -2555,6 +2561,8 @@ class Window(pyglet.window.Window):
             entities.draw_orb(self.gui, orb, self.rotation)
         for arrow in self.arrows.all:
             entities.draw_arrow(self.gui, arrow, self._light_at(arrow['pos']))
+        for ball in self.fireballs.all:
+            entities.draw_fireball(self.gui, ball, self.rotation)
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
         for tnt in self.lit_tnt:

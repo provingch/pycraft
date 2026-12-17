@@ -161,6 +161,8 @@ LAVA_BUCKET = 163
 WHEAT_SEEDS = 164
 PUMPKIN_SEEDS = 165
 MELON_SEEDS = 166
+MAGMA_CREAM = 167
+BLAZE_POWDER = 168
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -225,6 +227,8 @@ for _id, _name in (
     (WHEAT_SEEDS, "Wheat Seeds"),
     (PUMPKIN_SEEDS, "Pumpkin Seeds"),
     (MELON_SEEDS, "Melon Seeds"),
+    (MAGMA_CREAM, "Magma Cream"),
+    (BLAZE_POWDER, "Blaze Powder"),
 ):
     _simple(_id, _name)
 for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
