@@ -67,7 +67,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blaze powder and magma cream.
 - Nether fortresses: bridges, corridors, blaze spawners, chests and nether wart, which grows on soul sand.
 - Dungeons next to caves, with a monster spawner and chests.
-- Abandoned mineshafts deep underground, with wooden supports, cobwebs, spider cages and chests.
+- Rails, powered rails and detector rails, which join each other into curves and slopes as they are placed.
+- Minecarts to ride or push, and minecarts with a chest. Powered rails speed them up or stop them, and detector rails give power while one is on them.
+- Abandoned mineshafts deep underground, with wooden supports, rails, cobwebs, spider cages and chests.
 - Villages on plains and deserts: a well, roads, houses, farms, a smithy, a library, a church and lamp posts, with villagers who stay near their homes.
 - Old worlds get the new buildings only away from the places the player already knows.
 - Brewing stand and the potions of Minecraft 1.0: swiftness, slowness, strength, weakness, healing, harming, regeneration, poison and fire resistance, also long, strong and splash.

@@ -1,6 +1,6 @@
 """Rules for placing blocks: where they go, which way they face, what holds them."""
 
-from . import blocks, shapes
+from . import blocks, rails, shapes
 from .config import WORLD_HEIGHT
 
 
@@ -44,6 +44,8 @@ def plan(world, block_id, target, previous, turn):
         return _bed(world, block_id, position, turn)
     if blocks.shape(block_id) == 'chest':
         return _chest(world, block_id, position, turn)
+    if blocks.shape(block_id) == 'rail':
+        return rails.place(world, block_id, position, turn) if _is_wall(world, _step(position, (0, -1, 0))) else None
     meta = _meta(world, block_id, position, side, turn)
     return None if meta is None else [(position, block_id, meta)]
 

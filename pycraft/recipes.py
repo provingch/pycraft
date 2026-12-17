@@ -37,6 +37,11 @@ SHAPED = [
     (('WCW',), {'W': i.WHEAT, 'C': i.COCOA_BEANS}, i.COOKIE, 8),
     (('NNN', 'NAN', 'NNN'), {'N': i.GOLD_NUGGET, 'A': i.APPLE}, i.GOLDEN_APPLE, 1),
     (('F', 'S', 'E'), {'F': i.FLINT, 'S': i.STICK, 'E': i.FEATHER}, i.ARROW, 4),
+    (('I I', 'ISI', 'I I'), {'I': i.IRON_INGOT, 'S': i.STICK}, b.RAIL, 16),
+    (('G G', 'GSG', 'GRG'), {'G': i.GOLD_INGOT, 'S': i.STICK, 'R': i.REDSTONE}, b.POWERED_RAIL, 6),
+    (('I I', 'IPI', 'IRI'), {'I': i.IRON_INGOT, 'P': b.STONE_PLATE, 'R': i.REDSTONE}, b.DETECTOR_RAIL, 6),
+    (('I I', 'III'), {'I': i.IRON_INGOT}, i.MINECART, 1),
+    (('C', 'M'), {'C': b.CHEST, 'M': i.MINECART}, i.CHEST_MINECART, 1),
 ]
 
 for _material, _slab, _stairs in (

@@ -7,13 +7,17 @@ and buttons act some steps later, ten steps per second.
 import math
 from collections import deque
 
-from . import blocks, physics, placement, shapes
+from . import blocks, physics, placement, rails, shapes
 from .config import FACES
 
 STEP = 0.1
 # Steps that each thing takes.
 TORCH_DELAY = 1
 RELEASE_DELAY = 10
+# Steps a detector rail stays on after a minecart leaves it.
+DETECTOR_DELAY = 2
+# How many powered rails in a row power reaches.
+RAIL_REACH = 8
 # A torch that goes out this many times in so many steps burns out for a while.
 BURNOUT_TIMES, BURNOUT_STEPS, BURNOUT_REST = 8, 30, 50
 MAX_POWER = 15
@@ -25,10 +29,10 @@ REPEATER_ON = 16
 WIRE = blocks.REDSTONE_WIRE
 TORCHES = (blocks.REDSTONE_TORCH, blocks.REDSTONE_TORCH_OFF)
 PLATES = (blocks.STONE_PLATE, blocks.WOODEN_PLATE)
-SWITCHES = (blocks.LEVER, blocks.STONE_BUTTON) + PLATES
+SWITCHES = (blocks.LEVER, blocks.STONE_BUTTON, blocks.DETECTOR_RAIL) + PLATES
 OPENING = ('door', 'trapdoor', 'gate')
 # Blocks that do something when the power around them changes.
-REACTS = frozenset((WIRE, blocks.REPEATER, blocks.TNT) + TORCHES + tuple(
+REACTS = frozenset((WIRE, blocks.REPEATER, blocks.TNT, blocks.POWERED_RAIL) + TORCHES + tuple(
     block_id for block_id in blocks.BLOCKS if blocks.shape(block_id) in OPENING))
 
 UP, DOWN = (0, 1, 0), (0, -1, 0)
@@ -80,6 +84,7 @@ class Redstone(object):
             self.time -= STEP
             self.now += 1
             self._press_plates()
+            self._press_rails()
             self._act()
             self._settle()
 
@@ -174,6 +179,30 @@ class Redstone(object):
                 self.game.ignite(cell)
         elif blocks.shape(kind) in OPENING:
             self._update_door(cell, kind, meta)
+        elif kind == blocks.POWERED_RAIL:
+            if self._rail_powered(cell) != bool(meta & rails.ACTIVE):
+                self._put(cell, kind, meta ^ rails.ACTIVE)
+
+    def _rail_powered(self, cell):
+        """Return whether power reaches a powered rail, maybe through others in a row."""
+        if self.is_powered(cell):
+            return True
+        world = self.world
+        for end in rails.ends(*world.state(cell)):
+            here, way = cell, end
+            for _ in range(RAIL_REACH):
+                beside = rails.find(world, (here[0] + way[0], here[1] + way[1], here[2] + way[2]))
+                if beside is None or world.get(beside) != blocks.POWERED_RAIL or not rails.linked(world, here, beside):
+                    break
+                if self.is_powered(beside):
+                    return True
+                # Go on through its other end.
+                back = (here[0] - beside[0], here[2] - beside[2])
+                ahead = [e for e in rails.ends(*world.state(beside)) if (e[0], e[2]) != back]
+                if not ahead:
+                    break
+                here, way = beside, ahead[0]
+        return False
 
     def _wants_light(self, cell, kind, meta):
         return not self._through(_step(cell, shapes.support(kind, meta)))
@@ -262,6 +291,8 @@ class Redstone(object):
             elif kind in PLATES and meta & ON:
                 changes.append((cell, kind, 0))
                 self.game.sounds.play('switch_off', cell)
+            elif kind == blocks.DETECTOR_RAIL and meta & ON:
+                changes.append((cell, kind, meta & ~ON))
             elif kind in REACTS:
                 self.pending.add(cell)
         for change in changes:
@@ -292,6 +323,18 @@ class Redstone(object):
                         if not meta & ON:
                             self._put((x, y, z), kind, ON)
                             game.sounds.play('switch_on', (x, y, z))
+
+    def _press_rails(self):
+        """Turn on the detector rails with a minecart on them."""
+        for cart in self.game.minecarts.all:
+            cell = cart.get('rail')
+            if cell is None:
+                continue
+            kind, meta = self.world.state(cell)
+            if kind == blocks.DETECTOR_RAIL:
+                self.waiting[cell] = self.now + DETECTOR_DELAY
+                if not meta & ON:
+                    self._put(cell, kind, meta | ON)
 
     def use(self, cell):
         """Use a lever, button or repeater. Return whether it is one."""

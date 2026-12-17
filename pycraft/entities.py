@@ -381,6 +381,22 @@ def draw_orb(gui, orb, rotation):
     _end(texture)
 
 
+def draw_minecart(gui, cart, light):
+    """Draw a minecart, with its chest if it has one."""
+    models.draw(gui, {'kind': 'minecart', 'pos': cart['pos'], 'yaw': cart['yaw'], 'pitch': cart['pitch'],
+                      'shake': cart['shake']}, light)
+    if cart['kind'] == 'chest':
+        x, y, z = cart['pos']
+        glPushMatrix()
+        glTranslatef(x, y, z)
+        glRotatef(cart['yaw'], 0, 1, 0)
+        glRotatef(cart['pitch'], 0, 0, 1)
+        glTranslatef(0, 0.2 + 0.375, 0)
+        glScalef(0.75, 0.75, 0.75)
+        draw_stack(gui, {'kind': 'block', 'id': blocks.CHEST}, light)
+        glPopMatrix()
+
+
 def draw_falling_block(gui, block, light):
     x, y, z = block['pos']
     glPushMatrix()

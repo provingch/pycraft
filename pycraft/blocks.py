@@ -142,6 +142,9 @@ NETHER_PORTAL = 207
 MOB_SPAWNER = 208
 NETHER_WART_PLANT = 209
 BREWING_STAND = 210
+RAIL = 211
+POWERED_RAIL = 212
+DETECTOR_RAIL = 213
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -333,13 +336,18 @@ _def(NETHER_WART_PLANT, "Nether Wart", (slot("nether_wart_stage2"),) * 3, solid=
      shape="crop")
 _def(BREWING_STAND, "Brewing Stand", (slot("brewing_stand"),) * 3, transparent=True, hardness=0.5, luminous=1,
      shape="stand")
+_def(RAIL, "Rail", (slot("rail"),) * 3, solid=False, transparent=True, hardness=0.7, shape="rail")
+_def(POWERED_RAIL, "Powered Rail", (slot("powered_rail"),) * 3, solid=False, transparent=True, hardness=0.7,
+     shape="rail")
+_def(DETECTOR_RAIL, "Detector Rail", (slot("detector_rail"),) * 3, solid=False, transparent=True, hardness=0.7,
+     shape="rail")
 # Placed by tools, seeds and other items, or only seen in the world.
 NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE,
                        NETHER_PORTAL, NETHER_WART_PLANT))
 # Blocks that give redstone power, and the cells that can notice: up to two
 # away, as power goes through blocks.
 POWER_BLOCKS = frozenset((REDSTONE_WIRE, REDSTONE_TORCH, REDSTONE_TORCH_OFF, LEVER, STONE_BUTTON, STONE_PLATE,
-                          WOODEN_PLATE, REPEATER))
+                          WOODEN_PLATE, REPEATER, DETECTOR_RAIL))
 POWER_REACH = tuple((dx, dy, dz) for dx in range(-2, 3) for dy in range(-2, 3) for dz in range(-2, 3)
                     if abs(dx) + abs(dy) + abs(dz) <= 2)
 
@@ -360,6 +368,7 @@ _PICKAXE_BLOCKS = {
     NETHER_BRICK_STAIRS: (1, "pickaxe"), NETHER_BRICK_FENCE: (1, "pickaxe"), IRON_BARS: (1, "pickaxe"),
     STONE_PLATE: (1, "pickaxe"), IRON_DOOR: (1, "pickaxe"), ENCHANTING_TABLE: (1, "pickaxe"),
     MOB_SPAWNER: (1, "pickaxe"), BREWING_STAND: (1, "pickaxe"),
+    RAIL: (0, "pickaxe"), POWERED_RAIL: (0, "pickaxe"), DETECTOR_RAIL: (0, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),
@@ -479,7 +488,7 @@ def is_liquid(block_id):
 
 def needs_ground(block_id):
     """Return whether a block falls off when the one below is removed."""
-    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater") and block_id != COBWEB
+    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater", "rail") and block_id != COBWEB
 
 
 def is_opaque(block_id):

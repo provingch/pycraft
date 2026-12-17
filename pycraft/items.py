@@ -173,6 +173,8 @@ NETHER_WART = 169
 GLASS_BOTTLE = 1060
 FERMENTED_SPIDER_EYE = 1061
 GLISTERING_MELON = 1062
+MINECART = 1063
+CHEST_MINECART = 1064
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -247,6 +249,8 @@ for _id, _name in (
     _simple(_id, _name)
 for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
     ITEMS[_id]["max_stack"] = 1
+add_item(MINECART, "Minecart", max_stack=1)
+add_item(CHEST_MINECART, "Minecart with Chest", max_stack=1)
 
 # Items that become a block with another ID.
 PLACES = {REDSTONE: blocks.REDSTONE_WIRE}

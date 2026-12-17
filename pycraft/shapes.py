@@ -323,6 +323,29 @@ def _stand_faces(meta):
     return result
 
 
+# Turns of a slope from one that goes up to the north.
+_RISE_TURNS = {4: 0, 2: 1, 5: 2, 3: 3}
+_RAIL_TEXTURES = {blocks.RAIL: 'rail', blocks.POWERED_RAIL: 'powered_rail', blocks.DETECTOR_RAIL: 'detector_rail'}
+
+
+def rail_shape(block_id, meta):
+    """Return the shape of a rail. Those that can't turn keep a bit for being on."""
+    return meta if block_id == blocks.RAIL else meta & 7
+
+
+def _rail_faces(block_id, meta):
+    """Return a rail: flat, turning, or going up one block."""
+    form = rail_shape(block_id, meta)
+    name = _RAIL_TEXTURES[block_id] + ('_on' if block_id != blocks.RAIL and meta & 8 else '')
+    flat = (0.0, 1 / 16.0, 0.0, 1.0, 1 / 16.0, 1.0)
+    if form >= 6:
+        return [Face(_corners(flat, 0), slot('rail_corner'), _region(flat, 0), 0).rotated(form - 6)]
+    if form < 2:
+        return [Face(_corners(flat, 0), slot(name), _region(flat, 0), 0).rotated(form)]
+    corners = tuple((x, y + 1 - z, z) for x, y, z in _corners(flat, 0))
+    return [Face(corners, slot(name), _region(flat, 0), 0).rotated(_RISE_TURNS[form])]
+
+
 def _linked(links):
     return [turn for turn in range(4) if links >> turn & 1]
 
@@ -345,6 +368,8 @@ def faces(block_id, meta=0, links=0):
         return _stand_faces(meta)
     if shape == 'repeater':
         return _repeater_faces(meta)
+    if shape == 'rail':
+        return _rail_faces(block_id, meta)
     if shape == 'ladder':
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
@@ -522,6 +547,8 @@ def selection(block_id, meta=0, links=0):
         return rotate(_px(0, 0, 6, 16, 16, 10), meta)
     if shape == 'wire':
         return _px(0, 0, 0, 16, 1, 16)
+    if shape == 'rail':
+        return (0.0, 0.0, 0.0, 1.0, 0.5, 1.0) if 2 <= rail_shape(block_id, meta) <= 5 else _px(0, 0, 0, 16, 2, 16)
     if shape == 'lever':
         return _px(4, 0, 4, 12, 10, 12) if meta & 7 >= 4 else rotate(_px(5, 3, 8, 11, 13, 16), meta)
     if shape in ('crop', 'stem'):

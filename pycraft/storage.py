@@ -78,7 +78,7 @@ def _read(path):
 
 
 # What is kept of each dimension just as it is.
-_PLAIN = ('generator', 'kept', 'mobs', 'fluids', 'redstone', 'tnt', 'items', 'orbs')
+_PLAIN = ('generator', 'kept', 'mobs', 'carts', 'fluids', 'redstone', 'tnt', 'items', 'orbs')
 
 
 def _pack(world):

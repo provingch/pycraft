@@ -1,7 +1,7 @@
 """Abandoned mineshafts: corridors held up by wood, deep under the ground."""
 
 from . import blocks
-from .blueprint import PATCH, Building, Frame
+from .blueprint import PATCH, Building, Frame, seeded
 from .shapes import DIRECTIONS
 
 # Blocks from one possible mineshaft to the next, and how many exist.
@@ -11,6 +11,8 @@ CHANCE = 0.5
 MOST_PIECES, DEPTH = 70, 10
 LOWEST = 12
 SPIDERS = 2
+# How many corridors have rails.
+RAILS = 0.7
 
 
 class Mineshaft(Building):
@@ -79,6 +81,12 @@ class Mineshaft(Building):
         frame.fill(-1, 0, 0, 1, 2, length - 1, blocks.AIR)
         frame.fill(-1, -1, 0, 1, -1, length - 1, PATCH, blocks.OAK_PLANKS)
         spiders = rng.random() < 0.08
+        # Rails have their own luck, so that the plan is the one of worlds made before them.
+        luck = seeded(*start, 406)
+        if luck.random() < RAILS:
+            for v in range(length):
+                if luck.random() < 0.9:
+                    frame.fill(0, 0, v, 0, 0, v, blocks.RAIL, frame.turn % 2)
         for v in range(length):
             for u in (-1, 0, 1):
                 for y in range(3):

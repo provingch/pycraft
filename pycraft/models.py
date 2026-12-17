@@ -204,6 +204,14 @@ MODELS = {
     ])],
 }
 
+# A minecart: a bottom and four sides, 20 pixels long along x.
+_SIDE = (0, 0, -8, -9, -1, 16, 8, 2)
+MODELS['minecart'] = [Layer(('entity/minecart/minecart', 'entity/minecart'), (0.45, 0.45, 0.48), [
+    Part((0, 21, 0), (0, 10, -10, -8, -1, 20, 16, 2), turn=(90, 0, 0)),
+    Part((-9, 21, 0), _SIDE, turn=(0, 270, 0)), Part((9, 21, 0), _SIDE, turn=(0, 90, 0)),
+    Part((0, 21, -7), _SIDE, turn=(0, 180, 0)), Part((0, 21, 7), _SIDE),
+], size=(64, 32))]
+
 for _style in ('plains', 'desert'):
     for _job, _clothes in JOBS.items():
         MODELS['villager_%s_%s' % (_style, _job)] = [
@@ -302,6 +310,11 @@ def draw(gui, mob, light):
     glPushMatrix()
     glTranslatef(*mob['pos'])
     glRotatef(mob['yaw'], 0, 1, 0)
+    if mob.get('pitch'):
+        # Minecarts go up and down slopes.
+        glRotatef(mob['pitch'], 0, 0, 1)
+    if mob.get('shake'):
+        glRotatef(math.sin(mob['shake'] * 40) * mob['shake'] * 20, 1, 0, 0)
     if 'dying' in mob:
         # It falls on its side.
         glRotatef(90 * min(1.0, math.sqrt(mob['dying'] * 2.5)), 0, 0, 1)

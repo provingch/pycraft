@@ -39,6 +39,8 @@
 - **Enchanting:** put bookshelves around the table, two blocks away, to spend up to 30 levels.
 - **Potions:** fill glass bottles with water and put them in a brewing stand with nether wart, and then another
   ingredient. Redstone makes them last, glowstone makes them stronger and gunpowder lets you throw them.
+- **Rails:** they join into curves and slopes by themselves. Right click a minecart to get in,
+  `W` pushes it and `Shift` gets you out. Powered rails need redstone to push it, and stop it without it.
 - **Buildings:** villages with villagers, abandoned mineshafts and dungeons, and
   fortresses in the Nether, all with chests to find.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
@@ -52,7 +54,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, rails, trading with villagers, the End, music and multiplayer.
+Not there yet: pistons, the furnace minecart, trading with villagers, the End, music and multiplayer.
 
 ## Quick start
 
@@ -98,7 +100,7 @@ alike.
 | `Space` twice | Fly (creative only); then `Space` goes up and `Shift` down |
 | Mouse | Look around |
 | Left click | Break a block or attack; hold it to keep breaking |
-| Right click | Place a block, till, sow, shear, use a bucket, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, to eat or to draw a bow |
+| Right click | Place a block, till, sow, shear, use a bucket, get in a minecart, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, to eat or to draw a bow |
 | `Shift` + right click | Place a block against one that could be used |
 | Middle click | Pick the block you look at |
 | `1`-`9`, mouse wheel | Choose a hotbar slot |
@@ -150,6 +152,8 @@ pycraft/
   mineshafts.py    Abandoned mineshafts
   villages.py      Villages
   spawners.py      Cages that bring monsters
+  rails.py         Rail shapes and how they join
+  minecarts.py     Minecarts and how they roll
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether

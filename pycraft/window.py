@@ -10,7 +10,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, enchanting, entities, explosion, items, physics, placement, potions, recipes, renderer, shader, shapes, sky, \
+from . import assets, blocks, enchanting, entities, explosion, items, minecarts, physics, placement, potions, recipes, renderer, shader, shapes, sky, \
     storage
 from .config import (
     AIR_GLIDE,
@@ -60,6 +60,7 @@ from .inventory_ui import InventoryUI
 from .menu import ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, TitleScreen, TravelScreen, WorldScreen
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
+from .minecarts import Minecarts
 from .mobs import Mobs
 from .model import Model
 from .portals import Portals
@@ -262,6 +263,9 @@ class Window(pyglet.window.Window):
     def _reset_dimension(self):
         """Forget everything that belongs to the dimension the player was in."""
         self.mobs = Mobs(self)
+        self.minecarts = Minecarts(self)
+        # The minecart the player sits in.
+        self.riding = None
         self.arrows = Arrows(self)
         self.fireballs = Fireballs(self)
         self.spawners = Spawners(self)
@@ -370,6 +374,7 @@ class Window(pyglet.window.Window):
             'stands': model.stands,
             'chests': model.chests,
             'mobs': self.mobs.state(),
+            'carts': self.minecarts.state(),
             'fluids': self.fluids.state(),
             'redstone': self.redstone.state(),
             'tnt': self.lit_tnt,
@@ -406,6 +411,7 @@ class Window(pyglet.window.Window):
         self.model.stands = saved.get('stands', {})
         self.model.chests = saved['chests']
         self.mobs.load(saved.get('mobs', {}))
+        self.minecarts.load(saved.get('carts', []))
         self.fire.load(saved['deltas'])
         self.fluids.load(saved.get('fluids', []))
         self.redstone.load(saved.get('redstone', []))
@@ -780,7 +786,7 @@ class Window(pyglet.window.Window):
         self._update_sprint()
         moving = any(self.strafe) and self.sleeping is None
         x, _, z = self.position
-        if self.sleeping is None:
+        if self.sleeping is None and self.riding is None:
             for _ in xrange(m):
                 self._update(dt / m)
         self._update_bob(math.hypot(self.position[0] - x, self.position[2] - z), dt)
@@ -804,6 +810,10 @@ class Window(pyglet.window.Window):
         self._tick_tnt(dt)
         self.farming.tick(dt)
         self.mobs.tick(dt)
+        self.minecarts.tick(dt)
+        if self.riding is not None:
+            self.dy, self.fall_start_y, self.on_ground = 0, None, True
+            self.velocity = [0.0, 0.0, 0.0]
         self.arrows.tick(dt)
         self.fireballs.tick(dt)
         self.spawners.tick(dt)
@@ -1194,6 +1204,7 @@ class Window(pyglet.window.Window):
         """Leave everything behind and ask whether to go on."""
         self.health = 0
         self.effects = {}
+        self.riding = None
         if self.inventory_ui.open:
             # What was being moved goes back to the inventory, to fall with the rest.
             self._toggle_inventory()
@@ -1306,6 +1317,21 @@ class Window(pyglet.window.Window):
         self._show_message('Your home bed was missing or obstructed')
         return None
 
+    def ride_minecart(self, cart):
+        self.riding = cart
+        self.sprinting = False
+        self.velocity = [0.0, 0.0, 0.0]
+        self.sounds.play('step_metal', cart['pos'])
+
+    def leave_minecart(self):
+        cart, self.riding = self.riding, None
+        if cart is None:
+            return
+        x, y, z = self.minecarts.exit_place(cart)
+        self.position = (x, y + PLAYER_FEET, z)
+        self.velocity = [0.0, 0.0, 0.0]
+        self.dy, self.fall_start_y = 0, None
+
     def body(self):
         """Return the corners of the space the player takes up."""
         return physics.body(self.position, PLAYER_HALF_WIDTH, PLAYER_FEET, PLAYER_HEAD)
@@ -1386,12 +1412,24 @@ class Window(pyglet.window.Window):
         block, previous = self.aim()
 
         mob = self.mobs.aimed(self.eye_position, vector, MOB_REACH)
+        cart = None if mob else self.minecarts.aimed(self.eye_position, vector, MOB_REACH)
 
         if button == mouse.RIGHT and mob and items.tool_kind(self.held_stack) == items.SHEAR:
             if self.mobs.shear(mob):
                 self.sounds.play('shear', mob['pos'])
                 self._wear_held()
             return
+        if button == mouse.RIGHT and cart:
+            if cart['kind'] == 'chest':
+                self._toggle_inventory(chest=[cart])
+            elif self.riding is None and not self.sneaking:
+                self.ride_minecart(cart)
+            return
+        if button == mouse.RIGHT and block and self.held_stack and self.held_stack['id'] in minecarts.KINDS:
+            if self.minecarts.place(block, self.held_stack['id'], self._facing()) is not None:
+                if self.is_survival:
+                    self._use_one_held()
+                return
         if button == mouse.RIGHT:
             # Sneaking places blocks against the ones that could be used.
             if block and not (self.sneaking and self.held_stack):
@@ -1448,6 +1486,9 @@ class Window(pyglet.window.Window):
                 return
             if mob:
                 self._attack_mob(mob)
+                return
+            if cart:
+                self.minecarts.hit(cart, vector)
                 return
             if block and previous and self.fire.put_out(previous):
                 return
@@ -1802,7 +1843,8 @@ class Window(pyglet.window.Window):
             for cell in cells:
                 if random.random() < 0.33 and shapes.collision_at(world, (cell[0], cell[1] - 1, cell[2])):
                     self.fire.light(cell)
-        for cell in (self.active_chest or []) + [self.active_furnace_pos, self.active_table, self.active_stand]:
+        cells = [cell for cell in self.active_chest or [] if not isinstance(cell, dict)]
+        for cell in cells + [self.active_furnace_pos, self.active_table, self.active_stand]:
             if cell is not None and cell not in world and self.inventory_ui.open:
                 self._toggle_inventory()
         for mob, strength in hits:
@@ -2159,6 +2201,8 @@ class Window(pyglet.window.Window):
             self._throw_from(*self._slots_of('inv', self.selected_slot), bool(modifiers & key.MOD_CTRL))
         else:
             self.keys_down.add(symbol)
+            if symbol in (key.LSHIFT, key.RSHIFT) and self.riding is not None:
+                self.leave_minecart()
             tapped = self.taps.pop(symbol, None) is not None
             if not tapped:
                 self.taps[symbol] = DOUBLE_TAP
@@ -2240,7 +2284,7 @@ class Window(pyglet.window.Window):
                 self._give_or_drop(self.cursor_stack)
                 self.cursor_stack = None
             if self.active_chest is not None:
-                self.sounds.play('chest_close', self.active_chest[0])
+                self.sounds.play('chest_close', self._chest_place(self.active_chest[0]))
             self.inventory_ui.open = False
             self.craft_size = 2
             self.craft_grid = [None] * 4
@@ -2257,7 +2301,7 @@ class Window(pyglet.window.Window):
             self.active_stand = stand
             self._update_offers()
             if chest is not None:
-                self.sounds.play('chest_open', chest[0])
+                self.sounds.play('chest_open', self._chest_place(chest[0]))
             self.inventory_ui.open = True
         self._release_controls()
         self.set_exclusive_mouse(not self.inventory_ui.open)
@@ -2287,10 +2331,18 @@ class Window(pyglet.window.Window):
             'offers': self.offers,
             'level': self.level,
             'chest': None if self.active_chest is None else [
-                stack for cell in self.active_chest for stack in self.model.get_chest(cell)],
+                stack for cell in self.active_chest for stack in self._chest_slots(cell)],
             'cursor_stack': self.cursor_stack,
             'mouse_pos': self.mouse_pos,
         }
+
+    def _chest_slots(self, chest):
+        """Return the slots of a chest: a cell, or a minecart that carries it."""
+        return chest['items'] if isinstance(chest, dict) else self.model.get_chest(chest)
+
+    @staticmethod
+    def _chest_place(chest):
+        return chest['pos'] if isinstance(chest, dict) else chest
 
     def _can_stack(self, a, b):
         if not a or not b:
@@ -2320,7 +2372,7 @@ class Window(pyglet.window.Window):
         """Return the list or furnace that holds a slot, and its key there."""
         if kind == 'chest':
             cell, index = divmod(value, CHEST_SLOTS)
-            return self.model.get_chest(self.active_chest[cell]), index
+            return self._chest_slots(self.active_chest[cell]), index
         if kind == 'furnace':
             return self.model.get_furnace(self.active_furnace_pos), value
         if kind == 'craft':
@@ -2382,7 +2434,7 @@ class Window(pyglet.window.Window):
                 self._reward_smelting(stack['id'], before - stack['count'])
         elif self.active_chest is not None:
             for cell in self.active_chest:
-                chest = self.model.get_chest(cell)
+                chest = self._chest_slots(cell)
                 self._pour(stack, chest, range(len(chest)))
         else:
             if self.active_furnace_pos is not None:
@@ -2700,6 +2752,9 @@ class Window(pyglet.window.Window):
             sky.draw(self.gui, self.time_of_day, self.eye_position)
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
+        for cart in self.minecarts.all:
+            x, y, z = cart['pos']
+            entities.draw_minecart(self.gui, cart, self._light_at((x, y + 0.5, z)))
         self._draw_dropped_items()
         for cell, opened in self.books.items():
             x, y, z = cell
