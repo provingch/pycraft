@@ -11,8 +11,8 @@ from .terrain import (
 )
 
 # Current terrain rules. Version 1 had no biomes or plants.
-# Version 2 had no caves and version 3 no dungeons.
-GENERATOR = 4
+# Version 2 had no caves, version 3 no dungeons and version 4 no mineshafts or villages.
+GENERATOR = 5
 
 # Trees this far outside a chunk are considered: 2 blocks of leaves, plus 2 for
 # the leaves that can stop those trees from growing.

@@ -313,6 +313,9 @@ RECIPES = {
     'magma_cube_jump': (lambda r: _tone(0.2, [110, 190, 120]) * _fade(0.2, 0.07) + 0.3 * _knock(r, 'gravel', 0.2, 1.0, 0.7), 0.35),
     'magma_cube_hurt': (lambda r: _knock(r, 'gravel', 0.25, 1.5, 0.7), 0.5),
     'magma_cube_death': (lambda r: _knock(r, 'gravel', 0.4, 2.0, 0.5), 0.5),
+    'villager': (lambda r: _voice(r, 0.45, [190, 240, 170], [(600, 250, 1), (1400, 400, 0.5)], 0.05, (5, 0.3)), 0.45),
+    'villager_hurt': (lambda r: _voice(r, 0.3, [260, 330, 240], [(700, 250, 1), (1600, 400, 0.5)], 0.1), 0.55),
+    'villager_death': (lambda r: _voice(r, 0.7, [240, 180, 120], [(600, 250, 1), (1400, 400, 0.5)], 0.1), 0.55),
     'creeper_hurt': (lambda r: _hiss(r, 0.25), 0.5), 'creeper_death': (lambda r: _hiss(r, 0.6) * _fade(0.6, 0.3), 0.5),
 }
 for _name in MATERIALS:

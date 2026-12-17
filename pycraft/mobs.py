@@ -50,6 +50,8 @@ HOP_SECONDS = (0.6, 1.5), (2.0, 5.0)
 # Seconds between the sounds a mob makes, and blocks between its steps.
 TALK_SECONDS = 6.0, 20.0
 STRIDE = 1.2
+# Villagers walk back home from further than this.
+HOME_DISTANCE = 14.0
 
 
 def _turn(angle, wanted, most):
@@ -107,6 +109,7 @@ KINDS = {
     'cow': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=8),
     'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
+    'villager': Kind(20, 0.9, 0.3, 1.95, [], weight=0),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
 }
 
@@ -146,7 +149,7 @@ class Mobs(object):
 
     def state(self):
         """Return what is saved with the world. Monsters are not."""
-        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects')
+        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects', 'job', 'style', 'home')
         return {
             'animals': [dict({k: mob[k] for k in kept if k in mob}, pos=[round(c, 3) for c in mob['pos']])
                         for mob in self.all if not KINDS[mob['kind']].hostile],
@@ -208,7 +211,8 @@ class Mobs(object):
             pos = self._dark_place(kind, 8 if dimension == OVERWORLD else 16)
         if pos is None:
             return
-        fortress = dimension == NETHER and structures.fortress_at(pos[0], pos[2], self.game.model.kept)
+        fortress = dimension == NETHER and structures.fortress_at(
+            pos[0], pos[2], self.game.model.kept.get(structures.SINCE['fortress'], frozenset()))
         if kind == 'pigman' and fortress and fortress.holds(pos) and random.random() < 0.4:
             kind = 'blaze'
         self.spawn(kind, pos)
@@ -262,6 +266,9 @@ class Mobs(object):
                 key = cx + dx, cz + dz
                 if key not in self.populated and key in self.game.model.world.chunks:
                     self.populated.add(key)
+                    for job, place in structures.homes(self.game.model, key):
+                        found = structures.village_at(place[0], place[2])
+                        self.spawn('villager', place, job=job, style=found.style, home=list(place))
                     rng = random.Random('%d %d %d' % ((self.game.seed,) + key))
                     if rng.random() < HERD_CHANCE:
                         self._spawn_herd(key, rng)
@@ -665,6 +672,12 @@ class Mobs(object):
                 self._drop(mob, items.EGG, 1)
                 self.game.sounds.play('pop', mob['pos'])
         mob['panic'] = max(0.0, mob.get('panic', 0.0) - dt)
+        home = mob.get('home')
+        if home and math.hypot(home[0] - mob['pos'][0], home[2] - mob['pos'][2]) > HOME_DISTANCE and not mob['panic']:
+            # Villagers don't go far from home.
+            away = math.hypot(home[0] - mob['pos'][0], home[2] - mob['pos'][2])
+            mob['heading'] = (home[0] - mob['pos'][0]) / away, (home[2] - mob['pos'][2]) / away
+            mob['wait'] = max(mob.get('wait', 0.0), 1.0)
         self._wander(mob, kind, dt)
 
     def _wander(self, mob, kind, dt):

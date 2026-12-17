@@ -122,6 +122,30 @@ def _blaze_rod(index, age):
     return math.cos(angle) * radius, height + math.cos(index * 0.5 + age * wave), math.sin(angle) * radius
 
 
+def _villager(grow):
+    """Return a villager with its arms crossed. ``grow`` keeps each layer of clothes over the last one."""
+    return [
+        Part((0, 0, 0), (0, 0, -4, -10, -4, 8, 10, 8, grow), (24, 0, -1, -3, -6, 2, 4, 2, grow),
+             (32, 0, -4, -10, -4, 8, 10, 8, 0.51 + grow)),
+        Part((0, 0, 0), (16, 20, -4, 0, -3, 8, 12, 6, grow), (0, 38, -4, 0, -3, 8, 20, 6, 0.5 + grow)),
+        Part((0, 3, -1), (44, 22, -8, -2, -2, 4, 8, 4, grow), (44, 22, 4, -2, -2, 4, 8, 4, grow),
+             (40, 38, -4, 2, -2, 8, 4, 4, grow), turn=(-43, 0, 0)),
+        Part((-2, 12, 0), (0, 22, -2, 0, -2, 4, 12, 4, grow), swing=-1),
+        Part((2, 12, 0), (0, 22, -2, 0, -2, 4, 12, 4, grow), swing=1),
+    ]
+
+
+# Job of a villager -> the clothes of it in the JAR.
+JOBS = {'farmer': 'farmer', 'butcher': 'butcher', 'librarian': 'librarian', 'cleric': 'cleric', 'smith': 'weaponsmith'}
+ROBES = {'farmer': (0.55, 0.4, 0.25), 'butcher': (0.85, 0.85, 0.8), 'librarian': (0.9, 0.9, 0.85),
+         'cleric': (0.5, 0.25, 0.5), 'smith': (0.2, 0.2, 0.2)}
+
+
+def villager_kind(mob):
+    """Return the name of the model of a villager."""
+    return 'villager_%s_%s' % (mob.get('style', 'plains'), mob.get('job', 'farmer'))
+
+
 # Mobs that are another one with a different size.
 SCALES = {'ghast': ('ghast', 4.0), 'magma_cube': ('magma_cube', 4.08), 'medium_magma_cube': ('magma_cube', 2.04),
           'small_magma_cube': ('magma_cube', 1.02)}
@@ -179,6 +203,14 @@ MODELS = {
         Part((4, 13, 0), (24, 13, -1, 0, -3, 1, 4, 6)),
     ])],
 }
+
+for _style in ('plains', 'desert'):
+    for _job, _clothes in JOBS.items():
+        MODELS['villager_%s_%s' % (_style, _job)] = [
+            Layer(('entity/villager/villager',), ROBES[_job], _villager(0.0), size=(64, 64)),
+            Layer(('entity/villager/type/' + _style,), None, _villager(0.01), size=(64, 64)),
+            Layer(('entity/villager/profession/' + _clothes,), None, _villager(0.02), size=(64, 64)),
+        ]
 
 
 def _turned(turn):
@@ -259,6 +291,8 @@ def draw(gui, mob, light):
     # Legs swing with the distance walked, so fast ones don't slide.
     step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0)
     kind, scale = SCALES.get(mob['kind'], (mob['kind'], 1.0))
+    if kind == 'villager':
+        kind = villager_kind(mob)
     age = mob.get('age', 0.0)
     # A creeper about to explode swells and flashes.
     swell = mob.get('swell', 0.0)

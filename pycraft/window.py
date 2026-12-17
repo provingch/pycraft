@@ -364,7 +364,7 @@ class Window(pyglet.window.Window):
         model = self.model
         return {
             'generator': model.generator,
-            'kept': sorted(model.kept),
+            'kept': {str(version): sorted(chunks) for version, chunks in model.kept.items()},
             'deltas': model.deltas,
             'furnaces': model.furnaces,
             'stands': model.stands,
@@ -384,10 +384,17 @@ class Window(pyglet.window.Window):
         # Saves from before biomes do not store a version.
         newest = NETHER_GENERATOR if dimension == NETHER else GENERATOR
         version = saved.get('generator', 1) if saved else newest
+        # The first buildings came with these versions: the oldest worlds don't get them.
+        first = 2 if dimension == NETHER else 4
         kept = saved.get('kept', []) if saved else []
-        if version == newest - 1:
+        # It was only a list, for the first buildings.
+        kept = {int(v): chunks for v, chunks in kept.items()} if isinstance(kept, dict) else {first: kept} if kept else {}
+        if saved and first - 1 <= version < newest:
             # Buildings appear in old worlds too, but only far from what the player knows.
-            version, kept = newest, self._known_chunks(dimension, saved)
+            known = self._known_chunks(dimension, saved)
+            for later in range(max(version + 1, first), newest + 1):
+                kept[later] = known
+            version = newest
         self.model = Model(texture_group=self.texture_group, dimension=dimension,
                            deltas=saved['deltas'] if saved else None,
                            generator=version, kept=kept)

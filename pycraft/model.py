@@ -25,7 +25,7 @@ class Model(object):
     """Stores block IDs and keeps the chunks around the player ready to draw."""
 
     def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None,
-                 generator=GENERATOR, dimension=OVERWORLD, kept=()):
+                 generator=GENERATOR, dimension=OVERWORLD, kept=None):
         if texture_group is not None:
             self.group = texture_group
         else:
@@ -34,8 +34,8 @@ class Model(object):
         # Version of the terrain rules, so old worlds keep their shape.
         self.generator = generator
         self.dimension = dimension
-        # Chunks that existed before there were buildings, and must not get any.
-        self.kept = frozenset(tuple(key) for key in kept)
+        # Generator version -> chunks that existed before it, which can't get its buildings.
+        self.kept = {int(version): frozenset(tuple(key) for key in chunks) for version, chunks in (kept or {}).items()}
 
         # Loaded blocks, readable like a {position: block ID} dict.
         self.world = BlockStore()
@@ -164,8 +164,7 @@ class Model(object):
         else:
             array = generate(key[0], key[1], self.generator)
             meta = np.zeros(array.shape, np.uint8)
-        if self.generator >= (nether.GENERATOR if self.dimension == NETHER else GENERATOR):
-            structures.build(array, meta, key[0], key[1], self.dimension, self.kept)
+        structures.build(array, meta, key[0], key[1], self.dimension, self.generator, self.kept)
         meta = bytearray(meta.tobytes())
         for (x, y, z), value in self._chunk_deltas.get(key, {}).items():
             if 0 <= y < WORLD_HEIGHT:

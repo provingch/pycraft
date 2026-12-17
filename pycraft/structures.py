@@ -1,17 +1,21 @@
-"""Buildings made by the world generator: fortresses in the Nether and dungeons.
+"""Buildings made by the world generator: fortresses in the Nether, dungeons,
+mineshafts and villages.
 
 Each chunk draws its part of a building from a plan that depends only on the
 seed, so chunks can appear in any order.
 """
 
-import random
 from functools import lru_cache
 
 import numpy as np
 
-from . import blocks, items, terrain
-from .config import CHEST_SLOTS, NETHER, WORLD_HEIGHT
+from . import blocks, items, mineshafts, terrain, villages
+from .blueprint import FIRM, PILLAR, Building, seeded as _random
+from .config import CHEST_SLOTS, NETHER, OVERWORLD, SEA_LEVEL
 from .shapes import DIRECTIONS
+
+# Generator version from which each kind of building exists.
+SINCE = {'fortress': 2, 'dungeon': 4, 'mineshaft': 5, 'village': 5}
 
 # Monsters of a spawner, by its state.
 SPAWNER_KINDS = ('zombie', 'skeleton', 'spider', 'blaze')
@@ -34,23 +38,31 @@ DUNGEON_LOOT = (
     (items.STRING, 1, 4, 10), (items.BUCKET, 1, 1, 10), (items.REDSTONE, 1, 4, 10), (items.COCOA_BEANS, 1, 2, 8),
     (items.GOLDEN_APPLE, 1, 1, 1), (items.BOOK, 1, 2, 4),
 )
+MINESHAFT_LOOT = (
+    (items.IRON_INGOT, 1, 5, 10), (items.GOLD_INGOT, 1, 3, 5), (items.REDSTONE, 4, 9, 5), (items.LAPIS, 4, 9, 5),
+    (items.DIAMOND, 1, 2, 3), (items.COAL, 3, 8, 10), (items.BREAD, 1, 3, 15), (items.MELON_SEEDS, 2, 4, 10),
+    (items.PUMPKIN_SEEDS, 2, 4, 10),
+)
+VILLAGE_LOOT = (
+    (items.DIAMOND, 1, 3, 3), (items.IRON_INGOT, 1, 5, 10), (items.GOLD_INGOT, 1, 3, 5), (items.BREAD, 1, 3, 15),
+    (items.APPLE, 1, 3, 15), (items.IRON_PICKAXE, 1, 1, 5), (items.IRON_SWORD, 1, 1, 5),
+    (items.IRON_ARMOR + 1, 1, 1, 5), (items.IRON_ARMOR, 1, 1, 5), (items.IRON_ARMOR + 2, 1, 1, 5),
+    (items.IRON_ARMOR + 3, 1, 1, 5), (blocks.OBSIDIAN, 3, 7, 5), (blocks.OAK_SAPLING, 3, 7, 5),
+)
 
 BRICKS, FENCE, STAIRS = blocks.NETHER_BRICKS, blocks.NETHER_BRICK_FENCE, blocks.NETHER_BRICK_STAIRS
-# Instead of a block: bricks from a height down to the ground.
-PILLAR = -1
-
-
-def _random(*values):
-    return random.Random(int(terrain.hashes(*values)))
 
 
 def loot(dimension, position):
     """Return the slots of a chest that nobody has opened."""
     x, y, z = position
     rng = _random(x, y, z, 405)
-    table = FORTRESS_LOOT if dimension == NETHER else DUNGEON_LOOT
+    table, times = (FORTRESS_LOOT, rng.randint(2, 5)) if dimension == NETHER else (DUNGEON_LOOT, 8)
+    for found, kind_table in ((mineshaft_at(x, z), MINESHAFT_LOOT), (village_at(x, z), VILLAGE_LOOT)):
+        if dimension == OVERWORLD and found is not None and position in found.chests:
+            table, times = kind_table, rng.randint(3, 6)
     slots = [None] * CHEST_SLOTS
-    for _ in range(rng.randint(2, 5) if dimension == NETHER else 8):
+    for _ in range(times):
         item_id, fewest, most, _ = rng.choices(table, [entry[3] for entry in table])[0]
         slots[rng.randrange(CHEST_SLOTS)] = items.make_stack(item_id, rng.randint(fewest, most))
     return slots
@@ -60,14 +72,13 @@ def loot(dimension, position):
 # Fortresses
 # ----------------------------------------------------------------------
 
-class Fortress(object):
+class Fortress(Building):
     """The plan of a fortress, as a list of boxes to fill."""
 
     def __init__(self, x, y, z, rng):
+        Building.__init__(self)
         self.x, self.y, self.z = x, y, z
         self.rng = rng
-        # (x0, y0, z0, x1, y1, z1, block ID, state), ends included, in order.
-        self.boxes = []
         # (x0, z0, x1, z1) of each room and passage.
         self.areas = []
         self._design()
@@ -75,8 +86,7 @@ class Fortress(object):
             self._room(node, kind)
         for node, turn in self.passages:
             self._passage(node, turn)
-        self.chunks = {(cx, cz) for x0, z0, x1, z1 in self.areas
-                       for cx in range(x0 >> 4, (x1 >> 4) + 1) for cz in range(z0 >> 4, (z1 >> 4) + 1)}
+        self.finish()
 
     # What goes where.
 
@@ -132,7 +142,7 @@ class Fortress(object):
         x, z = self.x + node[0] * PITCH, self.z + node[1] * PITCH
         xs = sorted((x + a0 * dx - s0 * dz, x + a1 * dx - s1 * dz))
         zs = sorted((z + a0 * dz + s0 * dx, z + a1 * dz + s1 * dx))
-        self.boxes.append((xs[0], self.y + y0, zs[0], xs[1], self.y + y1, zs[1], block_id, meta))
+        self.fill((xs[0], self.y + y0, zs[0]), (xs[1], self.y + y1, zs[1]), block_id, meta)
         return xs[0], zs[0], xs[1], zs[1]
 
     def _room(self, node, kind):
@@ -142,7 +152,7 @@ class Fortress(object):
         height = {'garden': 7, 'throne': 9}.get(kind, 5)
         self.areas.append(box(-half, half, -half, half, 1, height, BRICKS if roofed else blocks.AIR))
         box(-half, half, -half, half, -1, 0, BRICKS)
-        box(-1, 1, -1, 1, -2, -2, PILLAR)
+        box(-1, 1, -1, 1, -2, -2, PILLAR, BRICKS)
         if roofed:
             box(1 - half, half - 1, 1 - half, half - 1, 1, height - 1, blocks.AIR)
         else:
@@ -194,7 +204,7 @@ class Fortress(object):
         inside = all(self.rooms[n] in ('hall', 'store', 'garden') for n in (node, other))
         self.areas.append(box(first, last, -2, 2, 1, 5, BRICKS if inside else blocks.AIR))
         box(first, last, -2, 2, -1, 0, BRICKS)
-        box(middle - 1, middle + 1, -2, 2, -2, -2, PILLAR)
+        box(middle - 1, middle + 1, -2, 2, -2, -2, PILLAR, BRICKS)
         if inside:
             box(first, last, -1, 1, 1, 4, blocks.AIR)
         for side in (-2, 2):
@@ -210,26 +220,7 @@ class Fortress(object):
         return self.y - 1 <= y <= self.y + 12 and any(
             x0 - 1 <= x <= x1 + 1 and z0 - 1 <= z <= z1 + 1 for x0, z0, x1, z1 in self.areas)
 
-    def paint(self, world, meta, cx, cz):
-        """Draw what falls in a chunk."""
-        left, top = cx * 16, cz * 16
-        for x0, y0, z0, x1, y1, z1, block_id, state in self.boxes:
-            xs, zs = slice(max(0, x0 - left), x1 - left + 1), slice(max(0, z0 - top), z1 - top + 1)
-            if xs.start > 15 or zs.start > 15 or xs.stop <= 0 or zs.stop <= 0:
-                continue
-            if block_id == PILLAR:
-                for x in range(xs.start, min(16, xs.stop)):
-                    for z in range(zs.start, min(16, zs.stop)):
-                        y = y0
-                        while y > 0 and not _FIRM[world[y, z, x]]:
-                            world[y, z, x], meta[y, z, x] = BRICKS, 0
-                            y -= 1
-            else:
-                world[y0:y1 + 1, zs, xs] = block_id
-                meta[y0:y1 + 1, zs, xs] = state
 
-
-_FIRM = [blocks.is_opaque(i) for i in range(256)]
 
 
 @lru_cache(maxsize=64)
@@ -251,22 +242,78 @@ def fortress_at(x, z, kept=frozenset()):
     return found if found is not None and (not kept or kept.isdisjoint(found.chunks)) else None
 
 
-def build(world, meta, cx, cz, dimension, kept):
-    """Add to a new chunk its part of the buildings."""
-    if dimension != NETHER:
-        if (cx, cz) not in kept:
+@lru_cache(maxsize=64)
+def _mineshaft(seed, rx, rz):
+    region = mineshafts.REGION
+    rng = _random(rx, rz, 403)
+    if rng.random() >= mineshafts.CHANCE:
+        return None
+    left, top = rx * region, rz * region
+    x, z = left + rng.randint(40, region - 40), top + rng.randint(40, region - 40)
+    return mineshafts.Mineshaft(x, rng.randint(22, 38), z, rng, (left + 2, top + 2, left + region - 3, top + region - 3))
+
+
+def mineshaft_at(x, z, kept=frozenset()):
+    found = _mineshaft(terrain._seed, int(x) // mineshafts.REGION, int(z) // mineshafts.REGION)
+    return found if found is not None and (not kept or kept.isdisjoint(found.chunks)) else None
+
+
+@lru_cache(maxsize=64)
+def _village(seed, rx, rz):
+    region = villages.REGION
+    rng = _random(rx, rz, 404)
+    if rng.random() >= villages.CHANCE:
+        return None
+    margin = villages.SIZE + 2
+    x, z = rx * region + rng.randint(margin, region - margin), rz * region + rng.randint(margin, region - margin)
+    biome = int(terrain.biomes(np.array([x]), np.array([z]))[0])
+    if biome not in (terrain.PLAINS, terrain.DESERT) or terrain.terrain_height(x, z) <= SEA_LEVEL:
+        return None
+    return villages.Village(x, z, rng, biome == terrain.DESERT)
+
+
+def village_at(x, z, kept=frozenset()):
+    found = _village(terrain._seed, int(x) // villages.REGION, int(z) // villages.REGION)
+    return found if found is not None and (not kept or kept.isdisjoint(found.chunks)) else None
+
+
+def build(world, meta, cx, cz, dimension, generator, kept):
+    """Add to a new chunk its part of the buildings.
+
+    ``kept`` tells, by version, the chunks that existed before it: buildings
+    of that version that would change them don't exist.
+    """
+    def exists(kind):
+        return generator >= SINCE[kind] and kept.get(SINCE[kind], frozenset())
+
+    if dimension == NETHER:
+        found = [fortress_at(cx * 16, cz * 16, exists('fortress'))] if exists('fortress') is not False else []
+    else:
+        found = []
+        if exists('dungeon') is not False and (cx, cz) not in exists('dungeon'):
             _dungeons(world, meta, cx, cz)
-        return
-    fortress = fortress_at(cx * 16, cz * 16, kept)
-    if fortress is not None and (cx, cz) in fortress.chunks:
-        fortress.paint(world, meta, cx, cz)
+        if exists('mineshaft') is not False:
+            found = [mineshaft_at(cx * 16, cz * 16, exists('mineshaft')), village_at(cx * 16, cz * 16, exists('village'))]
+    for building in found:
+        if building is not None and (cx, cz) in building.parts:
+            building.paint(world, meta, cx, cz)
+
+
+def homes(model, key):
+    """Return the (job, place) of the villagers who live in a chunk."""
+    if model.dimension != OVERWORLD or model.generator < SINCE['village']:
+        return []
+    found = village_at(key[0] * 16, key[1] * 16, model.kept.get(SINCE['village'], frozenset()))
+    if found is None:
+        return []
+    return [(job, place) for job, place in found.homes if (int(place[0]) >> 4, int(place[2]) >> 4) == tuple(key)]
 
 
 # ----------------------------------------------------------------------
 # Dungeons
 # ----------------------------------------------------------------------
 
-_SOLID = np.array([blocks.is_opaque(i) for i in range(256)])
+_SOLID = np.array(FIRM)
 
 
 def _dungeons(world, meta, cx, cz):

@@ -39,6 +39,8 @@
 - **Enchanting:** put bookshelves around the table, two blocks away, to spend up to 30 levels.
 - **Potions:** fill glass bottles with water and put them in a brewing stand with nether wart, and then another
   ingredient. Redstone makes them last, glowstone makes them stronger and gunpowder lets you throw them.
+- **Buildings:** villages with villagers, abandoned mineshafts and dungeons, and
+  fortresses in the Nether, all with chests to find.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
@@ -50,7 +52,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, villages, music and multiplayer.
+Not there yet: pistons, rails, trading with villagers, the End, music and multiplayer.
 
 ## Quick start
 
@@ -143,7 +145,10 @@ pycraft/
   enchanting.py    Enchantments and what the table offers
   potions.py       Potions, how they are brewed and their effects
   splashes.py      Splash potions in the air
-  structures.py    Nether fortresses, dungeons and their loot
+  structures.py    Where buildings go, dungeons and Nether fortresses, and their loot
+  blueprint.py     Buildings as boxes of blocks, drawn chunk by chunk
+  mineshafts.py    Abandoned mineshafts
+  villages.py      Villages
   spawners.py      Cages that bring monsters
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
