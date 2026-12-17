@@ -1616,9 +1616,9 @@ class Window(pyglet.window.Window):
             ((0,1,2,4,7), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.STICK, I, items.STICK), items.make_stack(items.IRON_PICKAXE, 1)),
             ((0,1,2,4,7), (I, items.DIAMOND, I, items.DIAMOND, I, items.DIAMOND, I, items.STICK, I, items.STICK), items.make_stack(items.DIAMOND_PICKAXE, 1)),
             # Axes
-            ((0,1,3,4,7), (B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, I, items.STICK, I, items.STICK), items.make_stack(items.WOODEN_AXE, 1)),
-            ((0,1,3,4,7), (B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, I, items.STICK, I, items.STICK), items.make_stack(items.STONE_AXE, 1)),
-            ((0,1,3,4,7), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.STICK, I, items.STICK), items.make_stack(items.IRON_AXE, 1)),
+            ((0,1,3,4,7), (B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, B, blocks.OAK_PLANKS, I, items.STICK, I, items.STICK), items.make_stack(items.WOODEN_AXE, 1)),
+            ((0,1,3,4,7), (B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, B, blocks.COBBLESTONE, I, items.STICK, I, items.STICK), items.make_stack(items.STONE_AXE, 1)),
+            ((0,1,3,4,7), (I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.IRON_INGOT, I, items.STICK, I, items.STICK), items.make_stack(items.IRON_AXE, 1)),
             # Shovels
             ((1,4,7), (B, blocks.OAK_PLANKS, I, items.STICK, I, items.STICK), items.make_stack(items.WOODEN_SHOVEL, 1)),
             ((1,4,7), (B, blocks.COBBLESTONE, I, items.STICK, I, items.STICK), items.make_stack(items.STONE_SHOVEL, 1)),
@@ -1633,6 +1633,10 @@ class Window(pyglet.window.Window):
             # Furnace
             ((0,1,2,3,5,6,7,8), tuple([B, blocks.COBBLESTONE] * 8), items.make_stack(blocks.FURNACE, 1)),
         ]
+
+        # Axes can also be crafted mirrored.
+        patterns += [((2,1,5,4,7), spec, result) for idxs, spec, result in patterns
+                     if idxs == (0,1,3,4,7)]
 
         for idxs, spec, result in patterns:
             rest = [i for i in range(9) if i not in idxs]
