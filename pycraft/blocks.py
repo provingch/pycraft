@@ -100,7 +100,27 @@ CRACKED_STONE_BRICKS = 86
 BROWN_MUSHROOM_BLOCK = 87
 RED_MUSHROOM_BLOCK = 88
 SNOW_LAYER = 89
-# IDs from 100 on belong to items.
+# IDs from 100 to 169 belong to items.
+SMOOTH_STONE = 170
+STONE_SLAB = 171
+SANDSTONE_SLAB = 172
+OAK_SLAB = 173
+COBBLESTONE_SLAB = 174
+BRICK_SLAB = 175
+STONE_BRICK_SLAB = 176
+OAK_STAIRS = 177
+COBBLESTONE_STAIRS = 178
+BRICK_STAIRS = 179
+STONE_BRICK_STAIRS = 180
+NETHER_BRICK_STAIRS = 181
+OAK_FENCE = 182
+NETHER_BRICK_FENCE = 183
+OAK_FENCE_GATE = 184
+IRON_BARS = 185
+GLASS_PANE = 186
+OAK_DOOR = 187
+OAK_TRAPDOOR = 188
+LADDER = 189
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -220,6 +240,39 @@ _def(RED_MUSHROOM_BLOCK, "Red Mushroom Block", (slot("red_mushroom_block"),) * 3
 _def(SNOW_LAYER, "Snow Layer", ((3, 3), (3, 3), (3, 3)), solid=False, hardness=0.1, transparent=True,
      drop=None, shape="layer")
 
+_stone_side = slot("smooth_stone_slab_side")
+_def(SMOOTH_STONE, "Double Stone Slab", (slot("smooth_stone"), slot("smooth_stone"), _stone_side), hardness=2.0,
+     drop={"kind": "block", "id": STONE_SLAB, "count": 2})
+# Slab -> the full block that two of them make.
+DOUBLE_SLABS = {
+    STONE_SLAB: SMOOTH_STONE, SANDSTONE_SLAB: SANDSTONE, OAK_SLAB: OAK_PLANKS,
+    COBBLESTONE_SLAB: COBBLESTONE, BRICK_SLAB: BRICK, STONE_BRICK_SLAB: STONE_BRICKS,
+}
+# Stairs, fences... -> the block that gives them their texture.
+_MADE_OF = {
+    OAK_STAIRS: OAK_PLANKS, COBBLESTONE_STAIRS: COBBLESTONE, BRICK_STAIRS: BRICK,
+    STONE_BRICK_STAIRS: STONE_BRICKS, NETHER_BRICK_STAIRS: NETHER_BRICKS,
+    OAK_FENCE: OAK_PLANKS, NETHER_BRICK_FENCE: NETHER_BRICKS, OAK_FENCE_GATE: OAK_PLANKS,
+}
+for _bid, _name, _shape in (
+    (STONE_SLAB, "Stone Slab", "slab"), (SANDSTONE_SLAB, "Sandstone Slab", "slab"),
+    (OAK_SLAB, "Oak Slab", "slab"), (COBBLESTONE_SLAB, "Cobblestone Slab", "slab"),
+    (BRICK_SLAB, "Brick Slab", "slab"), (STONE_BRICK_SLAB, "Stone Brick Slab", "slab"),
+    (OAK_STAIRS, "Oak Stairs", "stairs"), (COBBLESTONE_STAIRS, "Cobblestone Stairs", "stairs"),
+    (BRICK_STAIRS, "Brick Stairs", "stairs"), (STONE_BRICK_STAIRS, "Stone Brick Stairs", "stairs"),
+    (NETHER_BRICK_STAIRS, "Nether Brick Stairs", "stairs"), (OAK_FENCE, "Oak Fence", "fence"),
+    (NETHER_BRICK_FENCE, "Nether Brick Fence", "fence"), (OAK_FENCE_GATE, "Oak Fence Gate", "gate"),
+):
+    _base = BLOCKS[DOUBLE_SLABS.get(_bid) or _MADE_OF[_bid]]
+    _def(_bid, _name, _base["tex_spec"], transparent=True, hardness=_base["hardness"], shape=_shape)
+_def(IRON_BARS, "Iron Bars", (slot("iron_bars"),) * 3, transparent=True, hardness=5.0, shape="pane")
+_def(GLASS_PANE, "Glass Pane", (slot("glass_pane_top"), slot("glass_pane_top"), BLOCKS[GLASS]["tex_spec"][2]),
+     transparent=True, hardness=0.3, drop=None, shape="pane")
+_def(OAK_DOOR, "Oak Door", (slot("oak_door_top"), slot("oak_door_bottom"), slot("oak_door_bottom")),
+     transparent=True, hardness=3.0, shape="door")
+_def(OAK_TRAPDOOR, "Oak Trapdoor", (slot("oak_trapdoor"),) * 3, transparent=True, hardness=3.0, shape="trapdoor")
+_def(LADDER, "Ladder", (slot("ladder"),) * 3, transparent=True, hardness=0.4, shape="ladder")
+
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
     STONE: (1, "pickaxe"), COBBLESTONE: (1, "pickaxe"), BRICK: (1, "pickaxe"),
@@ -231,6 +284,10 @@ _PICKAXE_BLOCKS = {
     LAPIS_BLOCK: (2, "pickaxe"), OBSIDIAN: (4, "pickaxe"), ICE: (0, "pickaxe"),
     STONE_BRICKS: (1, "pickaxe"), MOSSY_STONE_BRICKS: (1, "pickaxe"),
     CRACKED_STONE_BRICKS: (1, "pickaxe"), DISPENSER: (1, "pickaxe"),
+    SMOOTH_STONE: (1, "pickaxe"), STONE_SLAB: (1, "pickaxe"), SANDSTONE_SLAB: (1, "pickaxe"),
+    COBBLESTONE_SLAB: (1, "pickaxe"), BRICK_SLAB: (1, "pickaxe"), STONE_BRICK_SLAB: (1, "pickaxe"),
+    COBBLESTONE_STAIRS: (1, "pickaxe"), BRICK_STAIRS: (1, "pickaxe"), STONE_BRICK_STAIRS: (1, "pickaxe"),
+    NETHER_BRICK_STAIRS: (1, "pickaxe"), NETHER_BRICK_FENCE: (1, "pickaxe"), IRON_BARS: (1, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),
@@ -243,6 +300,8 @@ _AXE_BLOCKS = {
     BIRCH_LOG: (0, "axe"), BIRCH_PLANKS: (0, "axe"), SPRUCE_LOG: (0, "axe"), SPRUCE_PLANKS: (0, "axe"),
     JACK_O_LANTERN: (0, "axe"), NOTE_BLOCK: (0, "axe"), JUKEBOX: (0, "axe"),
     BROWN_MUSHROOM_BLOCK: (0, "axe"), RED_MUSHROOM_BLOCK: (0, "axe"),
+    OAK_SLAB: (0, "axe"), OAK_STAIRS: (0, "axe"), OAK_FENCE: (0, "axe"), OAK_FENCE_GATE: (0, "axe"),
+    OAK_DOOR: (0, "axe"), OAK_TRAPDOOR: (0, "axe"), LADDER: (0, "axe"),
 }
 
 for _bid, (_lvl, _kind) in _PICKAXE_BLOCKS.items():
@@ -325,7 +384,7 @@ def is_transparent(block_id):
 
 
 def shape(block_id):
-    """Return 'cube', 'cross' (plants), 'torch' or 'layer' (snow)."""
+    """Return 'cube', 'cross' (plants), 'layer' (snow) or another one of ``shapes``."""
     block = BLOCKS.get(block_id)
     return "cube" if not block else block.get("shape", "cube")
 
@@ -334,7 +393,7 @@ def opacity(block_id):
     """Return how many light levels a block absorbs (15 stops all light)."""
     if block_id is None:
         return 0
-    if is_opaque(block_id):
+    if is_opaque(block_id) or shape(block_id) in ("slab", "stairs"):
         return 15
     if block_id in LEAF_BLOCKS:
         return 1

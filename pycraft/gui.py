@@ -12,7 +12,7 @@ import zipfile
 import pyglet
 from pyglet.gl import *
 
-from . import assets, blocks, items, renderer
+from . import assets, blocks, items, renderer, shapes
 from .config import MENU_FONT_NAME
 from .geometry import tex_coord
 
@@ -21,6 +21,9 @@ WHITE = (255, 255, 255, 255)
 GRAY = (160, 160, 160, 255)
 YELLOW = (255, 255, 85, 255)
 RED = (255, 85, 85, 255)
+
+# Blocks with their own item sprite.
+BLOCK_SPRITES = {blocks.OAK_DOOR: 'item/oak_door'}
 
 # Items whose texture name differs from their display name.
 ITEM_TEXTURE_NAMES = {
@@ -294,7 +297,9 @@ class Gui(object):
     def item_texture(self, stack):
         """Return the JAR path of an item's sprite, or None for blocks."""
         if stack.get('kind') == items.KIND_BLOCK:
-            return None
+            path = BLOCK_SPRITES.get(stack['id'])
+            # Without it, the block itself is drawn.
+            return path if path and self.texture(path) is not None else None
         item_id = stack['id']
         name = ITEM_TEXTURE_NAMES.get(item_id) or items.stack_name(stack).lower().replace(' ', '_')
         return 'item/' + name
@@ -309,8 +314,12 @@ class Gui(object):
         spec = blocks.BLOCKS.get(stack['id'], {}).get('tex_spec')
         if spec is None:
             return
+        faces = shapes.item_faces(stack['id'])
+        if faces:
+            self._icon_faces(faces, x, y)
+            return
         if blocks.shape(stack['id']) != 'cube':
-            self.tile(spec[0], x, y, 16, 16)
+            self.tile(spec[2], x, y, 16, 16)
             return
         front = spec[3] if len(spec) > 3 else spec[2]
         l, r, m = x + 1, x + 15, x + 8
@@ -320,6 +329,21 @@ class Gui(object):
             (spec[2], 150, (m, y + 0.5, r, y + 4, r, y + 12, m, y + 8.5)),
         ):
             self._quads(quad, (shade, shade, shade, 255) * 4, tex_coord(*tile), self.atlas)
+
+    def _icon_faces(self, faces, x, y):
+        """Draw a block made of boxes as seen from a corner, like the cubes."""
+        # Only the top, front and right sides can be seen; far ones go first.
+        shades = {0: 255, 4: 200, 3: 150}
+        seen = sorted((f for f in faces if f.side in shades),
+                      key=lambda f: sum(sum(corner) for corner in f.corners))
+        vertices, colors, coordinates = [], [], []
+        for face in seen:
+            for (cx, cy, cz), uv in zip(face.corners, face.atlas_coordinates()):
+                vertices += [x + 8 + 7 * (cx - cz), y + 0.5 + 8 * cy + 3.5 * (2 - cx - cz)]
+                coordinates += uv
+            colors += [shades[face.side]] * 3 + [255]
+            colors += colors[-4:] * 3
+        self._quads(vertices, colors, coordinates, self.atlas)
 
     def stack(self, stack, x, y):
         """Draw an item with its count and durability bar."""

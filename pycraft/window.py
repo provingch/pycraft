@@ -47,6 +47,9 @@ PANORAMA_RADIUS = 2
 MOB_HALF_WIDTH = 0.3
 MOB_HEIGHT = 1.8
 
+# Blocks per second on a ladder.
+CLIMBING_SPEED = 3.0
+
 # Chunks around the player loaded before the game starts.
 START_DISTANCE = 3
 # Seconds per tick spent loading chunks while playing and on the title screen.
@@ -597,17 +600,26 @@ class Window(pyglet.window.Window):
         if not self.flying:
             self.dy -= dt * GRAVITY
             self.dy = max(self.dy, -TERMINAL_VELOCITY)
+            x, y, z = self.position
+            climbing = self.model.world.get(normalize((x, y - PLAYER_FEET + 0.01, z))) == blocks.LADDER
+            if climbing:
+                self.dy = max(self.dy, -CLIMBING_SPEED)
+                self.fall_start_y = None
             dy += self.dy * dt
         else:
+            climbing = False
             self.dy = 0
 
         x, y, z = self.position
         before_y = y
-        moved, _, landed, climbed = physics.walk(
+        moved, wall, landed, climbed = physics.walk(
             self.model.world, *self._body(), (dx, dy, dz), self.on_ground)
         self.position = (x + moved[0], y + moved[1], z + moved[2])
         self.on_ground = landed
-        if landed or moved[1] < dy:
+        if climbing and wall:
+            # Walking into a ladder climbs it.
+            self.dy = CLIMBING_SPEED
+        elif landed or moved[1] < dy:
             self.dy = 0
         # The eyes climb steps smoothly.
         self.step_offset = max(0.0, (self.step_offset + climbed) * (1 - min(1.0, dt * 14)))
@@ -768,6 +780,8 @@ class Window(pyglet.window.Window):
                 if target == blocks.FURNACE:
                     self._toggle_inventory(craft_size=2, furnace_pos=block)
                     return
+                if placement.toggle(self.model, block, self._facing()):
+                    return
             # Eat food.
             if self._try_eat():
                 return
@@ -851,11 +865,14 @@ class Window(pyglet.window.Window):
 
     def _remove_block(self, position, harvest):
         """Remove a block and whatever it was holding up, dropping their items."""
-        block_id = self.model.world[position]
+        block_id, meta = self.model.world.state(position)
         self.model.remove_block(position)
         if harvest and self.is_survival:
             for drop in self._roll_drops(block_id):
                 self._spawn_dropped_item(position, drop)
+        half = placement.other_half(position, block_id, meta)
+        if half is not None and self.model.world.get(half) == block_id:
+            self._remove_block(half, harvest=False)
         for face in FACES:
             beside = tuple(p + d for p, d in zip(position, face))
             held = shapes.support(*self.model.world.state(beside))

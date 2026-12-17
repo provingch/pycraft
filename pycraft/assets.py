@@ -126,6 +126,17 @@ EXTRA_TEXTURES = {
 EXTRA_TEXTURES.update(
     (color + '_wool', (['wool_colored_' + ('silver' if color == 'light_gray' else color)], None))
     for color in WOOL_COLORS)
+# Newer textures go last, so the ones above keep their slots.
+EXTRA_TEXTURES.update({
+    'smooth_stone': (['stone_slab_top'], None),
+    'smooth_stone_slab_side': (['stone_slab_side'], None),
+    'ladder': ([], None),
+    'oak_door_bottom': (['door_wood_lower'], None),
+    'oak_door_top': (['door_wood_upper'], None),
+    'oak_trapdoor': (['trapdoor'], None),
+    'iron_bars': ([], None),
+    'glass_pane_top': (['glass'], None),
+})
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)

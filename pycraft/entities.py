@@ -10,7 +10,7 @@ import time
 import pyglet
 from pyglet.gl import *
 
-from . import blocks, renderer
+from . import blocks, renderer, shapes
 from .geometry import tex_coord
 
 PIXEL = 1.0 / 16
@@ -157,7 +157,8 @@ def _draw_sprite(left, bottom, right, top, light):
 
 def is_flat(stack):
     """Return whether a stack is drawn as a sprite instead of a cube."""
-    return stack.get('kind') != 'block' or blocks.shape(stack['id']) != 'cube'
+    return stack.get('kind') != 'block' or (
+        blocks.shape(stack['id']) != 'cube' and not shapes.item_faces(stack['id']))
 
 
 def draw_stack(gui, stack, light=1.0):
@@ -182,8 +183,15 @@ def draw_stack(gui, stack, light=1.0):
         return u0, v0, u1, v1
 
     _begin(gui.atlas)
-    if is_flat(stack):
-        _draw_sprite(*tile(spec[0]), light)
+    faces = shapes.item_faces(stack['id'])
+    if faces:
+        for face in faces:
+            color = [light * FACE_SHADES[face.side]] * 3 * 4
+            pyglet.graphics.draw(
+                4, GL_QUADS, ('v3f', [c - 0.5 for corner in face.corners for c in corner]), ('c3f', color),
+                ('t2f', [c for uv in face.atlas_coordinates() for c in uv]))
+    elif is_flat(stack):
+        _draw_sprite(*tile(spec[2]), light)
     else:
         front = spec[3] if len(spec) > 3 else spec[2]
         uvs = [tile(s) for s in (spec[0], spec[1], spec[2], spec[2], front, spec[2])]

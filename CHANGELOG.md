@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Plants break with the block below them, and building over grass or snow replaces it.
 - New worlds have plains, birch forests, deserts and snowy areas with their own trees and plants. Existing worlds keep their terrain.
 - Blocks have a state (saved with the world): furnaces, dispensers and pumpkins face the player, and torches can hang from walls.
+- Slabs, stairs, fences, gates, iron bars, glass panes, oak doors, trapdoors and ladders, with their recipes. Half-block steps are climbed without jumping.
 
 ### Changed
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.

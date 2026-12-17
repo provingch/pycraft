@@ -25,6 +25,10 @@ def plan(world, block_id, target, previous, turn):
     ``target`` is the block aimed at, ``previous`` the cell in front of it and
     ``turn`` the direction the player looks at.
     """
+    if (target is not None and block_id in blocks.DOUBLE_SLABS and world.get(target) == block_id
+            and previous == _step(target, (0, 1, 0))):
+        # A second slab on top of the first one makes a full block.
+        return [(target, blocks.DOUBLE_SLABS[block_id], 0)]
     if target is not None and world.get(target) in blocks.REPLACEABLE:
         position, side = target, (0, 1, 0)
     elif previous is not None:
@@ -34,6 +38,8 @@ def plan(world, block_id, target, previous, turn):
         return None
     if not _is_free(world, position):
         return None
+    if blocks.shape(block_id) == 'door':
+        return _door(world, block_id, position, turn)
     meta = _meta(world, block_id, position, side, turn)
     return None if meta is None else [(position, block_id, meta)]
 
@@ -52,7 +58,55 @@ def _meta(world, block_id, position, side, turn):
         return walls[0] + 1 if walls else None
     if blocks.needs_ground(block_id):
         return 0 if _is_wall(world, below) or world.get(below) == block_id else None
+    if blocks.shape(block_id) in ('ladder', 'trapdoor'):
+        # They hang from the wall aimed at.
+        for t in range(4):
+            if shapes.offset(t) == side and _is_wall(world, _step(position, side, -1)):
+                return t
+        return None
+    if blocks.shape(block_id) in ('stairs', 'gate'):
+        return turn
     if block_id in shapes.FRONT_BLOCKS:
         # The front looks back at the player.
         return turn
     return 0
+
+
+def _door(world, block_id, position, turn):
+    above = _step(position, (0, 1, 0))
+    if not (_is_wall(world, _step(position, (0, -1, 0))) and _is_free(world, above)):
+        return None
+    left, right = shapes.offset(turn + 3), shapes.offset(turn + 1)
+
+    def walls(side):
+        return _is_wall(world, _step(position, side)) + _is_wall(world, _step(above, side))
+
+    # Hinges go next to the wall, or away from another door to make a pair.
+    beside = world.state(_step(position, left))
+    paired = beside[0] == block_id and not beside[1] & shapes.RIGHT_HINGE
+    if paired or (walls(right) > walls(left) and beside[0] != block_id):
+        turn |= shapes.RIGHT_HINGE
+    return [(position, block_id, turn), (above, block_id, turn | shapes.UPPER)]
+
+
+def other_half(position, block_id, meta):
+    """Return the cell with the rest of a two-part block, or None."""
+    if blocks.shape(block_id) == 'door':
+        return _step(position, (0, -1 if meta & shapes.UPPER else 1, 0))
+    return None
+
+
+def toggle(model, position, turn):
+    """Open or close a door, trapdoor or gate. Return whether it is one."""
+    block_id, meta = model.world.state(position)
+    shape = blocks.shape(block_id)
+    if shape not in ('door', 'trapdoor', 'gate'):
+        return False
+    if shape == 'gate' and not meta & shapes.OPEN and (turn - meta) % 4 == 2:
+        # Gates open away from the player.
+        meta = (meta & ~3) | turn
+    model.set_meta(position, meta ^ shapes.OPEN)
+    half = other_half(position, block_id, meta)
+    if half is not None and model.world.get(half) == block_id:
+        model.set_meta(half, model.world.state(half)[1] ^ shapes.OPEN)
+    return True

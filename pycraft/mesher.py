@@ -14,7 +14,7 @@ from .geometry import cube_vertices
 VERTEX = np.dtype([('uv', np.float32, 2), ('color', np.uint8, 4), ('position', np.float32, 3)])
 
 # Shade of each face, in the order of FACES.
-FACE_SHADE = np.array((1.0, 0.55, 0.8, 0.8, 0.7, 0.7))
+FACE_SHADE = np.array(shapes.SIDE_SHADE)
 # Corner shade by number of opaque blocks touching it.
 CORNER_SHADE = np.array((1.0, 0.8, 0.62, 0.45))
 
@@ -71,6 +71,8 @@ class Mesher(object):
         self.fronts = np.zeros(256, bool)
         # Blocks whose shape comes from ``shapes``.
         self.models = np.zeros(256, bool)
+        # Blocks that stop light without filling their cell.
+        self.dark = np.zeros(256, bool)
         for block_id in blocks.BLOCKS:
             texture = blocks.texture(block_id)
             if texture is None:
@@ -85,6 +87,7 @@ class Mesher(object):
                 self.uv[block_id] = np.array(texture, np.float32).reshape(6, 4, 2)
             else:
                 self.models[block_id] = True
+                self.dark[block_id] = blocks.opacity(block_id) == 15
             self.fronts[block_id] = block_id in shapes.FRONT_BLOCKS
 
     def build(self, chunk, section):
@@ -116,6 +119,10 @@ class Mesher(object):
         glow = store.padded(chunk, 'glow_array', bottom, bottom + 16, 0, 0).ravel()
         origin = (chunk.x * 16, bottom, chunk.z * 16)
 
+        dark = self.dark[ids]
+        if dark.any():
+            sky, glow = self._brighten(sky, dark), self._brighten(glow, dark)
+
         solid, water = [], None
         if cells.size:
             quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin)
@@ -126,9 +133,17 @@ class Mesher(object):
             solid.append(quads.ravel())
         models = np.flatnonzero(self.models[core])
         if models.size:
-            solid += self._shapes(models, core, own_meta, sky, glow, origin)
+            solid += self._shapes(models, core, own_meta, ids, sky, glow, origin)
         solid = np.concatenate(solid) if solid else None
         return solid if solid is not None and solid.size else None, water
+
+    @staticmethod
+    def _brighten(levels, dark):
+        """Give dark cells the light of their brightest neighbor."""
+        wide = np.pad(levels.reshape(18, 18, 18), 1)
+        best = np.maximum.reduce([
+            wide[1 + dy:19 + dy, 1 + dz:19 + dz, 1 + dx:19 + dx] for dx, dy, dz in FACES])
+        return np.where(dark, best.ravel(), levels)
 
     def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin):
         y, z, x = cells >> 8, cells >> 4 & 15, cells & 15
@@ -178,12 +193,20 @@ class Mesher(object):
         quads[turned] = np.roll(quads[turned], -1, axis=1)
         return quads, kinds
 
-    def _shapes(self, cells, core, own_meta, sky, glow, origin):
+    def _shapes(self, cells, core, own_meta, ids, sky, glow, origin):
         """Return the vertices of blocks that are not cubes, grouped by look."""
-        looks = core.ravel()[cells].astype(np.int64) | own_meta.ravel()[cells].astype(np.int64) << 8
+        kinds = core.ravel()[cells]
+        looks = kinds.astype(np.int64) | own_meta.ravel()[cells].astype(np.int64) << 8
+        linking = np.flatnonzero(shapes.LINKING[kinds])
+        if linking.size:
+            here = cells[linking]
+            around = _offset((here & 15) + 1, (here >> 8) + 1, (here >> 4 & 15) + 1)
+            for turn, (dx, dz) in enumerate(shapes.DIRECTIONS):
+                joined = shapes.JOINS[kinds[linking], ids[around + _offset(dx, 0, dz)]]
+                looks[linking] |= joined.astype(np.int64) << 16 + turn
         result = []
         for look in np.unique(looks).tolist():
-            vertices, uv, shades = shapes.mesh(look & 255, look >> 8 & 255)
+            vertices, uv, shades = shapes.mesh(look & 255, look >> 8 & 255, look >> 16)
             found = cells[looks == look]
             y, z, x = found >> 8, found >> 4 & 15, found & 15
             padded = _offset(x + 1, y + 1, z + 1)

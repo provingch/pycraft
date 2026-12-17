@@ -36,6 +36,27 @@ SHAPED = [
     (('F', 'S', 'E'), {'F': i.FLINT, 'S': i.STICK, 'E': i.FEATHER}, i.ARROW, 4),
 ]
 
+for _material, _slab, _stairs in (
+    (b.STONE, b.STONE_SLAB, None), (b.SANDSTONE, b.SANDSTONE_SLAB, None), (PLANKS, b.OAK_SLAB, b.OAK_STAIRS),
+    (b.COBBLESTONE, b.COBBLESTONE_SLAB, b.COBBLESTONE_STAIRS), (b.BRICK, b.BRICK_SLAB, b.BRICK_STAIRS),
+    (b.STONE_BRICKS, b.STONE_BRICK_SLAB, b.STONE_BRICK_STAIRS),
+    (b.NETHER_BRICKS, None, b.NETHER_BRICK_STAIRS),
+):
+    if _slab:
+        SHAPED.append((('MMM',), {'M': _material}, _slab, 6))
+    if _stairs:
+        SHAPED.append((('M  ', 'MM ', 'MMM'), {'M': _material}, _stairs, 4))
+SHAPED += [
+    (('SSS', 'SSS'), {'S': i.STICK}, b.OAK_FENCE, 2),
+    (('NNN', 'NNN'), {'N': b.NETHER_BRICKS}, b.NETHER_BRICK_FENCE, 6),
+    (('SPS', 'SPS'), {'S': i.STICK, 'P': PLANKS}, b.OAK_FENCE_GATE, 1),
+    (('III', 'III'), {'I': i.IRON_INGOT}, b.IRON_BARS, 16),
+    (('GGG', 'GGG'), {'G': b.GLASS}, b.GLASS_PANE, 16),
+    (('PP', 'PP', 'PP'), {'P': PLANKS}, b.OAK_DOOR, 1),
+    (('PPP', 'PPP'), {'P': PLANKS}, b.OAK_TRAPDOOR, 2),
+    (('S S', 'SSS', 'S S'), {'S': i.STICK}, b.LADDER, 3),
+]
+
 # Ingots and gems <-> storage blocks.
 for _item, _block in ((i.IRON_INGOT, b.IRON_BLOCK), (i.GOLD_INGOT, b.GOLD_BLOCK),
                       (i.DIAMOND, b.DIAMOND_BLOCK), (i.LAPIS, b.LAPIS_BLOCK)):
@@ -103,7 +124,9 @@ SMELTING.update((log, i.CHARCOAL) for log in LOGS)
 # Burning time in seconds.
 FUEL = {i.COAL: 80.0, i.CHARCOAL: 80.0, i.BLAZE_ROD: 120.0, i.STICK: 5.0}
 FUEL.update((block, 15.0) for block in LOGS + PLANKS + (
-    b.CRAFTING_TABLE, b.BOOKSHELF, b.NOTE_BLOCK, b.JUKEBOX))
+    b.CRAFTING_TABLE, b.BOOKSHELF, b.NOTE_BLOCK, b.JUKEBOX, b.OAK_STAIRS, b.OAK_FENCE,
+    b.OAK_FENCE_GATE, b.OAK_TRAPDOOR))
+FUEL[b.OAK_SLAB] = 7.5
 FUEL.update((block, 5.0) for block in (b.OAK_SAPLING, b.BIRCH_SAPLING, b.SPRUCE_SAPLING))
 FUEL.update((tool, 10.0) for tool in (i.WOODEN_PICKAXE, i.WOODEN_AXE, i.WOODEN_SHOVEL, i.WOODEN_SWORD))
 

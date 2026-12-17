@@ -334,10 +334,9 @@ def item_faces(block_id):
     shape = blocks.shape(block_id)
     if shape == 'fence':
         # Two posts joined together.
-        return tuple(_box_faces(_px(*box), blocks.BLOCKS[block_id]['tex_spec']) for box in (
-            (6, 0, 0, 10, 16, 4), (6, 0, 12, 10, 16, 16), (7, 13, 4, 9, 15, 12), (7, 5, 4, 9, 7, 12))) and tuple(
-            face for box in ((6, 0, 0, 10, 16, 4), (7, 13, 4, 9, 15, 12), (7, 5, 4, 9, 7, 12), (6, 0, 12, 10, 16, 16))
-            for face in _box_faces(_px(*box), blocks.BLOCKS[block_id]['tex_spec']))
+        spec = blocks.BLOCKS[block_id]['tex_spec']
+        boxes = (6, 0, 0, 10, 16, 4), (7, 13, 4, 9, 15, 12), (7, 5, 4, 9, 7, 12), (6, 0, 12, 10, 16, 16)
+        return tuple(face for box in boxes for face in _box_faces(_px(*box), spec))
     if shape in ('slab', 'stairs', 'gate', 'trapdoor'):
         return tuple(faces(block_id))
     return None

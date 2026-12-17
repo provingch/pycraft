@@ -251,10 +251,10 @@ class Model(object):
         """Add the sections whose mesh depends on a cell."""
         chunk, i = cell
         y, z, x = i >> 8, i >> 4 & 15, i & 15
-        # Most cells are not at a section's border and touch only their own.
-        for cy in {y - 1 >> 4, y + 1 >> 4}:
-            for cz in {z - 1 >> 4, z + 1 >> 4}:
-                for cx in {x - 1 >> 4, x + 1 >> 4}:
+        # Corner shadows look one cell away, and slabs take light from one more.
+        for cy in {y - 2 >> 4, y + 2 >> 4}:
+            for cz in {z - 2 >> 4, z + 2 >> 4}:
+                for cx in {x - 2 >> 4, x + 2 >> 4}:
                     sections.add((chunk.x + cx, chunk.z + cz, cy))
 
     def update_meshes(self, budget=0.004):
