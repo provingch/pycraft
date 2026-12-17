@@ -8,7 +8,7 @@ from pyglet.graphics import TextureGroup
 
 from . import blocks, shapes
 from .chunks import SIZE, BlockStore, Chunk
-from .config import CHEST_SLOTS, TEXTURE_PATH, WORLD_HEIGHT
+from .config import CHEST_SLOTS, FACES, TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, generate
 from .lighting import LightMap
 from .mesher import Mesher
@@ -51,6 +51,9 @@ class Model(object):
         self.furnaces = {}
         # pos -> 27 stacks or None
         self.chests = {}
+
+        # Cells next to a change, where sand may have lost its support.
+        self.disturbed = set()
 
         # What load_around() is working on.
         self._target = None
@@ -267,6 +270,8 @@ class Model(object):
         chunk.heights[column] = new_height
         changed = self.light.update(chunk, index, old_height, new_height)
 
+        self.disturbed.add(position)
+        self.disturbed.update((x + dx, y + dy, z + dz) for dx, dy, dz in FACES)
         self._mark((chunk, index), self._urgent)
         for cell in changed:
             self._mark(cell, self._dirty)

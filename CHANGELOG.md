@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Chests with 27 slots, or 54 when two are joined, saved with the world.
 - Beds: sleeping at night, with no monsters nearby, skips to the morning and sets where the player respawns.
 - Caves, ravines and deep lava in new worlds; existing worlds keep their terrain.
+- Sand and gravel fall when nothing holds them.
 
 ### Changed
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.

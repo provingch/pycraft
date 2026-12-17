@@ -210,6 +210,14 @@ def draw_dropped_item(gui, item, light):
     glPopMatrix()
 
 
+def draw_falling_block(gui, block, light):
+    x, y, z = block['pos']
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    draw_stack(gui, {'kind': 'block', 'id': block['id']}, light)
+    glPopMatrix()
+
+
 def draw_hand(gui, stack, bob_amount, bob_phase, swing, light):
     """Draw the held item, or the arm, in front of the camera.
 

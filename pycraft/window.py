@@ -142,6 +142,8 @@ class Window(pyglet.window.Window):
         self.hostile_mobs = []
         self.spawn_timer = 0.0
         self.dropped_items = []
+        # Sand and gravel in the air: cell center, block ID and speed.
+        self.falling_blocks = []
         # Head of the bed to respawn at.
         self.bed = None
         # Seconds since the player lay down, or None if awake.
@@ -449,6 +451,9 @@ class Window(pyglet.window.Window):
                     break
 
     def save_game(self):
+        # Blocks in the air are not saved: let them land first.
+        while self.falling_blocks or self.model.disturbed:
+            self._tick_falling(0.1)
         try:
             storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state())
             self.save_error = None
@@ -545,6 +550,7 @@ class Window(pyglet.window.Window):
         if self.mining_pos is not None and self.swing <= 0:
             self.swing = 1.0
         self._tick_furnaces(dt)
+        self._tick_falling(dt)
         self._tick_mobs(dt)
         self._tick_dropped_items(dt)
 
@@ -974,6 +980,47 @@ class Window(pyglet.window.Window):
             held = shapes.support(*self.model.world.state(beside))
             if held is not None and tuple(p + d for p, d in zip(beside, held)) == position:
                 self._remove_block(beside, harvest=True)
+
+    # ------------------------------------------------------------------
+    # Falling blocks
+    # ------------------------------------------------------------------
+
+    def _tick_falling(self, dt):
+        """Drop sand and gravel that lost their support and move the ones falling."""
+        world = self.model.world
+        cells, self.model.disturbed = self.model.disturbed, set()
+        for x, y, z in cells:
+            block_id = world.get((x, y, z))
+            if blocks.is_gravity(block_id) and y > 0 and self._is_gap((x, y - 1, z)):
+                self._remove_block((x, y, z), harvest=False)
+                self.falling_blocks.append({'id': block_id, 'pos': (x, float(y), z), 'speed': 0.0})
+        for block in list(self.falling_blocks):
+            x, y, z = block['pos']
+            self.model.load_chunk((x >> 4, z >> 4))
+            block['speed'] = min(block['speed'] + GRAVITY * dt, TERMINAL_VELOCITY)
+            target = y - block['speed'] * dt
+            # Go cell by cell, so that fast blocks don't skip the ground.
+            cell = int(math.ceil(y))
+            while cell > target and cell > 0 and not shapes.collision_at(world, (x, cell - 1, z)):
+                cell -= 1
+            if cell > target:
+                self.falling_blocks.remove(block)
+                self._land((x, cell, z), block['id'])
+            else:
+                block['pos'] = (x, target, z)
+
+    def _is_gap(self, position):
+        block_id = self.model.world.get(position)
+        return block_id is None or block_id in blocks.REPLACEABLE
+
+    def _land(self, position, block_id):
+        x, y, z = position
+        floor = shapes.collision_at(self.model.world, (x, y - 1, z))
+        # It breaks on torches, flowers and anything that is not a full block.
+        if self._is_gap(position) and (y == 0 or any(box[4] == 1.0 for box in floor)):
+            self.model.add_block(position, block_id)
+        else:
+            self._drop_in_world(position, items.make_stack(block_id))
 
     def _roll_drops(self, block_id):
         """Return what a block drops this time, including random amounts."""
@@ -1612,6 +1659,8 @@ class Window(pyglet.window.Window):
         if self.is_survival:
             self._draw_mobs()
         self._draw_dropped_items()
+        for block in self.falling_blocks:
+            entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
         renderer.draw_translucent(self.model, daylight)
 
         vector = self.get_sight_vector()
