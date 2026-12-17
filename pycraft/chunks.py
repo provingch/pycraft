@@ -99,6 +99,17 @@ class BlockStore(object):
             raise KeyError(position)
         return block_id
 
+    def find(self, block_id, position, reach):
+        """Return the cells with some block in the chunks around a position."""
+        cx, cz = int(round(position[0])) >> 4, int(round(position[2])) >> 4
+        found = []
+        for key in [(cx + dx, cz + dz) for dx in range(-reach, reach + 1) for dz in range(-reach, reach + 1)]:
+            chunk = self.chunks.get(key)
+            if chunk is not None and block_id in chunk.blocks:
+                found += [((key[0] << 4) + int(x), int(y), (key[1] << 4) + int(z))
+                          for y, z, x in np.argwhere(chunk.block_array == block_id)]
+        return found
+
     def padded(self, chunk, name, bottom, top, below, above):
         """Return layers ``bottom - 1`` to ``top`` with a one-cell border.
 

@@ -32,15 +32,18 @@ class Arrows(object):
         self.game = game
         self.all = []
 
-    def shoot(self, position, direction, speed, shooter=None, spread=0.0, critical=False, kept=False):
+    def shoot(self, position, direction, speed, shooter=None, spread=0.0, critical=False, kept=False,
+              power=0, punch=0):
         """Add an arrow. ``shooter`` is a mob, or None for the player.
 
-        ``kept`` arrows can be picked up again.
+        ``kept`` arrows can be picked up again. ``power`` and ``punch`` are
+        the enchantments of the bow.
         """
         length = math.sqrt(sum(c * c for c in direction)) or 1.0
         velocity = [(c / length + random.gauss(0, spread)) * speed for c in direction]
         self.all.append({'pos': [float(c) for c in position], 'velocity': velocity, 'age': 0.0, 'stuck': None,
-                         'shooter': shooter, 'critical': critical, 'kept': kept, 'ahead': tuple(velocity)})
+                         'shooter': shooter, 'critical': critical, 'kept': kept, 'power': power, 'punch': punch,
+                         'ahead': tuple(velocity)})
         self.game.sounds.play('bow', position)
 
     def tick(self, dt):
@@ -101,12 +104,14 @@ class Arrows(object):
         """Hurt a mob, or the player if it is None. Faster arrows hurt more."""
         speed = math.sqrt(sum(v * v for v in arrow['velocity'])) / 20.0
         damage = max(1, int(math.ceil(speed * 2)))
+        if arrow['power']:
+            damage = int(math.ceil(damage * (1.25 + arrow['power'] * 0.25)))
         if arrow['critical']:
             damage += random.randint(0, damage // 2 + 1)
         # Pushed the way the arrow goes.
         behind = [p - v for p, v in zip(arrow['pos'], arrow['velocity'])]
         if who is None:
-            self.game.damage_player(damage, source=behind)
+            self.game.damage_player(damage, source=behind, cause='projectile')
         else:
-            self.game.mobs.hurt(who, damage, behind, by_player=arrow['shooter'] is None)
+            self.game.mobs.hurt(who, damage, behind, push=1.0 + arrow['punch'], by_player=arrow['shooter'] is None)
         self.game.sounds.play('arrow_hit', arrow['pos'])

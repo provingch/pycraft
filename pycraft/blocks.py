@@ -136,6 +136,7 @@ STONE_PLATE = 201
 WOODEN_PLATE = 202
 REPEATER = 203
 IRON_DOOR = 204
+ENCHANTING_TABLE = 205
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -315,6 +316,9 @@ _def(REPEATER, "Redstone Repeater", (slot("repeater"),) * 3, solid=False, transp
      shape="repeater")
 _def(IRON_DOOR, "Iron Door", (slot("iron_door_top"), slot("iron_door_bottom"), slot("iron_door_bottom")),
      transparent=True, hardness=5.0, shape="door")
+_def(ENCHANTING_TABLE, "Enchanting Table",
+     (slot("enchanting_table_top"), slot("enchanting_table_bottom"), slot("enchanting_table_side")),
+     transparent=True, hardness=5.0, shape="table")
 # Placed by tools, seeds and other items, or only seen in the world.
 NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF))
 # Blocks that give redstone power, and the cells that can notice: up to two
@@ -339,7 +343,7 @@ _PICKAXE_BLOCKS = {
     COBBLESTONE_SLAB: (1, "pickaxe"), BRICK_SLAB: (1, "pickaxe"), STONE_BRICK_SLAB: (1, "pickaxe"),
     COBBLESTONE_STAIRS: (1, "pickaxe"), BRICK_STAIRS: (1, "pickaxe"), STONE_BRICK_STAIRS: (1, "pickaxe"),
     NETHER_BRICK_STAIRS: (1, "pickaxe"), NETHER_BRICK_FENCE: (1, "pickaxe"), IRON_BARS: (1, "pickaxe"),
-    STONE_PLATE: (1, "pickaxe"), IRON_DOOR: (1, "pickaxe"),
+    STONE_PLATE: (1, "pickaxe"), IRON_DOOR: (1, "pickaxe"), ENCHANTING_TABLE: (1, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),

@@ -10,7 +10,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, entities, explosion, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
+from . import assets, blocks, enchanting, entities, explosion, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -222,6 +222,12 @@ class Window(pyglet.window.Window):
         self.active_furnace_pos = None
         # Cells of the open chest.
         self.active_chest = None
+        # Cell of the open enchanting table, what is on it, and its three choices as (levels, words).
+        self.active_table = None
+        self.table_slot = [None]
+        self.offers, self.offered = [], None
+        # Enchanting tables around, as cell -> how open the book is, and seconds until the next look.
+        self.books, self.books_timer = {}, 0.0
         self.cursor_stack = None
 
         # Mining state (survival).
@@ -554,6 +560,9 @@ class Window(pyglet.window.Window):
                                      kind=entry.get("kind", items.KIND_BLOCK))
             if items.is_tool(stack) and "durability" in entry:
                 stack["durability"] = int(entry["durability"])
+            enchants = enchanting.clean(entry.get("enchants"))
+            if enchants:
+                stack["enchants"] = enchants
             return stack
         if isinstance(entry, int) and entry in blocks.BLOCKS:
             return items.make_stack(entry, 64)
@@ -660,6 +669,7 @@ class Window(pyglet.window.Window):
             self.swing = 1.0
             self.sounds.block('dig', self.model.world.get(self.mining_pos), self.mining_pos)
         self._tick_ambient(dt)
+        self._tick_books(dt)
         self._tick_furnaces(dt)
         self._tick_falling(dt)
         self.fluids.tick(dt)
@@ -696,7 +706,7 @@ class Window(pyglet.window.Window):
                 if self.starve_timer >= 4.0:
                     self.starve_timer = 0.0
                     if self.health > 1:
-                        self.damage_player(1, ignore_cooldown=True, armor=False)
+                        self.damage_player(1, ignore_cooldown=True, armor=False, cause='hunger')
             elif self.hunger >= 18 and 0 < self.health < self.max_health:
                 self.regen_timer += dt
                 if self.regen_timer >= 4.0:
@@ -919,7 +929,7 @@ class Window(pyglet.window.Window):
                 fall_distance = self.fall_start_y - new_y
                 if fall_distance > 3:
                     damage = int(math.floor(fall_distance - 3))
-                    self.damage_player(damage, armor=False)
+                    self.damage_player(damage, armor=False, cause='fall')
                     self.sounds.play('fall')
                 self.fall_start_y = None
             elif self.dy == 0 and on_ground:
@@ -963,7 +973,8 @@ class Window(pyglet.window.Window):
         if self.fluids.depth(self.eye_position)[0] != blocks.WATER:
             self.air = MAX_AIR
             return
-        self.air -= dt
+        # Respiration makes each breath last longer.
+        self.air -= dt / (1 + items.enchantment(self.armor[0], 'respiration'))
         if self.air <= -1.0:
             self.air = 0.0
             self.damage_player(2, ignore_cooldown=True, armor=False)
@@ -979,21 +990,25 @@ class Window(pyglet.window.Window):
                 self.armor[slot] = None
                 self.sounds.play('break_tool')
 
-    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True):
+    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True, cause=None):
         """Hurt the player, pushing them away from ``source`` if given.
 
-        Armor doesn't help with falls, hunger or drowning.
+        Armor doesn't help with falls, hunger or drowning, but its enchantments
+        do, except with hunger. ``cause`` is the kind of damage, for the ones
+        that only stop some.
         """
         if self.is_creative or amount <= 0 or not self.alive:
             return
         if not ignore_cooldown and self.hurt_cooldown > 0:
             return
         damage = int(math.ceil(amount))
-        if armor and self.defense:
-            # Each point stops 4 %. What is left of a heart counts for the next hit.
-            total = damage * (25 - self.defense) + self.armor_left
+        defense = self.defense if armor else 0
+        magic = enchanting.protection(self.armor, cause) if cause != 'hunger' else 0
+        if armor and any(self.armor):
             self._wear_armor(damage)
-            damage, self.armor_left = divmod(total, 25)
+        if defense or magic:
+            # Each point stops 4 %. What is left of a heart counts for the next hit.
+            damage, self.armor_left = divmod(damage * (25 - defense) * (25 - magic) + self.armor_left, 625)
         self.health = max(0, self.health - damage)
         self.hurt_cooldown = 0.5
         self.sounds.play('hurt')
@@ -1142,6 +1157,8 @@ class Window(pyglet.window.Window):
             else:
                 damage = max(2, base - 2)
             self._wear_held()
+        sharp = enchanting.extra_damage(held, mob['kind'])
+        damage += sharp
         self.attack_cooldown = ATTACK_DELAY
         critical = self.dy < 0 and not self.on_ground and not self.flying and not self.fluids.depth(self.position)[0]
         if critical:
@@ -1149,8 +1166,11 @@ class Window(pyglet.window.Window):
             damage += (damage + 1) // 2
             self.puff(mob['pos'], 1.2, size=0.12, count=8)
         self.sounds.play('critical' if critical else 'hit', mob['pos'])
-        self.mobs.hurt(mob, damage, self.position, push=1.5 if self.sprinting else 1.0,
-                       by_player=True)
+        if sharp:
+            self.puff(mob['pos'], 1.2, size=0.08, count=5)
+        push = (1.5 if self.sprinting else 1.0) + items.enchantment(held, 'knockback') * 0.5
+        self.mobs.hurt(mob, damage, self.position, push=push, by_player=True,
+                       looting=items.enchantment(held, 'looting'))
         self.sprinting = False
 
     def puff(self, position, height, size=0.25, count=5):
@@ -1204,6 +1224,9 @@ class Window(pyglet.window.Window):
                     return
                 if target == blocks.FURNACE:
                     self._toggle_inventory(craft_size=2, furnace_pos=block)
+                    return
+                if target == blocks.ENCHANTING_TABLE:
+                    self._toggle_inventory(table=block)
                     return
                 if target == blocks.CHEST:
                     cells = placement.chest_cells(self.model.world, block)
@@ -1329,9 +1352,14 @@ class Window(pyglet.window.Window):
         if power < 0.1:
             return
         x, y, z = self.eye_position
+        bow = self.held_stack
+        endless = items.enchantment(bow, 'infinity') > 0
         self.arrows.shoot((x, y - 0.1, z), self.get_sight_vector(), power * FULL_SPEED, spread=0.004,
-                          critical=power >= 1, kept=self.is_survival)
-        if self.is_survival:
+                          critical=power >= 1, kept=self.is_survival and not endless,
+                          power=items.enchantment(bow, 'power'), punch=items.enchantment(bow, 'punch'))
+        if self.is_survival and endless:
+            self._wear_held()
+        elif self.is_survival:
             slot = self._arrow_slot()
             self.inventory[slot]['count'] -= 1
             if self.inventory[slot]['count'] <= 0:
@@ -1445,20 +1473,24 @@ class Window(pyglet.window.Window):
         if block_id is None or not blocks.is_breakable(block_id):
             return
         self.sounds.block('break', block_id, position)
-        self.remove_block(position, harvest=True)
-        if self.is_survival and block_id in ORE_POINTS:
+        tool = self.held_stack
+        self.remove_block(position, harvest=True, tool=tool)
+        if self.is_survival and block_id in ORE_POINTS and not items.enchantment(tool, 'silk_touch'):
             self.orbs.drop(position, random.randint(*ORE_POINTS[block_id]))
         if items.is_worn_by_use(self.held_stack):
             self._wear_held()
 
-    def remove_block(self, position, harvest):
-        """Remove a block and whatever it was holding up, dropping their items."""
+    def remove_block(self, position, harvest, tool=None):
+        """Remove a block and whatever it was holding up, dropping their items.
+
+        ``tool`` is what it was mined with, if that changes what it drops.
+        """
         block_id, meta = self.model.world.state(position)
         for stack in self.model.contents(position):
             self.drop_stack(position, stack)
         self.model.remove_block(position)
         if harvest and self.is_survival:
-            for drop in self._roll_drops(block_id, meta):
+            for drop in self._roll_drops(block_id, meta, tool):
                 self._spawn_dropped_item(position, drop)
         half = placement.other_half(position, block_id, meta)
         if half is not None and self.model.world.get(half) == block_id:
@@ -1488,7 +1520,7 @@ class Window(pyglet.window.Window):
                 # Most of the blocks are lost, but never what chests hold.
                 self.remove_block(cell, harvest=random.random() < 0.3)
         self._merge_drops(dropped)
-        for cell in (self.active_chest or []) + [self.active_furnace_pos]:
+        for cell in (self.active_chest or []) + [self.active_furnace_pos, self.active_table]:
             if cell is not None and cell not in world and self.inventory_ui.open:
                 self._toggle_inventory()
         for mob, strength in hits:
@@ -1496,7 +1528,7 @@ class Window(pyglet.window.Window):
                 self.mobs.hurt(mob, explosion.damage(strength, power), center)
         if hit > 0:
             self.dy = max(self.dy, hit * 8)
-            self.damage_player(explosion.damage(hit, power), ignore_cooldown=True)
+            self.damage_player(explosion.damage(hit, power), ignore_cooldown=True, cause='blast')
 
     def ignite(self, cell, fuse=4.0):
         """Light a block of TNT."""
@@ -1575,16 +1607,19 @@ class Window(pyglet.window.Window):
         else:
             self.drop_stack(position, items.make_stack(block_id))
 
-    def _roll_drops(self, block_id, meta=0):
+    def _roll_drops(self, block_id, meta=0, tool=None):
         """Return what a block drops this time, including random amounts."""
         chance, some = random.random(), random.randint
+        fortune = items.enchantment(tool, 'fortune')
+        if items.enchantment(tool, 'silk_touch') and block_id in enchanting.WHOLE:
+            return [block_id]
 
         def item(item_id, count=1):
             return [{'kind': items.ITEMS[item_id]['kind'], 'id': item_id, 'count': count}] if count else []
 
         saplings = {blocks.LEAVES: blocks.OAK_SAPLING, blocks.BIRCH_LEAVES: blocks.BIRCH_SAPLING,
                     blocks.SPRUCE_LEAVES: blocks.SPRUCE_SAPLING}
-        if items.tool_kind(self.held_stack) == items.SHEAR and (
+        if items.tool_kind(tool) == items.SHEAR and (
                 block_id in blocks.LEAF_BLOCKS
                 or block_id in (blocks.TALL_GRASS, blocks.FERN, blocks.DEAD_BUSH, blocks.COBWEB)):
             return [block_id]
@@ -1592,7 +1627,7 @@ class Window(pyglet.window.Window):
             if chance < 0.05:
                 return [saplings[block_id]]
             return item(items.APPLE) if block_id == blocks.LEAVES and chance < 0.07 else []
-        if block_id == blocks.GRAVEL and chance < 0.1:
+        if block_id == blocks.GRAVEL and chance < 1.0 / (10 - 3 * fortune):
             return item(items.FLINT)
         if block_id == blocks.TALL_GRASS:
             return item(items.WHEAT_SEEDS) if chance < 0.125 else []
@@ -1614,9 +1649,9 @@ class Window(pyglet.window.Window):
             blocks.COBWEB: (items.STRING, 1),
         }.get(block_id)
         if fixed:
-            return item(*fixed)
+            return item(fixed[0], enchanting.more_drops(block_id, fixed[1], fortune))
         drop = blocks.block_drop(block_id)
-        return [drop] if drop else []
+        return [drop] * enchanting.more_drops(block_id, 1, fortune) if drop else []
 
     def _make_drop(self, drop):
         if isinstance(drop, dict):
@@ -1752,6 +1787,9 @@ class Window(pyglet.window.Window):
         # Simple modifier.
         if self.is_survival and self.hunger <= 0:
             speed *= 0.25
+        efficiency = items.enchantment(held, 'efficiency')
+        if efficiency and speed > 1:
+            speed += efficiency ** 2 + 1
         return max(0.1, speed)
 
     def _tick_mining(self, dt):
@@ -1899,10 +1937,14 @@ class Window(pyglet.window.Window):
     # Inventory and crafting
     # ------------------------------------------------------------------
 
-    def _toggle_inventory(self, craft_size=2, furnace_pos=None, chest=None):
+    def _toggle_inventory(self, craft_size=2, furnace_pos=None, chest=None, table=None):
         if self.inventory_ui.open:
             # Close: return craft grid items and cursor to inventory.
             self._return_craft_items()
+            if self.table_slot[0]:
+                self._give_or_drop(self.table_slot[0])
+                self.table_slot[0] = None
+            self.active_table = None
             if self.cursor_stack:
                 self._give_or_drop(self.cursor_stack)
                 self.cursor_stack = None
@@ -1920,6 +1962,8 @@ class Window(pyglet.window.Window):
             self.craft_result = None
             self.active_furnace_pos = tuple(furnace_pos) if furnace_pos is not None else None
             self.active_chest = chest
+            self.active_table = table
+            self._update_offers()
             if chest is not None:
                 self.sounds.play('chest_open', chest[0])
             self.inventory_ui.open = True
@@ -1946,6 +1990,9 @@ class Window(pyglet.window.Window):
             'craft_size': self.craft_size,
             'armor': self.armor,
             'furnace': furnace,
+            'table': None if self.active_table is None else self.table_slot,
+            'offers': self.offers,
+            'level': self.level,
             'chest': None if self.active_chest is None else [
                 stack for cell in self.active_chest for stack in self.model.get_chest(cell)],
             'cursor_stack': self.cursor_stack,
@@ -1987,6 +2034,8 @@ class Window(pyglet.window.Window):
             return self.craft_grid, value
         if kind == 'armor':
             return self.armor, value
+        if kind == 'table':
+            return self.table_slot, value
         while len(self.inventory) < INVENTORY_SLOTS:
             self.inventory.append(None)
         return self.inventory, value
@@ -2003,13 +2052,14 @@ class Window(pyglet.window.Window):
                 bar[index] = items.make_stack(value['id'], items.max_stack_size(value), kind=value['kind'])
             elif kind != 'result' and value != 'output':
                 slots, place = self._slots_of(kind, value)
-                if kind != 'armor' or bar[index] is None or items.armor_slot(bar[index]) == value:
+                if self._accepts(kind, value, bar[index]):
                     slots[place], bar[index] = bar[index], slots[place]
         elif symbol == key.Q and kind not in ('pick', 'result'):
             slots, place = self._slots_of(kind, value)
             self._throw_from(slots, place, bool(modifiers & key.MOD_CTRL))
         if kind == 'craft':
             self._update_craft_result()
+        self._update_offers()
         self.inventory_ui.build()
 
     def _send_away(self, kind, value):
@@ -2046,7 +2096,9 @@ class Window(pyglet.window.Window):
                     self._pour(stack, furnace, ('input',))
                 elif recipes.fuel_time(stack) > 0:
                     self._pour(stack, furnace, ('fuel',))
-            if items.armor_slot(stack) is not None:
+            if self.active_table is not None and enchanting.can_enchant(stack):
+                self._pour(stack, self.table_slot, (0,))
+            elif items.armor_slot(stack) is not None:
                 self._pour(stack, self.armor, (items.armor_slot(stack),))
             if stack['count'] > 0:
                 self._pour(stack, bag, range(HOTBAR_SLOTS, INVENTORY_SLOTS) if index < HOTBAR_SLOTS
@@ -2077,7 +2129,9 @@ class Window(pyglet.window.Window):
 
     def _inventory_click(self, kind, value, button, shift=False):
         """Handle a click on a slot of the open window."""
-        if shift and self.cursor_stack is None:
+        if kind == 'offer':
+            self._enchant(value)
+        elif shift and self.cursor_stack is None:
             self._send_away(kind, value)
         elif kind == 'pick':
             self._pick_from_palette(value, button)
@@ -2085,7 +2139,7 @@ class Window(pyglet.window.Window):
             self._inventory_take_craft(button)
         elif (kind, value) == ('furnace', 'output'):
             self._take_output(self._slots_of(kind, value)[0])
-        elif kind == 'armor' and self.cursor_stack and items.armor_slot(self.cursor_stack) != value:
+        elif not self._accepts(kind, value, self.cursor_stack):
             pass
         else:
             self._click_slot(*self._slots_of(kind, value), button)
@@ -2094,7 +2148,55 @@ class Window(pyglet.window.Window):
         # Keep slot positions stable, dropping only the empty end.
         while self.inventory and self.inventory[-1] is None:
             self.inventory.pop()
+        self._update_offers()
         self.inventory_ui.build()
+
+    @staticmethod
+    def _accepts(kind, value, stack):
+        """Return whether a slot can hold a stack. Only a few are picky."""
+        if not stack:
+            return True
+        if kind == 'armor':
+            return items.armor_slot(stack) == value
+        return kind != 'table' or enchanting.can_enchant(stack)
+
+    def _update_offers(self):
+        """Have the table choose again when there is something else on it."""
+        stack = self.table_slot[0]
+        if stack is self.offered:
+            return
+        self.offers, self.offered = [], stack
+        if enchanting.can_enchant(stack):
+            shelves = enchanting.count_shelves(self.model.world, self.active_table)
+            self.offers = [(cost, enchanting.words()) for cost in enchanting.offers(shelves)]
+
+    def _enchant(self, choice):
+        """Pay for one of the choices of the table."""
+        stack = self.table_slot[0]
+        if choice >= len(self.offers) or not stack:
+            return
+        cost = self.offers[choice][0]
+        if self.is_survival:
+            if self.level < cost:
+                return
+            # Keep the same part of the bar.
+            part = float(self.points) / points_to_next(self.level)
+            self.level -= cost
+            self.points = int(part * points_to_next(self.level))
+        stack['enchants'] = enchanting.roll(stack, cost)
+        self.offers = []
+        self.sounds.play('enchant')
+
+    def _tick_books(self, dt):
+        """Open the books of the enchanting tables close to the player."""
+        self.books_timer -= dt
+        if self.books_timer <= 0:
+            self.books_timer = 0.5
+            cells = self.model.world.find(blocks.ENCHANTING_TABLE, self.position, 1)
+            self.books = {cell: self.books.get(cell, 0.0) for cell in cells}
+        for cell, opened in self.books.items():
+            near = math.dist((cell[0], cell[1] + 1, cell[2]), self.position) < 3.5
+            self.books[cell] = max(0.0, min(1.0, opened + (dt if near else -dt) * 2.5))
 
     def _pick_from_palette(self, stack, button):
         if self.cursor_stack is not None:
@@ -2275,6 +2377,9 @@ class Window(pyglet.window.Window):
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
         self._draw_dropped_items()
+        for cell, opened in self.books.items():
+            x, y, z = cell
+            entities.draw_book(self.gui, cell, opened, self.position, self._light_at((x, y + 1, z)))
         for orb in self.orbs.all:
             entities.draw_orb(self.gui, orb, self.rotation)
         for arrow in self.arrows.all:

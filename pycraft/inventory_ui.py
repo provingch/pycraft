@@ -6,7 +6,7 @@ Positions are measured from the top left of the window, in GUI units.
 
 from pyglet.window import mouse
 
-from . import blocks, items
+from . import blocks, enchanting, items
 
 SLOT = 18
 COLUMNS = 9
@@ -17,12 +17,13 @@ SCREENS = {
     'inventory': ('gui/container/inventory', 176, 166),
     'crafting': ('gui/container/crafting_table', 176, 166),
     'furnace': ('gui/container/furnace', 176, 166),
+    'table': ('gui/container/enchanting_table', 176, 166),
     'chest': ('gui/container/generic_54', 176, 168),
     'large_chest': ('gui/container/generic_54', 176, 222),
     'creative': ('gui/container/creative_inventory/tab_items', 195, 136),
 }
 TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8),
-          'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8)}
+          'table': ('Enchant', 12), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8)}
 TITLE_COLOR = (64, 64, 64, 255)
 
 
@@ -52,6 +53,8 @@ class InventoryUI(object):
             self.screen = 'chest' if len(state['chest']) == 27 else 'large_chest'
         elif state['furnace'] is not None:
             self.screen = 'furnace'
+        elif state['table'] is not None:
+            self.screen = 'table'
         elif state['craft_size'] == 3:
             self.screen = 'crafting'
         elif state['mode'] == 'creative':
@@ -85,6 +88,8 @@ class InventoryUI(object):
             self._add(56, 17, ('furnace', 'input'))
             self._add(56, 53, ('furnace', 'fuel'))
             self._add(116, 35, ('furnace', 'output'))
+        elif self.screen == 'table':
+            self._add(25, 47, ('table', 0))
         else:
             size = state['craft_size']
             cx, cy, result = (30, 17, (124, 35)) if size == 3 else (98, 18, (154, 28))
@@ -125,11 +130,40 @@ class InventoryUI(object):
 
     def handle_click(self, x, y, button, shift=False):
         """Handle a click in GUI units. Return True if it hit a slot."""
+        if self.screen == 'table' and self._offer_at(x, y) is not None:
+            self.on_click('offer', self._offer_at(x, y), button, shift)
+            return True
         hit = self._slot_at(x, y)
         if hit is None or button not in (mouse.LEFT, mouse.RIGHT):
             return False
         self.on_click(*hit[2], button, shift)
         return True
+
+    def _offer_at(self, x, y):
+        """Return which choice of the enchanting table is at a point, or None."""
+        row = (self.y + SCREENS['table'][2] - 14 - y) // 19
+        return int(row) if 0 <= row < 3 and self.x + 60 <= x < self.x + 168 else None
+
+    def _draw_offers(self, state, mouse_x, mouse_y):
+        gui, top = self.gui, self.y + SCREENS['table'][2]
+        # This window only needs one slot: the picture has two.
+        gui.rect(self.x + 13, top - 64, 40, 20, (198, 198, 198, 255))
+        gui.slot(self.x + 25, top - 63)
+        folder = 'gui/sprites/container/enchanting_table/enchantment_slot'
+        for i in range(3):
+            x, y = self.x + 60, top - 33 - 19 * i
+            cost, words = state['offers'][i] if i < len(state['offers']) else (0, '')
+            payable = cost > 0 and (state['mode'] == 'creative' or state['level'] >= cost)
+            hovered = payable and self._offer_at(mouse_x, mouse_y) == i
+            name = folder + ('_highlighted' if hovered else '' if payable else '_disabled')
+            if not gui.sprite(name, x, y):
+                gui.rect(x, y, 108, 19, (150, 140, 170, 255) if hovered else (160, 145, 115, 255) if payable
+                         else (80, 75, 60, 255))
+                gui.frame(x, y, 108, 19, (60, 50, 40, 255))
+            if cost:
+                gui.runes(words, x + 4, y + 8, 100, (255, 255, 128, 255) if hovered else (104, 94, 74, 255) if payable
+                          else (52, 47, 37, 255))
+                gui.text(str(cost), x + 106, y + 2, (128, 255, 32, 255) if payable else (64, 127, 16, 255), 'right')
 
     @staticmethod
     def _stack_in(payload, state):
@@ -140,7 +174,8 @@ class InventoryUI(object):
             return state['craft_result']
         if kind == 'furnace':
             return (state['furnace'] or {}).get(value)
-        slots = state[{'inv': 'inventory', 'craft': 'craft_grid', 'chest': 'chest', 'armor': 'armor'}[kind]]
+        slots = state[{'inv': 'inventory', 'craft': 'craft_grid', 'chest': 'chest', 'armor': 'armor',
+                       'table': 'table'}[kind]]
         return slots[value] if value < len(slots) else None
 
     def draw(self, mouse_x, mouse_y):
@@ -168,6 +203,8 @@ class InventoryUI(object):
                 self._draw_player(self.x + 35, self.y + h - 74, state['armor'])
         elif self.screen == 'furnace':
             self._draw_furnace(state['furnace'] or {}, h)
+        elif self.screen == 'table':
+            self._draw_offers(state, mouse_x, mouse_y)
         elif self.screen == 'creative':
             self._draw_scrollbar(h)
 
@@ -188,7 +225,7 @@ class InventoryUI(object):
         elif hover:
             stack = self._stack_in(hover[2], state)
             if stack:
-                gui.tooltip(items.stack_name(stack), mouse_x, mouse_y)
+                gui.tooltip(items.stack_name(stack), mouse_x, mouse_y, enchanting.describe(stack))
 
     def _draw_player(self, x, y, armor):
         """Draw the front of the default player skin, 32x64, with its armor."""

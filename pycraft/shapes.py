@@ -122,6 +122,8 @@ def parts(block_id, meta, links):
         return [_px(0, 0, 0, 16, 8, 16)]
     if shape == 'farmland':
         return [_px(0, 0, 0, 16, 15, 16)]
+    if shape == 'table':
+        return [_px(0, 0, 0, 16, 12, 16)]
     if shape == 'stairs':
         # The state is the direction in which they go up.
         return [_px(0, 0, 0, 16, 8, 16), rotate(_px(0, 8, 0, 16, 16, 8), meta)]
@@ -593,6 +595,6 @@ def item_faces(block_id):
         return tuple(result)
     if shape == 'button':
         return tuple(_box_faces(_px(5, 6, 6, 11, 10, 10), blocks.BLOCKS[block_id]['tex_spec']))
-    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater'):
+    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater', 'table'):
         return tuple(faces(block_id))
     return None

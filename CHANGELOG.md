@@ -61,6 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
 - Experience from monsters, animals, ores and furnaces, with orbs, levels and a bar.
+- Enchanting table with bookshelves, and 17 enchantments for tools, swords, armor and bows.
 - Death screen. Everything you carry stays where you died, with part of your experience.
 - Items and experience on the ground are saved with the world.
 - Bows and arrows: hold the right button to draw, and pick up the arrows that miss.

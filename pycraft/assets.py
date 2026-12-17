@@ -173,6 +173,8 @@ EXTRA_TEXTURES.update({
     'iron_door_bottom': (['door_iron_lower'], None),
     'iron_door_top': (['door_iron_upper'], None),
 })
+EXTRA_TEXTURES.update((name, (['obsidian'], None)) for name in (
+    'enchanting_table_top', 'enchanting_table_side', 'enchanting_table_bottom'))
 # Redstone dust without power, weak, medium and strong.
 for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 10))):
     EXTRA_TEXTURES['redstone_dot_%d' % _level] = (['redstone_dust_dot', 'redstone_dust_cross'], _tint)

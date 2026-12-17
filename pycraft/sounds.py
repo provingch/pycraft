@@ -259,6 +259,8 @@ RECIPES = {
     'orb': (lambda r: _tone(0.22, [1150, 1180]) * _fade(0.22, 0.05), 0.12),
     'level_up': (lambda r: _mix(1.1, *[(0.11 * n, _tone(0.6, [p]) * _fade(0.6, 0.16))
                                        for n, p in enumerate((523, 659, 784, 1047))]) * 0.5, 0.4),
+    'enchant': (lambda r: _mix(1.4, *[(0.09 * n, _tone(0.7, [p, p * 1.02]) * _fade(0.7, 0.2, 0.04))
+                                      for n, p in enumerate((1568, 1175, 1760, 1319, 2093))]) * 0.4, 0.4),
     'click': (lambda r: _click(r, 900), 0.4),
     'switch_on': (lambda r: _click(r, 620), 0.4),
     'switch_off': (lambda r: _click(r, 480), 0.4),

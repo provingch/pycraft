@@ -13,6 +13,7 @@ from pyglet.gl import *
 
 from . import blocks, items, models, renderer, shapes
 from .geometry import tex_coord
+from .gui import GLINT_COLOR, glint, shining
 
 PIXEL = 1.0 / 16
 # Points from which an orb uses each of the bigger pictures.
@@ -163,7 +164,7 @@ def _draw_fire(gui, mob):
     _end(texture)
 
 
-def _draw_sprite(left, bottom, right, top, light):
+def _draw_sprite(left, bottom, right, top, light, color=(255, 255, 255)):
     """Draw a sprite one pixel thick by stacking copies of it."""
     layers = 6
     faces, uvs = [], []
@@ -173,7 +174,7 @@ def _draw_sprite(left, bottom, right, top, light):
         uvs.append((left, bottom, right, top))
     for i, (face, uv) in enumerate(zip(faces, uvs)):
         shade = light if i in (0, layers - 1) else light * 0.7
-        _draw_faces([face], [uv], (shade,) * 3)
+        _draw_faces([face], [uv], [shade * c / 255.0 for c in color])
 
 
 def is_flat(stack):
@@ -199,6 +200,10 @@ def draw_stack(gui, stack, light=1.0, pull=0.0):
         else:
             coords = texture.tex_coords
             _draw_sprite(coords[0], coords[1], coords[6], coords[7], light)
+            if stack.get('enchants'):
+                # The same again, adding the shine to it.
+                with shining():
+                    _draw_sprite(coords[0], coords[1], coords[6], coords[7], glint(), GLINT_COLOR)
         _end(texture)
         return
     spec = blocks.BLOCKS.get(stack['id'], {}).get('tex_spec')
@@ -253,6 +258,32 @@ def draw_explosion(gui, explosion, rotation):
         _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, (shade,) * 3)
         glPopMatrix()
     _end(texture)
+
+
+def draw_book(gui, cell, opened, towards, light):
+    """Draw the book that floats on an enchanting table, looking at the player."""
+    texture = gui.texture('entity/enchantment/enchanting_table_book') or gui.texture(
+        'entity/enchanting_table_book')
+    x, y, z = cell
+    now = time.time()
+    glPushMatrix()
+    glTranslatef(x, y + 0.42 + 0.15 * opened + math.sin(now * 2) * 0.02, z)
+    if opened > 0:
+        glRotatef(math.degrees(math.atan2(towards[0] - x, towards[2] - z)), 0, 1, 0)
+    glRotatef(-80 + 35 * opened, 1, 0, 0)
+    _begin(texture)
+    cover, paper = ((light,) * 3,) * 2 if texture is not None else (
+        (0.45 * light, 0.25 * light, 0.1 * light), (0.9 * light, 0.85 * light, 0.7 * light))
+    for side in (-1, 1):
+        glPushMatrix()
+        # Closed, both halves point to the reader, side by side.
+        glRotatef(-side * (84 - 66 * opened), 0, 1, 0)
+        left = -6 if side < 0 else 0
+        _skin_box(texture, 0 if side < 0 else 16, 0, 6, 10, 0.01, left, -5, 0, cover)
+        _skin_box(texture, 0 if side < 0 else 12, 10, 5, 8, 1, left + (1 if side < 0 else 0), -4, 0.1, paper)
+        glPopMatrix()
+    _end(texture)
+    glPopMatrix()
 
 
 def draw_orb(gui, orb, rotation):

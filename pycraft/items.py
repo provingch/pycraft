@@ -5,6 +5,8 @@ This is a minimal system for the survival loop:
 - Tools have kind/material and affect mining speed / requirements.
 """
 
+import random
+
 from . import blocks
 
 # Item kinds
@@ -380,6 +382,11 @@ def tool_speed(stack):
     return MATERIALS.get(tool_material(stack), MATERIALS["hand"])["speed"]
 
 
+def enchantment(stack, name):
+    """Return the level of an enchantment of an item, or 0."""
+    return ((stack or {}).get("enchants") or {}).get(name, 0)
+
+
 def damage_tool(stack, amount=1):
     """Reduce durability. Returns True if tool broke."""
     if not is_tool(stack):
@@ -387,6 +394,12 @@ def damage_tool(stack, amount=1):
     max_d = max_durability(stack)
     if max_d <= 0:
         return False
+    unbreaking = enchantment(stack, "unbreaking")
+    if unbreaking:
+        # Armor still wears out more than half of the times.
+        always = 0.6 if tool_kind(stack) == ARMOR else 0.0
+        chance = always + (1 - always) / (unbreaking + 1)
+        amount = sum(random.random() < chance for _ in range(int(amount)))
     stack["durability"] = int(stack.get("durability", max_d)) - int(amount)
     return stack["durability"] <= 0
 

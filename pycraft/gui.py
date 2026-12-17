@@ -7,6 +7,9 @@ Coordinates are GUI units with the origin at the bottom left. One unit is
 ``scale`` screen pixels, like Minecraft's GUI scale.
 """
 
+import contextlib
+import math
+import time
 import zipfile
 
 import pyglet
@@ -36,6 +39,31 @@ ITEM_TEXTURE_NAMES = {
     items.COOKED_FISH: 'cooked_cod',
     items.SLIMEBALL: 'slime_ball',
 }
+
+
+# Shine of enchanted items.
+GLINT_COLOR = (120, 50, 190)
+
+
+def glint(place=0.0):
+    """Return how bright the shine is now, from 0 to 1, along an item."""
+    return 0.3 + 0.7 * max(0.0, math.sin((time.time() * 0.35 + place * 0.5) * 2 * math.pi)) ** 2
+
+
+@contextlib.contextmanager
+def shining():
+    """Draw again over what is there, adding colors with the shape of the texture."""
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT)
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE)
+    glDepthFunc(GL_LEQUAL)
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE)
+    glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_REPLACE)
+    glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_RGB, GL_PRIMARY_COLOR)
+    try:
+        yield
+    finally:
+        glPopAttrib()
 
 
 class Gui(object):
@@ -259,6 +287,23 @@ class Gui(object):
             self._draw_text(text, x + scale, y - scale, dark, scale)
         self._draw_text(text, x, y, color, scale)
 
+    def runes(self, text, x, y, width, color):
+        """Write something nobody can read, as on the enchanting table."""
+        texture = self.texture('font/ascii_sga')
+        if texture is None:
+            self.text(self.fit(text, width), x, y, color, shadow=False)
+            return
+        vertices, tex, right = [], [], x + width
+        for char in text.upper():
+            if x + 8 > right:
+                break
+            if char != ' ':
+                u, v = ord(char) % 16 / 16, 1 - ord(char) // 16 / 16
+                vertices += [x, y, x + 8, y, x + 8, y + 8, x, y + 8]
+                tex += [u, v - 1 / 16, u + 1 / 16, v - 1 / 16, u + 1 / 16, v, u, v]
+            x += 7 if char != ' ' else 4
+        self._quads(vertices, tuple(color) * (len(vertices) // 2), tex, texture)
+
     def _draw_text(self, text, x, y, color, scale):
         if self._glyphs is None:
             glPushMatrix()
@@ -326,6 +371,8 @@ class Gui(object):
         if path is not None:
             if not self.sprite(path, x, y, 16, 16):
                 self.text(items.stack_name(stack)[:2], x + 8, y + 4, align='center')
+            elif stack.get('enchants'):
+                self._glint(path, x, y)
             return
         spec = blocks.BLOCKS.get(stack['id'], {}).get('tex_spec')
         if spec is None:
@@ -345,6 +392,23 @@ class Gui(object):
             (spec[2], 150, (m, y + 0.5, r, y + 4, r, y + 12, m, y + 8.5)),
         ):
             self._quads(quad, (shade, shade, shade, 255) * 4, tex_coord(*tile), self.atlas)
+
+    def _glint(self, path, x, y):
+        """Run a purple shine over a sprite."""
+        texture = self.texture(path)
+        coords = texture.tex_coords
+        u0, v0, u1, v1 = coords[0], coords[1], coords[6], coords[7]
+        vertices, colors, tex = [], [], []
+        for strip in range(8):
+            left, right = strip / 8.0, (strip + 1) / 8.0
+            vertices += [x + left * 16, y, x + right * 16, y, x + right * 16, y + 16, x + left * 16, y + 16]
+            # Leaning: the top goes a little ahead.
+            for part, lean in ((left, 0), (right, 0), (right, 0.3), (left, 0.3)):
+                colors += [int(c * glint(part + lean)) for c in GLINT_COLOR] + [255]
+            tex += [u0 + (u1 - u0) * left, v0, u0 + (u1 - u0) * right, v0,
+                    u0 + (u1 - u0) * right, v1, u0 + (u1 - u0) * left, v1]
+        with shining():
+            self._quads(vertices, colors, tex, texture)
 
     def _icon_faces(self, faces, x, y):
         """Draw a block made of boxes as seen from a corner, like the cubes."""
@@ -377,10 +441,14 @@ class Gui(object):
                 self.rect(x + 2, y + 2, round(13 * left), 1,
                           (int(255 * (1 - left)), int(255 * left), 0, 255))
 
-    def tooltip(self, text, x, y):
-        w = self.text_width(text)
+    def tooltip(self, text, x, y, details=()):
+        """Write a name next to the mouse, with more lines below it."""
+        w = max(self.text_width(line) for line in (text,) + tuple(details))
+        more = 2 + 10 * len(details) if details else 0
         x = min(x + 8, self.width - w - 6)
-        y = min(y + 8, self.height - 14)
-        self.rect(x - 4, y - 4, w + 8, 16, (16, 0, 16, 240))
-        self.frame(x - 3, y - 3, w + 6, 14, (60, 10, 160, 255))
-        self.text(text, x, y)
+        y = max(6, min(y + 8, self.height - 14) - more)
+        self.rect(x - 4, y - 4, w + 8, 16 + more, (16, 0, 16, 240))
+        self.frame(x - 3, y - 3, w + 6, 14 + more, (60, 10, 160, 255))
+        self.text(text, x, y + more, (85, 255, 255, 255) if details else WHITE)
+        for i, line in enumerate(details):
+            self.text(line, x, y + more - 12 - 10 * i, (170, 170, 170, 255))

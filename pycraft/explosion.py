@@ -12,7 +12,7 @@ _STEP = 0.3
 
 def _resistance(block_id):
     """Return how much a block holds back an explosion."""
-    if block_id == blocks.OBSIDIAN or not blocks.is_breakable(block_id) or blocks.is_liquid(block_id):
+    if block_id in (blocks.OBSIDIAN, blocks.ENCHANTING_TABLE) or not blocks.is_breakable(block_id) or blocks.is_liquid(block_id):
         return 1000.0
     if blocks.preferred_tool(block_id) == 'pickaxe' and block_id != blocks.ICE:
         return 6.0

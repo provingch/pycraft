@@ -527,7 +527,7 @@ class Mobs(object):
             self.game.orbs.drop(mob['pos'], 5 if KINDS[mob['kind']].hostile else random.randint(1, 3))
         mob['swell'] = 0.0
 
-    def hurt(self, mob, damage, source, push=1.0, by_player=False):
+    def hurt(self, mob, damage, source, push=1.0, by_player=False, looting=0):
         """Damage a mob and throw it back, away from ``source``."""
         mob['health'] -= damage
         if by_player:
@@ -551,7 +551,7 @@ class Mobs(object):
         else:
             self._die(mob)
             for item_id, fewest, most in KINDS[mob['kind']].drops:
-                self._drop(mob, item_id, random.randint(fewest, most))
+                self._drop(mob, item_id, random.randint(fewest, most + looting))
             if mob['kind'] == 'sheep' and not mob.get('sheared'):
                 self._drop(mob, WOOL[mob['color']], 1)
 

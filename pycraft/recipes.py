@@ -29,6 +29,7 @@ SHAPED = [
     (('NNN', 'NNN', 'NNN'), {'N': i.GOLD_NUGGET}, i.GOLD_INGOT, 1),
     (('SSS',), {'S': b.SUGAR_CANE}, i.PAPER, 3),
     (('P', 'P', 'P'), {'P': i.PAPER}, i.BOOK, 1),
+    ((' B ', 'DOD', 'OOO'), {'B': i.BOOK, 'D': i.DIAMOND, 'O': b.OBSIDIAN}, b.ENCHANTING_TABLE, 1),
     (('P P', ' P '), {'P': PLANKS}, i.BOWL, 4),
     (('WWW',), {'W': i.WHEAT}, i.BREAD, 1),
     (('WCW',), {'W': i.WHEAT, 'C': i.COCOA_BEANS}, i.COOKIE, 8),
