@@ -31,9 +31,14 @@ def setup_fog():
     glFogf(GL_FOG_END, 60.0)
 
 
+def fog_end(pad):
+    """Distance where the fog hides everything."""
+    return pad * SECTOR_SIZE + SECTOR_SIZE
+
+
 def apply_fog_for_render_distance(pad):
     """Fit fog to the current render distance."""
-    far = pad * SECTOR_SIZE + SECTOR_SIZE
+    far = fog_end(pad)
     glFogf(GL_FOG_START, max(12.0, far * 0.55))
     glFogf(GL_FOG_END, far)
 
@@ -106,25 +111,30 @@ def set_3d(width, height, rotation, position, pad,
     glTranslatef(-x, -y, -z)
 
 
-def draw_world(model, daylight):
+def draw_world(model, daylight, position, pad):
     """Draw opaque blocks; transparent texels (leaves, plants) are cut out."""
+    model.meshes.look(position, fog_end(pad))
     glColor3d(1, 1, 1)
     glEnable(GL_ALPHA_TEST)
     shader.begin(daylight)
-    model.batch.draw()
+    model.group.set_state()
+    model.meshes.draw_solid()
+    model.group.unset_state()
     shader.end()
     glDisable(GL_ALPHA_TEST)
 
 
 def draw_translucent(model, daylight):
-    """Draw water blended over the rest of the scene."""
+    """Draw the water seen by the last draw_world, blended over the scene."""
     glColor3d(1, 1, 1)
     glEnable(GL_BLEND)
     glDepthMask(GL_FALSE)
     # The surface must also be visible from underwater.
     glDisable(GL_CULL_FACE)
     shader.begin(daylight)
-    model.translucent_batch.draw()
+    model.group.set_state()
+    model.meshes.draw_water()
+    model.group.unset_state()
     shader.end()
     glEnable(GL_CULL_FACE)
     glDepthMask(GL_TRUE)

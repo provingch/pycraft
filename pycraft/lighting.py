@@ -1,152 +1,192 @@
 """Minecraft-style light: sunlight and block light spreading cell by cell.
 
 Levels go from 0 to 15 and drop by at least one per block. Cells above the
-highest light-blocking block of their column are always at full sunlight, so
-only covered cells are stored.
+highest light-blocking block of their column are always at full sunlight.
 """
 
 from collections import deque
 
+import numpy as np
+
 from . import blocks
-from .config import FACES, SECTOR_SIZE
+from .chunks import SIZE
+from .config import WORLD_HEIGHT
 
 FULL = 15
 
+# Index offsets of the six neighbors in an array padded to 18x18 layers.
+_OFFSETS = (1, -1, 18, -18, 324, -324)
+
+
+def _neighbors(chunk, i):
+    """Return the (chunk, index) pairs around a cell."""
+    found = []
+    if i >= 256:
+        found.append((chunk, i - 256))
+    if i < SIZE - 256:
+        found.append((chunk, i + 256))
+    if i & 15:
+        found.append((chunk, i - 1))
+    elif chunk.west is not None:
+        found.append((chunk.west, i + 15))
+    if i & 15 != 15:
+        found.append((chunk, i + 1))
+    elif chunk.east is not None:
+        found.append((chunk.east, i - 15))
+    if i & 240:
+        found.append((chunk, i - 16))
+    elif chunk.north is not None:
+        found.append((chunk.north, i + 240))
+    if i & 240 != 240:
+        found.append((chunk, i + 16))
+    elif chunk.south is not None:
+        found.append((chunk.south, i - 240))
+    return found
+
 
 class LightMap(object):
-    def __init__(self, world, heights):
-        self.world = world
-        # (x, z) -> y of the highest block that dims light; missing if the
-        # column has not been generated.
-        self.heights = heights
-        self.sky = {}
-        self.block = {}
+    def __init__(self, store):
+        self.store = store
+        # By block ID, at least 1 because light always fades.
+        self.loss = [max(1, blocks.opacity(i)) for i in range(256)]
+        self.glow = [blocks.luminous(i) for i in range(256)]
+        self._loss_table = np.array(self.loss, np.int16)
+        self._dims = np.array([blocks.opacity(i) > 0 for i in range(256)])
+        self._glow_table = np.array(self.glow, np.uint8)
 
     def sky_at(self, position):
-        height = self.heights.get((position[0], position[2]))
-        if height is None or position[1] > height:
-            return FULL
-        return self.sky.get(position, 0)
+        chunk, i = self.store.locate(position)
+        return FULL if chunk is None else chunk.sky[i]
 
     def block_at(self, position):
-        return self.block.get(position, 0)
+        chunk, i = self.store.locate(position)
+        return 0 if chunk is None else chunk.glow[i]
 
     # ------------------------------------------------------------------
     # New terrain
     # ------------------------------------------------------------------
 
-    def light_sector(self, sector, sources):
-        """Light a new sector. ``sources`` are the glowing blocks in it."""
-        heights = self.heights
-        x0, z0 = sector[0] * SECTOR_SIZE, sector[2] * SECTOR_SIZE
-        x1, z1 = x0 + SECTOR_SIZE, z0 + SECTOR_SIZE
-        sky, block = deque(), deque()
-        for x in range(x0 - 1, x1 + 1):
-            for z in range(z0 - 1, z1 + 1):
-                height = heights.get((x, z))
-                if height is None:
-                    continue
-                tallest = max(heights.get((x + 1, z), 0), heights.get((x - 1, z), 0),
-                              heights.get((x, z + 1), 0), heights.get((x, z - 1), 0))
-                # Sunlight enters from the top and from lower neighbor columns.
-                if blocks.opacity(self.world.get((x, height, z))) < FULL:
-                    tallest = max(tallest, height + 1)
-                for y in range(height + 1, tallest + 1):
-                    sky.append(((x, y, z), FULL))
-                if x0 <= x < x1 and z0 <= z < z1:
-                    continue
-                # Light already spread in the neighboring sectors.
-                for y in range(height + FULL):
-                    cell = (x, y, z)
-                    if y <= height and self.sky.get(cell, 0) > 1:
-                        sky.append((cell, self.sky[cell]))
-                    if self.block.get(cell, 0) > 1:
-                        block.append((cell, self.block[cell]))
-        for position in sources:
-            self._add_source(position, block)
-        self._spread(self.sky, sky, None)
-        self._spread(self.block, block, None)
+    def column_heights(self, block_array):
+        """Return the highest light-dimming y of each column, or 0."""
+        dims = self._dims[block_array[::-1]]
+        return np.where(dims.any(0), WORLD_HEIGHT - 1 - dims.argmax(0), 0).ravel().tolist()
 
-    def _add_source(self, position, queue):
-        level = blocks.luminous(self.world.get(position))
-        if level > self.block.get(position, 0):
-            self.block[position] = level
-            queue.append((position, level))
+    def light_chunk(self, chunk):
+        """Light a new chunk, exchanging light with its lit neighbors."""
+        heights = np.array(chunk.heights).reshape(16, 16)
+        chunk.sky_array[:] = np.where(
+            np.arange(WORLD_HEIGHT)[:, None, None] > heights, FULL, 0)
+        chunk.glow_array[:] = self._glow_table[chunk.block_array]
+        chunk.lit = True
+        around = [c for c in (chunk, chunk.west, chunk.east, chunk.north, chunk.south)
+                  if c is not None]
+        top = min(WORLD_HEIGHT, max(max(c.heights) for c in around) + 2)
+        self._spread('sky', self._seeds(chunk, 'sky_array', top), None)
+        if any(c.glow_array.any() for c in around):
+            # Torches can be far above the terrain.
+            self._spread('glow', self._seeds(chunk, 'glow_array', WORLD_HEIGHT), None)
+
+    def _seeds(self, chunk, name, top):
+        """Queue every cell that can brighten one of its neighbors."""
+        levels = self.store.padded(chunk, name, 0, top, 0, 0).astype(np.int16)
+        loss = self._loss_table[self.store.padded(chunk, 'block_array', 0, top, 1, 0)]
+        need = (levels + loss).ravel()
+        spreads = np.zeros(need.size, bool)
+        flat = levels.ravel()
+        for offset in _OFFSETS:
+            # Cells whose neighbor at ``offset`` would gain light.
+            if offset > 0:
+                spreads[:-offset] |= flat[:-offset] > need[offset:]
+            else:
+                spreads[-offset:] |= flat[-offset:] > need[:offset]
+        ys, zs, xs = np.nonzero(spreads.reshape(levels.shape))
+        values = levels[ys, zs, xs]
+        queue = deque()
+        chunks = self.store.chunks
+        for y, z, x, level in zip((ys - 1).tolist(), (zs - 1).tolist(), (xs - 1).tolist(), values.tolist()):
+            if not 0 <= y < WORLD_HEIGHT:
+                continue
+            owner = chunk if 0 <= x < 16 and 0 <= z < 16 else chunks.get(
+                (chunk.x + (x >> 4), chunk.z + (z >> 4)))
+            if owner is not None and owner.lit:
+                queue.append((owner, y << 8 | (z & 15) << 4 | x & 15, level))
+        return queue
 
     # ------------------------------------------------------------------
     # Edits
     # ------------------------------------------------------------------
 
-    def update(self, position, old_height, new_height):
+    def update(self, chunk, index, old_height, new_height):
         """Recompute light after one block changed. Return the changed cells."""
-        x, y, z = position
-        changed = {position}
+        changed = {(chunk, index)}
+        column = index & 255
 
         removed, spread = deque(), deque()
-        for cy in range(old_height + 1, new_height + 1):
+        for y in range(old_height + 1, new_height + 1):
             # Was open to the sky, now covered.
-            self.sky.pop((x, cy, z), None)
-            removed.append(((x, cy, z), FULL))
-            changed.add((x, cy, z))
-        for cy in range(new_height + 1, old_height + 1):
-            self.sky.pop((x, cy, z), None)
-            spread.append(((x, cy, z), FULL))
-            changed.add((x, cy, z))
-        self._relight(self.sky, position, removed, spread, changed)
+            cell = y << 8 | column
+            chunk.sky[cell] = 0
+            removed.append((chunk, cell, FULL))
+            changed.add((chunk, cell))
+        for y in range(new_height + 1, old_height + 1):
+            cell = y << 8 | column
+            chunk.sky[cell] = FULL
+            spread.append((chunk, cell, FULL))
+            changed.add((chunk, cell))
+        if index >> 8 <= new_height:
+            self._clear(chunk.sky, chunk, index, removed)
+        self._relight('sky', chunk, index, removed, spread, changed)
 
         removed, spread = deque(), deque()
-        self._relight(self.block, position, removed, spread, changed)
+        self._clear(chunk.glow, chunk, index, removed)
+        self._relight('glow', chunk, index, removed, spread, changed)
         return changed
 
-    def _relight(self, levels, position, removed, spread, changed):
-        level = levels.pop(position, 0)
-        if level:
-            removed.append((position, level))
-        is_sky = levels is self.sky
-        read = self.sky_at if is_sky else self.block_at
-        while removed:
-            (x, y, z), level = removed.popleft()
-            for dx, dy, dz in FACES:
-                cell = (x + dx, y + dy, z + dz)
-                other = read(cell)
-                if other == 0:
-                    continue
-                if other < level and cell in levels:
-                    del levels[cell]
-                    changed.add(cell)
-                    removed.append((cell, other))
-                    if not is_sky:
-                        self._add_source(cell, spread)
-                else:
-                    spread.append((cell, other))
-        if not is_sky:
-            self._add_source(position, spread)
-        x, y, z = position
-        for dx, dy, dz in FACES:
-            cell = (x + dx, y + dy, z + dz)
-            spread.append((cell, read(cell)))
-        self._spread(levels, spread, changed)
+    @staticmethod
+    def _clear(levels, chunk, index, removed):
+        if levels[index]:
+            removed.append((chunk, index, levels[index]))
+            levels[index] = 0
 
-    def _spread(self, levels, queue, changed):
-        world, heights, is_sky = self.world, self.heights, levels is self.sky
-        read = self.sky_at if is_sky else self.block_at
-        opacity = blocks.opacity
+    def _relight(self, name, chunk, index, removed, spread, changed):
+        glow = self.glow if name == 'glow' else None
+        while removed:
+            here, i, level = removed.popleft()
+            for other, j in _neighbors(here, i):
+                levels = getattr(other, name)
+                value = levels[j]
+                if not value:
+                    continue
+                if value < level:
+                    levels[j] = 0
+                    changed.add((other, j))
+                    removed.append((other, j, value))
+                    if glow and glow[other.blocks[j]]:
+                        levels[j] = glow[other.blocks[j]]
+                        spread.append((other, j, levels[j]))
+                else:
+                    spread.append((other, j, value))
+        if glow and glow[chunk.blocks[index]]:
+            chunk.glow[index] = glow[chunk.blocks[index]]
+            spread.append((chunk, index, chunk.glow[index]))
+        for other, j in _neighbors(chunk, index):
+            spread.append((other, j, getattr(other, name)[j]))
+        self._spread(name, spread, changed)
+
+    def _spread(self, name, queue, changed):
+        loss = self.loss
         while queue:
-            position, level = queue.popleft()
-            if level <= 1 or read(position) != level:
+            chunk, i, level = queue.popleft()
+            if level <= 1 or getattr(chunk, name)[i] != level:
                 # Too dim, or replaced since it was queued.
                 continue
-            x, y, z = position
-            for dx, dy, dz in FACES:
-                cx, cy, cz = cell = (x + dx, y + dy, z + dz)
-                height = heights.get((cx, cz))
-                if height is None or cy < 0 or (is_sky and cy > height):
+            for other, j in _neighbors(chunk, i):
+                if not other.lit:
                     continue
-                if levels.get(cell, 0) >= level - 1:
-                    continue
-                dimmed = level - max(1, opacity(world.get(cell)))
-                if dimmed > levels.get(cell, 0):
-                    levels[cell] = dimmed
-                    queue.append((cell, dimmed))
+                levels = getattr(other, name)
+                dimmed = level - loss[other.blocks[j]]
+                if dimmed > levels[j]:
+                    levels[j] = dimmed
+                    queue.append((other, j, dimmed))
                     if changed is not None:
-                        changed.add(cell)
+                        changed.add((other, j))

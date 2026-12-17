@@ -1,6 +1,6 @@
 # PyCraft
 
-A voxel/Minecraft-like game built with Python and pyglet 1.x.
+A voxel/Minecraft-like game built with Python, pyglet 1.x and numpy.
 
 Features:
 - Infinite procedural terrain with biomes, ores, water and trees
@@ -56,7 +56,11 @@ pycraft/
   geometry.py      Cube vertices and texture coordinates
   utils.py         Normalize, sectorize, nearby sectors
   terrain.py       Deterministic height/noise generation
-  model.py         World storage, generation, visibility, render queue
+  generator.py     Chunk contents: terrain, ores, trees and plants
+  chunks.py        Compact block and light storage
+  model.py         Loads chunks around the player and applies edits
+  mesher.py        Turns chunk sections into visible faces
+  meshes.py        Section meshes on the GPU and camera culling
   renderer.py      OpenGL setup and 3D drawing
   assets.py        Block atlas built from the Minecraft jar
   gui.py           2D drawing: font, sprites, buttons and item icons

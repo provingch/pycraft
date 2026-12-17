@@ -30,15 +30,22 @@ from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
-from .model import GENERATOR, Model
+from .generator import GENERATOR
+from .model import Model
 from .terrain import set_seed, terrain_height
-from .utils import nearby_sectors, normalize, xrange
+from .utils import normalize, sectorize, xrange
 
 # Mouse sensitivity choices, in percent.
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
+
+# Chunks around the player loaded before the game starts.
+START_DISTANCE = 3
+# Seconds per tick spent loading chunks while playing and on the title screen.
+CHUNK_BUDGET = 0.005
+TITLE_BUDGET = 0.012
 
 
 class Window(pyglet.window.Window):
@@ -82,7 +89,7 @@ class Window(pyglet.window.Window):
 
         # Small world rotating behind the title screen.
         self.panorama = None
-        self.panorama_tasks = []
+        self.panorama_ready = False
         self.panorama_position = (0, 0, 0)
         self.panorama_angle = 0.0
 
@@ -103,6 +110,8 @@ class Window(pyglet.window.Window):
         self.position = (0, 0, 0)
         self.rotation = (0, 0)
         self.sector = None
+        # Render distance the fog is set for.
+        self.fog_distance = None
         self.dy = 0
 
         # Survival stats.
@@ -171,6 +180,8 @@ class Window(pyglet.window.Window):
 
     def start_world(self, world):
         """Load or create a world (id, name, seed, mode) behind a loading screen."""
+        if self.panorama is not None:
+            self.panorama.close()
         self.panorama = None
         self.open_screen(LoadingScreen(self, world))
 
@@ -217,6 +228,7 @@ class Window(pyglet.window.Window):
         self._save_then(self._leave_world)
 
     def _leave_world(self):
+        self.model.close()
         self.model = None
         self.world_id = self.world_name = None
         self.save_error = None
@@ -252,26 +264,15 @@ class Window(pyglet.window.Window):
         """Build the title world a little per frame so the menu stays responsive."""
         if self.panorama is None:
             set_seed(random.randrange(1, 2 ** 31))
-            self.panorama = Model(texture_group=self.texture_group, generate=False)
-            # Generate every sector, then show the ones inside the radius.
-            self.panorama_tasks = (
-                [(self.panorama.show_sector, s) for s in nearby_sectors((0, 0, 0), PANORAMA_RADIUS)] +
-                [(self.panorama.light_new_sectors, 1)
-                 for _ in nearby_sectors((0, 0, 0), PANORAMA_RADIUS + 1)] +
-                [(self.panorama.generate_sector, s)
-                 for s in nearby_sectors((0, 0, 0), PANORAMA_RADIUS + 1)])
+            self.panorama = Model(texture_group=self.texture_group)
             self.panorama_position = (0, max(SEA_LEVEL, terrain_height(0, 0)) + 14, 0)
             self.panorama_angle = random.uniform(0, 360)
-        if self.panorama_tasks:
-            task, argument = self.panorama_tasks.pop()
-            task(argument)
-        else:
-            self.panorama.process_queue()
+        self.panorama_ready = self.panorama.load_around((0, 0, 0), PANORAMA_RADIUS, TITLE_BUDGET)
         self.panorama_angle = (self.panorama_angle + dt * 4) % 360
 
     def draw_panorama(self):
         """Draw the title world. Return False while it is not ready."""
-        if self.panorama is None or self.panorama_tasks or self.panorama.queue:
+        if self.panorama is None or not self.panorama_ready:
             return False
         self.gui.end()
         renderer.apply_sky_for_time(0.25)
@@ -279,7 +280,7 @@ class Window(pyglet.window.Window):
         self.clear()
         renderer.set_3d(self.width, self.height, (self.panorama_angle, -18),
                         self.panorama_position, pad=PANORAMA_RADIUS)
-        renderer.draw_world(self.panorama, 1.0)
+        renderer.draw_world(self.panorama, 1.0, self.panorama_position, PANORAMA_RADIUS)
         renderer.draw_translucent(self.panorama, 1.0)
         self.gui.begin()
         return True
@@ -483,17 +484,18 @@ class Window(pyglet.window.Window):
             elif self.model is None:
                 self._update_panorama(dt)
             return
-        self.model.process_queue()
-
         sector = self._current_sector()
-        if (sector != self.sector or
-                self.model.visible_sectors != nearby_sectors(sector, self.render_distance)):
-            self.model.ensure_world(sector, pad=self.render_distance)
-            self.model.change_sectors(self.sector, sector, pad=self.render_distance)
+        if self.sector is None:
+            # Entering a world: have the surroundings ready before playing.
+            self.model.load_around(sector, min(START_DISTANCE, self.render_distance))
+        # The ground under the player can never wait.
+        self.model.load_chunk((sector[0], sector[2]))
+        self.model.load_around(sector, self.render_distance, CHUNK_BUDGET)
+        if self.sector is None or self.fog_distance != self.render_distance:
+            self.fog_distance = self.render_distance
             renderer.apply_fog_for_render_distance(self.render_distance)
-            if self.sector is None:
-                self.model.process_entire_queue()
-            self.sector = sector
+        self.model.update_meshes()
+        self.sector = sector
 
         m = 8
         dt = min(dt, 0.2)
@@ -566,7 +568,6 @@ class Window(pyglet.window.Window):
             self.bob_phase += min(distance, 6.0 * dt) * 0.6 * math.pi
 
     def _current_sector(self):
-        from .utils import sectorize
 
         return sectorize(self.position)
 
@@ -1531,6 +1532,9 @@ class Window(pyglet.window.Window):
         # Move and attack.
         px, py, pz = self.position
         for mob in list(self.hostile_mobs):
+            if not self.model.is_loaded(normalize(mob['pos'])):
+                self.hostile_mobs.remove(mob)
+                continue
             mob['burning'] = self._in_sunlight(mob)
             if mob['burning']:
                 mob['health'] -= dt * 2
@@ -1588,7 +1592,7 @@ class Window(pyglet.window.Window):
         )
         daylight = sky.daylight(self.time_of_day)
         sky.draw(self.gui, self.time_of_day, self.position)
-        renderer.draw_world(self.model, daylight)
+        renderer.draw_world(self.model, daylight, self.position, self.render_distance)
         if self.is_survival:
             self._draw_mobs()
             self._draw_dropped_items()
@@ -1636,5 +1640,5 @@ class Window(pyglet.window.Window):
             'Time: %02d:%02d' % ((6 + total_minutes // 60) % 24, total_minutes % 60),
             'Mode: %s' % self.mode.title(),
             'Seed: %s' % self.seed,
-            'Blocks: %d/%d' % (len(self.model._shown), len(self.model.world)),
+            'Sections: %d/%d  Chunks: %d' % (self.model.meshes.count() + (len(self.model.world.chunks),)),
         ]

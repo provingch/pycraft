@@ -48,6 +48,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - New worlds have plains, birch forests, deserts and snowy areas with their own trees and plants. Existing worlds keep their terrain.
 
 ### Changed
+- Chunks load a few milliseconds per tick, nearest first, instead of freezing the game when crossing a border; distant chunks are unloaded.
+- Only the 16x16x16 sections inside the camera's view are drawn, and terrain, light and meshes are much faster to build (numpy is now required).
+- Blocks can no longer be placed outside the 128-block world height.
 - `--seed` and `--mode` skip the title screen; without them the game starts on it.
 - The escape menu is now a pause screen that saves and returns to the title.
 - New worlds spawn on dry land.

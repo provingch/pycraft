@@ -2,6 +2,8 @@
 
 import math
 
+import numpy as np
+
 from . import blocks
 from .config import SEA_LEVEL, SEED, WORLD_HEIGHT
 from .utils import xrange
@@ -26,9 +28,15 @@ def _hash(*values):
     return n & 0xFFFFFFFF
 
 
-def hash2(x, z):
-    """Deterministic 32-bit hash for a pair of integers (compat)."""
-    return _hash(x, z)
+def hashes(*values):
+    """Same as ``_hash`` for integer arrays."""
+    n = np.uint64(_seed & 0xFFFFFFFF)
+    for i, v in enumerate(values):
+        v = np.asarray(v).astype(np.int64).astype(np.uint64) & np.uint64(0xFFFFFFFF)
+        n = n ^ (v * np.uint64(374761393 + i * 668265263)) & np.uint64(0xFFFFFFFF)
+        n = (n ^ (n >> np.uint64(13))) * np.uint64(1274126177) & np.uint64(0xFFFFFFFF)
+        n = n ^ (n >> np.uint64(16))
+    return n.astype(np.int64)
 
 
 def noise2(x, z):
@@ -64,57 +72,63 @@ def terrain_height(x, z):
     return max(5, min(WORLD_HEIGHT - 16, h))
 
 
+# The functions below work on arrays of whole chunks.
+
 PLAINS, BIRCH_FOREST, DESERT, SNOWY = range(4)
 
 
-def biome_at(x, z):
-    """Return the biome of a column, from slow temperature and forest noise."""
-    temperature = noise2(x * 0.008 + 900, z * 0.008 + 900) * 0.85 + noise2(x * 0.05, z * 0.05 + 40) * 0.15
-    if temperature > 0.66:
-        return DESERT
-    if temperature < 0.3:
-        return SNOWY
-    return BIRCH_FOREST if noise2(x * 0.012 - 500, z * 0.012 + 500) > 0.6 else PLAINS
+def noise(x, z):
+    """Same as ``noise2`` for arrays."""
+    x0, z0 = np.floor(x), np.floor(z)
+    sx, sz = x - x0, z - z0
+
+    def value(ix, iz):
+        return (hashes(ix, iz) & 0xFFFF) / 0xFFFF
+
+    n00, n10 = value(x0, z0), value(x0 + 1, z0)
+    n01, n11 = value(x0, z0 + 1), value(x0 + 1, z0 + 1)
+    ix0 = n00 + (n10 - n00) * sx
+    ix1 = n01 + (n11 - n01) * sx
+    return ix0 + (ix1 - ix0) * sz
 
 
-def is_bedrock(x, y, z):
+def heights(x, z):
+    """Same as ``terrain_height`` for arrays."""
+    height = SEA_LEVEL + 2 + noise(x * 0.03, z * 0.03) * 14
+    height = height + noise(x * 0.08, z * 0.08) * 5
+    height = height + noise(x * 0.015, z * 0.015) * 10
+    return np.clip(np.rint(height - 14).astype(np.int64), 5, WORLD_HEIGHT - 16)
+
+
+def biomes(x, z):
+    """Return the biome of each column, from slow temperature and forest noise."""
+    temperature = noise(x * 0.008 + 900, z * 0.008 + 900) * 0.85 + noise(x * 0.05, z * 0.05 + 40) * 0.15
+    forest = noise(x * 0.012 - 500, z * 0.012 + 500) > 0.6
+    return np.select([temperature > 0.66, temperature < 0.3, forest],
+                     [DESERT, SNOWY, BIRCH_FOREST], PLAINS)
+
+
+def bedrock_mask(x, y, z):
     """Minecraft-like bedrock: solid at 0, scattered at 1-4."""
-    if y <= 0:
-        return True
-    if y <= 4:
-        # Higher chance closer to bottom.
-        threshold = (5 - y) * 0.25
-        return ((_hash(x, y, z) & 0xFF) / 255.0) < threshold
-    return False
+    # Higher chance closer to the bottom.
+    return (y <= 0) | (((hashes(x, y, z) & 0xFF) / 255.0 < (5 - y) * 0.25) & (y <= 4))
 
 
-def ore_for(x, y, z, stone_y):
-    """Return an ore block ID or None based on 1.0-like ranges."""
-    n = _hash(x, y, z, 99)
-    chance = n % 1000
-    # Diamond/redstone: 0-15
-    if y <= 15:
-        if chance < 6:
-            return blocks.DIAMOND_ORE
-        if chance < 18:
-            return blocks.REDSTONE_ORE
-    # Lapis: 0-31 (simplified)
-    if y <= 31:
-        if chance < 10:
-            return blocks.LAPIS_ORE
-        if 20 <= chance < 28:
-            return blocks.GOLD_ORE
-    # Iron: 0-63
-    if y <= 63:
-        if 40 <= chance < 58:
-            return blocks.IRON_ORE
-    # Coal: 0-127
-    if 70 <= chance < 95:
-        return blocks.COAL_ORE
-    # Gravel pockets
-    if 120 <= chance < 150:
-        return blocks.GRAVEL
-    # Dirt pockets underground
-    if 150 <= chance < 170 and y < stone_y - 5:
-        return blocks.DIRT
-    return None
+def ores(x, y, z, stone_y):
+    """Return the ore of each stone cell, or AIR, based on 1.0-like ranges."""
+    chance = hashes(x, y, z, 99) % 1000
+    deep, low = y <= 15, y <= 31
+    return np.select([
+        deep & (chance < 6),
+        deep & (chance < 18),
+        low & (chance < 10),
+        low & (chance >= 20) & (chance < 28),
+        (y <= 63) & (chance >= 40) & (chance < 58),
+        (chance >= 70) & (chance < 95),
+        (chance >= 120) & (chance < 150),
+        # Dirt pockets only deep underground.
+        (chance >= 150) & (chance < 170) & (y < stone_y - 5),
+    ], [
+        blocks.DIAMOND_ORE, blocks.REDSTONE_ORE, blocks.LAPIS_ORE, blocks.GOLD_ORE,
+        blocks.IRON_ORE, blocks.COAL_ORE, blocks.GRAVEL, blocks.DIRT,
+    ], blocks.AIR)
