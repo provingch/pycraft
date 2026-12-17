@@ -19,6 +19,11 @@ MAX_JUMP_HEIGHT = 1.0
 JUMP_SPEED = math.sqrt(2 * GRAVITY * MAX_JUMP_HEIGHT)
 TERMINAL_VELOCITY = 50
 PLAYER_HEIGHT = 2
+# Standing, the player's position is 1.25 blocks above the ground. This puts
+# the eyes at 1.62, as in Minecraft.
+EYE_OFFSET = 0.37
+# Room kept between the player's position and a ceiling, for the raised eyes.
+CEILING_PAD = -0.05
 
 # World.
 WORLD_HEIGHT = 128

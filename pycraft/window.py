@@ -18,6 +18,8 @@ from .config import (
     MODE_CREATIVE,
     MODE_SURVIVAL,
     PLAYER_HEIGHT,
+    EYE_OFFSET,
+    CEILING_PAD,
     RENDER_DISTANCES,
     SEA_LEVEL,
     SEED,
@@ -567,6 +569,11 @@ class Window(pyglet.window.Window):
             # Cap the rate so sprinting does not shake the view.
             self.bob_phase += min(distance, 6.0 * dt) * 0.6 * math.pi
 
+    @property
+    def eye_position(self):
+        x, y, z = self.position
+        return x, y + EYE_OFFSET, z
+
     def _current_sector(self):
 
         return sectorize(self.position)
@@ -637,18 +644,20 @@ class Window(pyglet.window.Window):
 
     def collide(self, position, height):
         """Resolve collisions against solid blocks."""
-        pad = 0.25
         p = list(position)
         np = (int(round(position[0])), int(round(position[1])),
               int(round(position[2])))
         for face in FACES:
+            pad = CEILING_PAD if face == (0, 1, 0) else 0.25
+            # While jumping, the head reaches into the cell above.
+            above = 1 if not face[1] and p[1] - np[1] > CEILING_PAD else 0
             for i in xrange(3):
                 if not face[i]:
                     continue
                 d = (p[i] - np[i]) * face[i]
                 if d < pad:
                     continue
-                for dy in xrange(height):
+                for dy in xrange(-above, height):
                     op = list(np)
                     op[1] -= dy
                     op[i] += face[i]
@@ -668,9 +677,7 @@ class Window(pyglet.window.Window):
         if not self.hostile_mobs:
             return None
         dx, dy, dz = self.get_sight_vector()
-        px, py, pz = self.position
-        # eye position
-        ex, ey, ez = px, py, pz
+        ex, ey, ez = self.eye_position
         best = None
         best_t = max_distance
         for mob in self.hostile_mobs:
@@ -756,7 +763,7 @@ class Window(pyglet.window.Window):
 
         self.swing = 1.0
         vector = self.get_sight_vector()
-        block, previous = self.model.hit_test(self.position, vector)
+        block, previous = self.model.hit_test(self.eye_position, vector)
 
         if (button == mouse.RIGHT) or (button == mouse.LEFT and modifiers & key.MOD_CTRL):
             # Interact with crafting table / furnace.
@@ -821,7 +828,7 @@ class Window(pyglet.window.Window):
             return
         # Don't place inside player.
         px, py, pz = int(round(self.position[0])), int(round(self.position[1])), int(round(self.position[2]))
-        player_blocks = {(px, py, pz), (px, py - 1, pz)}
+        player_blocks = {(px, py, pz), (px, py - 1, pz), normalize(self.eye_position)}
         if previous in player_blocks and blocks.is_solid(stack['id']):
             return
         below = self.model.world.get((previous[0], previous[1] - 1, previous[2]))
@@ -1025,7 +1032,7 @@ class Window(pyglet.window.Window):
         if self.mining_pos is None:
             if mouse.LEFT in self.mouse_buttons and self.exclusive:
                 vector = self.get_sight_vector()
-                block, _ = self.model.hit_test(self.position, vector)
+                block, _ = self.model.hit_test(self.eye_position, vector)
                 if block:
                     self._start_mining(block)
             return
@@ -1036,7 +1043,7 @@ class Window(pyglet.window.Window):
             return
         # Must still be looking at the same block.
         vector = self.get_sight_vector()
-        focused, _ = self.model.hit_test(self.position, vector)
+        focused, _ = self.model.hit_test(self.eye_position, vector)
         if focused != self.mining_pos:
             self.mining_pos = None
             self.mining_progress = 0.0
@@ -1585,21 +1592,21 @@ class Window(pyglet.window.Window):
             self.width,
             self.height,
             self.rotation,
-            self.position,
+            self.eye_position,
             pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
         )
         daylight = sky.daylight(self.time_of_day)
-        sky.draw(self.gui, self.time_of_day, self.position)
-        renderer.draw_world(self.model, daylight, self.position, self.render_distance)
+        sky.draw(self.gui, self.time_of_day, self.eye_position)
+        renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         if self.is_survival:
             self._draw_mobs()
             self._draw_dropped_items()
         renderer.draw_translucent(self.model, daylight)
 
         vector = self.get_sight_vector()
-        focused, _ = self.model.hit_test(self.position, vector)
+        focused, _ = self.model.hit_test(self.eye_position, vector)
         if self.menu_screen is None:
             renderer.draw_block_outline(focused)
         if self.mining_pos is not None and self.mining_progress > 0:
@@ -1608,7 +1615,7 @@ class Window(pyglet.window.Window):
                 renderer.draw_breaking(self.mining_pos, crack)
         if self.menu_screen is None:
             entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
-                               self.swing, self._light_at(self.position))
+                               self.swing, self._light_at(self.eye_position))
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""
