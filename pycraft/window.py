@@ -1431,6 +1431,14 @@ class Window(pyglet.window.Window):
         daylight = max(0.0, math.cos((self.time_of_day - 0.25) * math.pi * 2.0))
         return daylight < 0.2
 
+    def _in_sunlight(self, mob):
+        """Return whether daylight burns a mob: outdoors and not in water."""
+        if self._is_dark_enough_to_spawn():
+            return False
+        x, y, z = mob['pos']
+        feet = normalize((x, y + 0.5, z))
+        return self.model.open_sky(feet) and self.model.world.get(feet) != blocks.WATER
+
     def _local_light_at(self, pos):
         x, y, z = (int(round(v)) for v in pos)
         light = 0
@@ -1527,8 +1535,8 @@ class Window(pyglet.window.Window):
         # Move and attack.
         px, py, pz = self.position
         for mob in list(self.hostile_mobs):
-            # burn in bright light
-            if self._local_light_at(mob['pos']) >= 12 and self._is_dark_enough_to_spawn() is False:
+            mob['burning'] = self._in_sunlight(mob)
+            if mob['burning']:
                 mob['health'] -= dt * 2
                 if mob['health'] <= 0:
                     self.hostile_mobs.remove(mob)

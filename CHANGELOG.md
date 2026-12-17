@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Mobs are aligned with the block grid, no longer pass through walls, and hop over one-block steps.
 - Axes can be crafted, in either orientation.
 - Blocks can be mined and placed through water and lava.
+- Hostile mobs burn in sunlight (not next to torches), with flames, unless they are in the shade or in water.
 
 ## [0.1.0] - 2026-12-15
 

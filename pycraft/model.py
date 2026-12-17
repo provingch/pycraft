@@ -327,6 +327,12 @@ class Model(object):
                     return 14 - 2 * d
         return 2
 
+    def open_sky(self, position):
+        """Return whether nothing solid is above ``position``."""
+        x, y, z = position
+        height = self._column_height.get((x, z))
+        return height is None or y > height
+
     def _block_light(self, position):
         # local sampling around luminous sources; cheap bounded check
         x, y, z = position

@@ -5,6 +5,7 @@ boxes are drawn in flat colors.
 """
 
 import math
+import time
 
 import pyglet
 from pyglet.gl import *
@@ -111,6 +112,33 @@ def draw_mob(gui, mob, light):
     _limb(texture, 0, 16, size, -2, 12, -walk, body)
     _limb(texture, 0, 16, size, 2, 12, walk, body)
     glPopMatrix()
+    _end(texture)
+    if mob.get('burning'):
+        _draw_fire(gui, mob)
+
+
+def _draw_fire(gui, mob):
+    """Draw animated flames around a burning mob."""
+    texture = gui.texture('block/fire_0')
+    x, y, z = mob['pos']
+    n = 0.45
+    sides = ((-n, n, n, n), (n, -n, -n, -n), (n, n, n, -n), (-n, -n, -n, n))
+    faces = [(x + ax, y, z + az, x + bx, y, z + bz, x + bx, y + 1.5, z + bz, x + ax, y + 1.5, z + az)
+             for ax, az, bx, bz in sides]
+    uvs, color = None, (1.0, 0.5, 0.1)
+    if texture is not None:
+        # The frames of the animation are stacked vertically.
+        frames = max(1, texture.height // texture.width)
+        frame = int(time.time() * 20) % frames
+        right, top = texture.tex_coords[6], texture.tex_coords[7]
+        uvs = [(0.0, top * frame / frames, right, top * (frame + 1) / frames)] * 4
+        color = (1.0, 1.0, 1.0)
+    else:
+        # Without the texture, show a low ring of fire color.
+        faces = [tuple(y + 0.3 if i % 3 == 1 and v > y else v for i, v in enumerate(f)) for f in faces]
+    _begin(texture)
+    for i, face in enumerate(faces):
+        _draw_faces([face], None if uvs is None else [uvs[i]], color)
     _end(texture)
 
 
