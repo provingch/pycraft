@@ -314,6 +314,13 @@ def _read_texture_rgba(zf, prefix, name, animated=True):
     if not has_alpha:
         # pyglet fills the missing channel with color data instead of 255.
         raw[3::4] = b'\xff' * (width * height)
+    depth, color_type = data[24], data[25]
+    if color_type == 0 and depth < 8 and max(raw, default=0) < 2 ** depth:
+        # pyglet doesn't stretch the levels of grays with few bits.
+        scale = 255 // (2 ** depth - 1)
+        for channel in range(3):
+            raw[channel::4] = bytes(c * scale for c in raw[channel::4])
+        raw[3::4] = bytes(255 if c else 0 for c in raw[3::4])
     # If animated (taller than wide), keep only the first frame.
     if animated and height > width:
         frame = width

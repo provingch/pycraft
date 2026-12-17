@@ -14,6 +14,7 @@ from . import blocks, models, renderer, shapes
 from .geometry import tex_coord
 
 PIXEL = 1.0 / 16
+EXPLOSION_SECONDS = 0.6
 SKIN_COLOR = (0.86, 0.65, 0.45)
 FACE_SHADES = (1.0, 0.55, 0.8, 0.8, 0.9, 0.7)
 
@@ -172,6 +173,24 @@ def draw_dropped_item(gui, item, light):
     glScalef(size, size, size)
     draw_stack(gui, item['stack'], light)
     glPopMatrix()
+
+
+def draw_explosion(gui, explosion, rotation):
+    """Draw a few puffs of smoke facing the camera."""
+    frame = min(15, int(explosion['age'] / EXPLOSION_SECONDS * 16))
+    texture = gui.texture('particle/explosion_%d' % frame) or gui.texture('particle/explosion')
+    uvs = None if texture is None else [(0.0, 0.0, texture.tex_coords[6], texture.tex_coords[7])]
+    _begin(texture)
+    for x, y, z, size, shade in explosion['puffs']:
+        glPushMatrix()
+        glTranslatef(x, y, z)
+        glRotatef(-rotation[0], 0, 1, 0)
+        glRotatef(rotation[1], 1, 0, 0)
+        if texture is None:
+            size *= 1 - explosion['age'] / EXPLOSION_SECONDS
+        _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, (shade,) * 3)
+        glPopMatrix()
+    _end(texture)
 
 
 def draw_falling_block(gui, block, light):

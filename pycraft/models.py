@@ -36,8 +36,10 @@ class Part(object):
 class Layer(object):
     """Parts that share a texture. The first texture found is used."""
 
-    def __init__(self, textures, color, parts, wool=False):
-        self.textures, self.color, self.parts, self.wool = textures, color, parts, wool
+    def __init__(self, textures, color, parts, wool=False, glows=False):
+        self.textures, self.color, self.parts = textures, color, parts
+        # Wool is dyed and can be sheared; what glows ignores the light.
+        self.wool, self.glows = wool, glows
 
 
 def _legs(u, v, size, length, x, back, front, top, left=0):
@@ -62,11 +64,37 @@ def _person(size, arms_up):
     ]
 
 
+def _spider_legs():
+    """Return eight legs spread like a fan."""
+    parts = []
+    for i, (tilt, spread) in enumerate(((45, 45), (33.3, 22.5), (33.3, -22.5), (45, -45))):
+        swing = 0.6 if i % 2 else -0.6
+        parts.append(Part((-4, 15, 2 - i), (18, 0, -15, -1, -1, 16, 2, 2),
+                          turn=(0, spread, -tilt), swing=swing, axis=(0, 1, 0)))
+        parts.append(Part((4, 15, 2 - i), (18, 0, -1, -1, -1, 16, 2, 2),
+                          turn=(0, -spread, tilt), swing=swing, axis=(0, 1, 0)))
+    return parts
+
+
 _LYING = (90, 0, 0)
 
 MODELS = {
     'zombie': [Layer(('entity/zombie/zombie', 'entity/zombie'), (0.25, 0.5, 0.25), _person(4, True))],
     'skeleton': [Layer(('entity/skeleton/skeleton', 'entity/skeleton'), (0.8, 0.8, 0.8), _person(2, False))],
+    'creeper': [Layer(('entity/creeper/creeper', 'entity/creeper'), (0.35, 0.75, 0.3), [
+        Part((0, 6, 0), (0, 0, -4, -8, -4, 8, 8, 8)),
+        Part((0, 6, 0), (16, 16, -4, 0, -2, 8, 12, 4)),
+    ] + _legs(0, 16, 4, 6, 2, 4, -4, 18))],
+    'spider': [
+        Layer(('entity/spider/spider', 'entity/spider'), (0.2, 0.17, 0.15), [
+            Part((0, 15, -3), (32, 4, -4, -4, -8, 8, 8, 8)),
+            Part((0, 15, 0), (0, 0, -3, -3, -3, 6, 6, 6)),
+            Part((0, 15, 9), (0, 12, -5, -4, -6, 10, 8, 12)),
+        ] + _spider_legs()),
+        Layer(('entity/spider/spider_eyes', 'entity/spider_eyes'), None, [
+            Part((0, 15, -3), (32, 4, -4, -4, -8, 8, 8, 8, 0.02)),
+        ], glows=True),
+    ],
     'cow': [Layer(('entity/cow/cow_temperate', 'entity/cow/cow', 'entity/cow'), (0.3, 0.22, 0.15), [
         Part((0, 4, -8), (0, 0, -4, -4, -6, 8, 8, 6), (22, 0, -5, -5, -4, 1, 3, 1), (22, 0, 4, -5, -4, 1, 3, 1)),
         Part((0, 5, 2), (18, 4, -6, -10, -7, 12, 18, 10), (52, 0, -2, 2, -8, 4, 6, 1), turn=_LYING),
@@ -158,20 +186,28 @@ def draw(gui, mob, light):
     tint = (light, light * 0.45, light * 0.45) if mob.get('hurt', 0) > 0 else (light,) * 3
     step = math.sin(mob.get('walk', 0.0) * 4) * 35 * mob.get('stride', 1.0)
     kind = mob['kind']
+    # A creeper about to explode swells and flashes.
+    swell = mob.get('swell', 0.0)
+    flashes = int(swell * 8) % 2 == 1
     glDisable(GL_CULL_FACE)
     glEnable(GL_ALPHA_TEST)
     glPushMatrix()
     glTranslatef(*mob['pos'])
     glRotatef(mob['yaw'], 0, 1, 0)
+    glScalef(1 + swell * 0.15, 1 + swell * 0.05, 1 + swell * 0.15)
     glTranslatef(0, 24 * PIXEL, 0)
     for layer_index, layer in enumerate(MODELS[kind]):
         if layer.wool and mob.get('sheared'):
             continue
         texture = next((t for t in map(gui.texture, layer.textures) if t is not None), None)
-        color = layer.color if texture is None else (1.0, 1.0, 1.0)
+        if flashes:
+            texture = None
+        elif texture is None and layer.color is None:
+            continue
+        color = layer.color if texture is None and not flashes else (1.0, 1.0, 1.0)
         if layer.wool:
             color = [a * b for a, b in zip(color, WOOL_TINTS[mob.get('color', 'white')])]
-        color = tuple(round(a * b, 3) for a, b in zip(color, tint))
+        color = tuple(round(a * b, 3) for a, b in zip(color, (1.0, 1.0, 1.0) if layer.glows or flashes else tint))
         if texture is not None:
             glEnable(texture.target)
             glBindTexture(texture.target, texture.id)

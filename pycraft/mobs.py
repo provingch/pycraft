@@ -16,23 +16,32 @@ POPULATE_RADIUS = 4
 HERD_CHANCE = 0.1
 # With fewer animals around, new ones come from time to time.
 FEW_ANIMALS = 6
+# A creeper lights up this close, gives up beyond the second distance, and
+# explodes after some seconds.
+FUSE_START, FUSE_STOP = 3.0, 7.0
+FUSE_SECONDS = 1.5
+CREEPER_POWER = 3.0
 
 
 class Kind(object):
-    def __init__(self, health, speed, half_width, height, drops, hostile=False, damage=0, burns=False, weight=1):
+    def __init__(self, health, speed, half_width, height, drops, hostile=False, damage=0, burns=False, climbs=False, weight=1):
         self.health, self.speed = health, speed
         self.half_width, self.height = half_width, height
         # (item, fewest, most)
         self.drops = drops
         self.hostile, self.damage, self.burns = hostile, damage, burns
+        self.climbs = climbs
         # How common it is among the animals or the monsters.
         self.weight = weight
 
 
 KINDS = {
-    'zombie': Kind(20, 1.3, 0.3, 1.8, [(items.ROTTEN_FLESH, 0, 2)], hostile=True, damage=2, burns=True),
+    'zombie': Kind(20, 1.3, 0.3, 1.8, [(items.ROTTEN_FLESH, 0, 2)], hostile=True, damage=2, burns=True, weight=35),
     'skeleton': Kind(16, 1.1, 0.3, 1.8, [(items.BONE, 0, 2), (items.ARROW, 0, 2)],
-                     hostile=True, damage=3, burns=True),
+                     hostile=True, damage=3, burns=True, weight=25),
+    'creeper': Kind(20, 1.2, 0.3, 1.7, [(items.GUNPOWDER, 0, 2)], hostile=True, weight=20),
+    'spider': Kind(16, 1.7, 0.7, 0.9, [(items.STRING, 0, 2), (items.SPIDER_EYE, 0, 1)],
+                   hostile=True, damage=2, climbs=True, weight=20),
     'cow': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=8),
     'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
@@ -109,6 +118,10 @@ class Mobs(object):
     @staticmethod
     def _body(kind, pos):
         return physics.body(pos, KINDS[kind].half_width, 0.0, KINDS[kind].height)
+
+    def body(self, mob):
+        """Return the corners of the space a mob takes up."""
+        return self._body(mob['kind'], mob['pos'])
 
     def _light(self, cell):
         """Return the light level of a cell, with less sunlight at night."""
@@ -230,7 +243,33 @@ class Mobs(object):
             if mob['health'] <= 0:
                 self.all.remove(mob)
                 return
+        if mob['kind'] == 'creeper' and self._burn_fuse(mob, dt):
+            return
+        if mob['kind'] == 'spider' and not mob.get('angry') and self._light(normalize(mob['pos'])) >= 12:
+            # Spiders are calm in the light until someone hits them.
+            self._wander(mob, kind, dt)
+            return
         self._chase(mob, kind, dt)
+
+    def _burn_fuse(self, mob, dt):
+        """Stop and swell next to the player. Return whether it is busy with that."""
+        x, y, z = mob['pos']
+        eyes = self.game.eye_position
+        distance = math.dist((x, y + 1.4, z), eyes)
+        swell = mob.get('swell', 0.0)
+        if distance < (FUSE_STOP if swell > 0 else FUSE_START) and physics.is_clear(
+                self.game.model.world, (x, y + 1.4, z), eyes):
+            mob['swell'] = swell + dt
+            if mob['swell'] >= FUSE_SECONDS:
+                self.all.remove(mob)
+                self.game.explode((x, y + 0.5, z), CREEPER_POWER)
+                return True
+        else:
+            mob['swell'] = max(0.0, swell - dt)
+        if mob['swell'] > 0:
+            self._walk(mob, None, 0.0, dt)
+            return True
+        return False
 
     def _chase(self, mob, kind, dt):
         """Walk to the player and hit them when close."""
@@ -241,7 +280,7 @@ class Mobs(object):
         self._walk(mob, (dx / distance, dz / distance) if walks else None, kind.speed, dt)
         mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
         # Not through the roof of a cave.
-        if distance < 1.2 + kind.half_width and abs(y - PLAYER_FEET - mob['pos'][1]) < 1.8 \
+        if kind.damage and distance < 1.2 + kind.half_width and abs(y - PLAYER_FEET - mob['pos'][1]) < 1.8 \
                 and mob['attack_cooldown'] <= 0:
             mob['attack_cooldown'] = 1.0
             self.game.damage_player(kind.damage)
@@ -325,11 +364,13 @@ class Mobs(object):
             mob['vel_y'] = min(mob['vel_y'] + 2 * GRAVITY * dt, 2.0)
         dx, dz = [c * speed * dt for c in heading] if heading else (0.0, 0.0)
         moved, wall, landed, _ = physics.walk(
-            world, *self._body(mob['kind'], mob['pos']), (dx, mob['vel_y'] * dt, dz),
+            world, *self.body(mob), (dx, mob['vel_y'] * dt, dz),
             mob['vel_y'] <= 0 and mob.get('grounded', False))
         mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
         mob['grounded'] = landed
-        if landed:
+        if wall and KINDS[mob['kind']].climbs:
+            mob['vel_y'] = 3.0
+        elif landed:
             mob['vel_y'] = JUMP_SPEED if wall else 0.0
         elif moved[1] < mob['vel_y'] * dt:
             mob['vel_y'] = 0.0
@@ -348,7 +389,7 @@ class Mobs(object):
         """Return the first mob in a direction, unless a block is in the way."""
         best = None
         for mob in self.all:
-            distance = physics.ray_distance(origin, vector, *self._body(mob['kind'], mob['pos']))
+            distance = physics.ray_distance(origin, vector, *self.body(mob))
             if distance is not None and distance < reach:
                 best, reach = mob, distance
         if best is not None and self.game.model.hit_test(origin, vector, reach)[0] is not None:
@@ -359,12 +400,13 @@ class Mobs(object):
         """Damage a mob and push it away from ``source``."""
         mob['health'] -= damage
         mob['hurt'] = 0.3
-        mob['panic'] = 4.0
+        mob['panic'] = 0.0 if KINDS[mob['kind']].hostile else 4.0
+        mob['angry'] = True
         mob['wait'] = 0.0
         mob['rest'] = 0.0
         dx, dz = mob['pos'][0] - source[0], mob['pos'][2] - source[2]
         distance = max(0.1, math.hypot(dx, dz))
-        pushed = physics.move(self.game.model.world, *self._body(mob['kind'], mob['pos']),
+        pushed = physics.move(self.game.model.world, *self.body(mob),
                               (dx / distance * 0.4, 0, dz / distance * 0.4))
         mob['pos'] = [p + d for p, d in zip(mob['pos'], pushed)]
         if mob['health'] <= 0:

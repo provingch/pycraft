@@ -27,7 +27,8 @@
 - **Creative:** flight, instant mining and every block and item at hand.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
   wool.
-- **Monsters:** zombies and skeletons appear wherever it is dark.
+- **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
+  dark.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
@@ -109,6 +110,7 @@ pycraft/
   assets.py        Block atlas built from the Minecraft jar
   gui.py           2D drawing: font, sprites, buttons and item icons
   mobs.py          Animals and monsters: spawning, movement, drops
+  explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob
   entities.py      Dropped items, falling blocks and the player's hand
   hud.py           Crosshair, hotbar, health and hunger

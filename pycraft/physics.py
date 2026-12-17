@@ -53,6 +53,21 @@ def ray_distance(origin, vector, low, high):
     return near if near <= far else None
 
 
+def is_clear(world, start, end):
+    """Return whether no solid block stands between two points."""
+    vector = [b - a for a, b in zip(start, end)]
+    steps = int(math.dist(start, end) / 0.1) + 1
+    cells = {tuple(int(math.floor(a + v * i / steps + 0.5)) for a, v in zip(start, vector))
+             for i in range(steps + 1)}
+    for cell in cells:
+        for box in collision_at(world, cell):
+            distance = ray_distance(start, vector, [c - 0.5 + b for c, b in zip(cell, box)],
+                                    [c - 0.5 + b for c, b in zip(cell, box[3:])])
+            if distance is not None and distance < 1:
+                return False
+    return True
+
+
 def move(world, low, high, delta):
     """Return how far a body can really move, one axis at a time."""
     region_low = [low[a] + min(0, delta[a]) for a in range(3)]

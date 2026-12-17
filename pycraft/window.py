@@ -8,7 +8,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, entities, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
+from . import assets, blocks, entities, explosion, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
 from .config import (
     CHEST_SLOTS,
     DAY_LENGTH_SECONDS,
@@ -144,6 +144,8 @@ class Window(pyglet.window.Window):
         self.dropped_items = []
         # Sand and gravel in the air: cell center, block ID and speed.
         self.falling_blocks = []
+        # Smoke of recent explosions.
+        self.explosions = []
         # Head of the bed to respawn at.
         self.bed = None
         # Seconds since the player lay down, or None if awake.
@@ -560,6 +562,9 @@ class Window(pyglet.window.Window):
         self._tick_falling(dt)
         self.mobs.tick(dt)
         self._tick_dropped_items(dt)
+        for smoke in self.explosions:
+            smoke['age'] += dt
+        self.explosions = [s for s in self.explosions if s['age'] < entities.EXPLOSION_SECONDS]
 
         # Survival basics.
         if self.is_survival:
@@ -701,7 +706,9 @@ class Window(pyglet.window.Window):
         self.position = self._bed_spawn_point() or self._spawn_point()
         self.fall_start_y = None
         self.mobs.remove_monsters()
-        self.dropped_items.clear()
+        if self.inventory_ui.open:
+            # Keep what was being moved.
+            self._toggle_inventory()
 
     # ------------------------------------------------------------------
     # Beds
@@ -931,6 +938,43 @@ class Window(pyglet.window.Window):
             held = shapes.support(*self.model.world.state(beside))
             if held is not None and tuple(p + d for p, d in zip(beside, held)) == position:
                 self._remove_block(beside, harvest=True)
+
+    def explode(self, center, power):
+        """Break blocks and hurt everyone around a point."""
+        world = self.model.world
+        cells = explosion.broken_cells(world, center, power, random)
+        hits = [(mob, explosion.impact(world, center, power, *self.mobs.body(mob))) for mob in self.mobs.all]
+        hit = explosion.impact(world, center, power, *self._body())
+        self.explosions.append({'age': 0.0, 'puffs': [
+            tuple(c + random.uniform(-power, power) * 0.6 for c in center) + (
+                random.uniform(0.6, 1.4), random.uniform(0.5, 1.0))
+            for _ in range(14)]})
+        dropped = len(self.dropped_items)
+        for cell in cells:
+            if cell in world:
+                # Most of the blocks are lost, but never what chests hold.
+                self._remove_block(cell, harvest=random.random() < 0.3)
+        self._merge_drops(dropped)
+        for cell in (self.active_chest or []) + [self.active_furnace_pos]:
+            if cell is not None and cell not in world and self.inventory_ui.open:
+                self._toggle_inventory()
+        for mob, strength in hits:
+            if strength > 0:
+                self.mobs.hurt(mob, explosion.damage(strength, power), center)
+        if hit > 0:
+            self.dy = max(self.dy, hit * 8)
+            self.damage_player(explosion.damage(hit, power), ignore_cooldown=True)
+
+    def _merge_drops(self, first):
+        """Join equal items dropped since ``first``, to have fewer of them."""
+        merged = []
+        for item in self.dropped_items[first:]:
+            for other in merged:
+                if self._can_stack(other['stack'], item['stack']):
+                    self._stack_add(other['stack'], item['stack'])
+            if item['stack']['count'] > 0:
+                merged.append(item)
+        self.dropped_items[first:] = merged
 
     # ------------------------------------------------------------------
     # Falling blocks
@@ -1516,6 +1560,8 @@ class Window(pyglet.window.Window):
         self._draw_dropped_items()
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
+        for smoke in self.explosions:
+            entities.draw_explosion(self.gui, smoke, self.rotation)
         renderer.draw_translucent(self.model, daylight)
 
         vector = self.get_sight_vector()
