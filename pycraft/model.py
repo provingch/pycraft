@@ -8,11 +8,39 @@ from pyglet import image
 from pyglet.gl import GL_QUADS
 from pyglet.graphics import TextureGroup
 
-from . import blocks
-from .config import SECTOR_SIZE, TICKS_PER_SEC, FACES, TEXTURE_PATH
+from . import blocks, lighting
+from .config import FACES, SEA_LEVEL, SECTOR_SIZE, TEXTURE_PATH, TICKS_PER_SEC, WORLD_HEIGHT
 from .geometry import cross_vertices, cube_vertices, tex_coord, torch_vertices
-from .terrain import hash2, terrain_height
+from .terrain import hash2, is_bedrock, ore_for, terrain_height
 from .utils import sectorize, nearby_sectors, xrange
+
+
+# Corner shade by number of opaque blocks touching it.
+CORNER_SHADE = (1.0, 0.8, 0.62, 0.45)
+
+
+def _face_corners():
+    """For each face, list the cells around each of its four vertices.
+
+    Every vertex has two side cells and a corner cell in front of the face,
+    given as offsets from the block.
+    """
+    cube = cube_vertices(0, 0, 0, 1)
+    faces = []
+    for i, normal in enumerate(FACES):
+        axes = [a for a in range(3) if not normal[a]]
+        corners = []
+        for v in range(4):
+            sign = cube[(i * 4 + v) * 3:(i * 4 + v) * 3 + 3]
+            sides = []
+            for used in ((axes[0],), (axes[1],), axes):
+                sides.append(tuple(normal[a] + (sign[a] if a in used else 0) for a in range(3)))
+            corners.append(tuple(sides))
+        faces.append(tuple(corners))
+    return tuple(faces)
+
+
+FACE_CORNERS = _face_corners()
 
 
 class Model(object):
@@ -40,7 +68,7 @@ class Model(object):
         # sector -> list of positions
         self.sectors = {}
 
-        # Deferred _show_block / _hide_block calls.
+        # Positions whose mesh must be brought up to date with ``shown``.
         self.queue = deque()
 
         self.generated_sectors = set()
@@ -54,10 +82,16 @@ class Model(object):
         # Simple block-entity storage for furnaces.
         self.furnaces = {}
 
-        # Lighting caches.
+        # (x, z) -> y of the highest block that dims light.
         self._column_height = {}
-        self._light_cache = {}
+        # Same, for trees reaching into sectors that do not exist yet.
+        self._early_height = {}
+        self.light = lighting.LightMap(self.world, self._column_height)
         self._luminous_sources = set()
+        self._unlit_sectors = []
+        self._lit_sectors = set()
+        # Blocks generated inside sectors that were already lit.
+        self._spilled = []
 
         if generate:
             self._initialize()
@@ -83,6 +117,7 @@ class Model(object):
         for dx in xrange(-2, 3):
             for dz in xrange(-2, 3):
                 self.generate_sector((dx, 0, dz))
+        self.light_new_sectors()
 
     def generate_sector(self, sector):
         """Generate terrain for a sector if it has not been generated yet."""
@@ -96,8 +131,21 @@ class Model(object):
             for z in xrange(z0, z0 + SECTOR_SIZE):
                 self._generate_column(x, z)
         self._apply_deltas_for_sector(sector)
-        # Bulk generation skips per-block invalidation; reset the cache once.
-        self._light_cache.clear()
+        self._unlit_sectors.append(sector)
+
+    def light_new_sectors(self, limit=None):
+        """Light generated sectors (up to ``limit``). Return whether any are left."""
+        # Later generation can add leaves to sectors that were already lit.
+        for spilled in self._spilled:
+            self.light.update(*spilled)
+        self._spilled = []
+        count = len(self._unlit_sectors) if limit is None else limit
+        for sector in self._unlit_sectors[:count]:
+            self._lit_sectors.add(sector)
+            self.light.light_sector(
+                sector, [p for p in self._luminous_sources if sectorize(p) == sector])
+        del self._unlit_sectors[:count]
+        return bool(self._unlit_sectors)
 
     def _apply_deltas_for_sector(self, sector):
         """Apply saved player deltas that fall inside a sector."""
@@ -120,14 +168,12 @@ class Model(object):
         """
         for candidate in nearby_sectors(sector, pad + 1):
             self.generate_sector(candidate)
+        self.light_new_sectors()
 
     def _generate_column(self, x, z):
         """Generate one vertical column of terrain (Minecraft 1.0-inspired)."""
-        from .config import SEA_LEVEL, WORLD_HEIGHT
-        from .terrain import is_bedrock, ore_for
-
         height = terrain_height(x, z)
-        self._column_height[(x, z)] = height
+        self._column_height[(x, z)] = max(height, self._early_height.pop((x, z), 0))
         min_y = 0
         max_y = WORLD_HEIGHT - 1
 
@@ -200,8 +246,16 @@ class Model(object):
 
     def exposed(self, position):
         """Return whether at least one face of a block can be seen."""
-        block_id = self.world[position]
-        return any(self._face_visible(position, block_id, face) for face in FACES)
+        world, opaque = self.world, blocks.OPAQUE
+        block_id = world[position]
+        x, y, z = position
+        # Runs for every block of a new sector, so it avoids extra calls.
+        for dx, dy, dz in FACES:
+            neighbor = world.get((x + dx, y + dy, z + dz))
+            if neighbor not in opaque and (
+                    neighbor != block_id or not blocks.hides_own_faces(block_id)):
+                return True
+        return False
 
     def _face_visible(self, position, block_id, face):
         neighbor = self.world.get(
@@ -223,22 +277,24 @@ class Model(object):
         if position in self.world:
             self.remove_block(position, immediate, track=track)
         self.world[position] = block_id
-        self.sectors.setdefault(sectorize(position), []).append(position)
+        sector = sectorize(position)
+        self.sectors.setdefault(sector, []).append(position)
         x, y, z = position
-        ch = self._column_height.get((x, z))
-        if ch is None or (y > ch and blocks.is_solid(block_id)):
-            self._column_height[(x, z)] = y
+        heights = self._column_height if sector in self.generated_sectors else self._early_height
+        old_height = new_height = heights.get((x, z), 0)
+        if y > old_height and blocks.opacity(block_id) > 0:
+            heights[(x, z)] = new_height = y
         if blocks.luminous(block_id) > 0:
             self._luminous_sources.add(position)
-        if immediate:
-            self._invalidate_light_around(position)
+        if not immediate and sector in self._lit_sectors:
+            self._spilled.append((position, old_height, new_height))
         if track:
             self.deltas[position] = block_id
         if immediate:
             if self.exposed(position):
                 self.show_block(position)
             self.check_neighbors(position)
-            self._refresh_light_neighbors(position)
+            self._relight(position, old_height, new_height)
 
     def remove_block(self, position, immediate=True, track=None):
         """Remove the block at ``position`` from the world."""
@@ -252,18 +308,15 @@ class Model(object):
         if sector_blocks is not None and position in sector_blocks:
             sector_blocks.remove(position)
         x, y, z = position
-        if self._column_height.get((x, z)) == y:
-            # recompute column height
-            new_h = 0
-            for yy in xrange(y - 1, -1, -1):
-                bid = self.world.get((x, yy, z))
-                if bid is not None and blocks.is_solid(bid):
-                    new_h = yy
-                    break
-            self._column_height[(x, z)] = new_h
+        old_height = new_height = self._column_height.get((x, z), 0)
+        if old_height == y:
+            new_height = y - 1
+            while new_height > 0 and not blocks.opacity(self.world.get((x, new_height, z))):
+                new_height -= 1
+            self._column_height[(x, z)] = new_height
         self._luminous_sources.discard(position)
-        if immediate:
-            self._invalidate_light_around(position)
+        if not immediate and sector in self._lit_sectors:
+            self._spilled.append((position, old_height, new_height))
         if track:
             self.deltas[position] = blocks.AIR
         if track:
@@ -272,7 +325,7 @@ class Model(object):
             if position in self.shown:
                 self.hide_block(position)
             self.check_neighbors(position)
-            self._refresh_light_neighbors(position)
+            self._relight(position, old_height, new_height)
 
     def check_neighbors(self, position):
         """Refresh the visual state of the six neighboring blocks."""
@@ -300,91 +353,33 @@ class Model(object):
         return state
 
     # ------------------------------------------------------------------
-    # Lighting (simple)
+    # Lighting
     # ------------------------------------------------------------------
 
-    def _invalidate_light_around(self, position, radius=8):
-        x, y, z = position
-        # cheap invalidation: clear cache in radius cube
-        cache = self._light_cache
-        for dx in xrange(-radius, radius + 1):
-            for dy in xrange(-radius, radius + 1):
-                for dz in xrange(-radius, radius + 1):
-                    cache.pop((x + dx, y + dy, z + dz), None)
-
-    def _sky_light(self, position):
-        x, y, z = position
-        h = self._column_height.get((x, z))
-        if h is None:
-            return 15
-        if y > h:
-            return 15
-        # Soften shadows near open sky instead of going straight to black.
-        for d in xrange(1, 5):
-            for dx, dz in ((d, 0), (-d, 0), (0, d), (0, -d), (d, d), (d, -d), (-d, d), (-d, -d)):
-                near = self._column_height.get((x + dx, z + dz))
-                if near is not None and y > near:
-                    return 14 - 2 * d
-        return 2
-
     def open_sky(self, position):
-        """Return whether nothing solid is above ``position``."""
+        """Return whether nothing above ``position`` blocks the sun."""
         x, y, z = position
         height = self._column_height.get((x, z))
         return height is None or y > height
 
-    def _block_light(self, position):
-        # local sampling around luminous sources; cheap bounded check
+    def _relight(self, position, old_height, new_height):
+        """Update light after an edit and rebuild the meshes it touches."""
+        changed = self.light.update(position, old_height, new_height)
+        shown = self.shown
+        near, far = set(), set()
         x, y, z = position
-        best = 0
-        # Check nearby source positions only (fast when few sources)
-        for sx, sy, sz in self._luminous_sources:
-            dx = abs(sx - x)
-            dy = abs(sy - y)
-            dz = abs(sz - z)
-            dist = dx + dy + dz
-            if dist > 14:
-                continue
-            lum = blocks.luminous(self.world.get((sx, sy, sz), blocks.AIR))
-            val = lum - dist
-            if val > best:
-                best = val
-                if best >= 15:
-                    return 15
-        return max(0, min(15, best))
-
-    def get_light(self, position):
-        pos = tuple(position)
-        cached = self._light_cache.get(pos)
-        if cached is not None:
-            return cached
-        val = max(self._sky_light(pos), self._block_light(pos))
-        self._light_cache[pos] = val
-        return val
-
-    def light_for_face(self, position, normal):
-        # sample the air/block cell the face points into
-        x, y, z = position
-        nx, ny, nz = normal
-        return self.get_light((x + nx, y + ny, z + nz))
-
-    def _refresh_light_neighbors(self, position, radius=4):
-        # Refresh rendered blocks so lighting updates.
-        x, y, z = position
-        for dx in xrange(-radius, radius + 1):
-            for dy in xrange(-radius, radius + 1):
-                for dz in xrange(-radius, radius + 1):
-                    pos = (x + dx, y + dy, z + dz)
-                    if pos in self.shown:
-                        block_id = self.world.get(pos)
-                        if block_id is None:
-                            continue
-                        self._hide_block(pos)
-                        if self.exposed(pos):
-                            self.shown[pos] = block_id
-                            self._show_block(pos, block_id)
-                        else:
-                            self.shown.pop(pos, None)
+        for cx, cy, cz in changed:
+            # Blocks next to the edit are rebuilt now, the rest over some frames.
+            group = near if abs(cx - x) + abs(cy - y) + abs(cz - z) <= 3 else far
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        cell = (cx + dx, cy + dy, cz + dz)
+                        if cell in shown:
+                            group.add(cell)
+        for cell in near:
+            self._sync_block(cell)
+        self.queue.extend(far - near)
 
     # ------------------------------------------------------------------
     # Rendering
@@ -397,7 +392,7 @@ class Model(object):
         if immediate:
             self._show_block(position, block_id)
         else:
-            self._enqueue(self._show_block, position, block_id)
+            self.queue.append(position)
 
     def _face_shade(self, normal):
         if normal == (0, 1, 0):
@@ -408,7 +403,16 @@ class Model(object):
             return 0.8
         return 0.7
 
+    def _sync_block(self, position):
+        """Rebuild or remove a block's mesh according to ``shown``."""
+        block_id = self.shown.get(position)
+        if block_id is None:
+            self._hide_block(position)
+        else:
+            self._show_block(position, block_id)
+
     def _show_block(self, position, block_id):
+        self._hide_block(position)
         texture = blocks.texture(block_id)
         if texture is None:
             return
@@ -426,12 +430,11 @@ class Model(object):
                 # The stick's top is the 2x2 pixel square below its tip.
                 a, b, c, d = u0 + 7 * du, v0 + 8 * dv, u0 + 9 * du, v0 + 10 * dv
                 tex = list(texture[:8]) * 4 + [a, b, c, b, c, d, a, d]
-                c = 255
             else:
                 vertices = cross_vertices(x, y, z)
                 tex = list(texture[:8]) * 4
-                c = int(255 * self._brightness(self.get_light(position)))
-            colors = [c, c, c, 255] * (len(vertices) // 3)
+            colors = self._vertex_light(self.light.block_at(position), self.light.sky_at(position),
+                                        1.0) * (len(vertices) // 3)
         batch = self.translucent_batch if block_id == blocks.WATER else self.batch
         self._shown[position] = batch.add(
             len(vertices) // 3,
@@ -443,8 +446,47 @@ class Model(object):
         )
 
     @staticmethod
-    def _brightness(light):
-        return 0.25 + 0.75 * (light / 15.0)
+    def _vertex_light(block, sky, shade):
+        """Pack light into a vertex color, as the world shader expects it."""
+        return [int(block * 17), int(sky * 17), int(shade * 255), 255]
+
+    def _face_colors(self, position, index, shade, smooth):
+        """Return the light of a face's four corners and how open each one is."""
+        x, y, z = position
+        nx, ny, nz = FACES[index]
+        light = self.light
+        front = (x + nx, y + ny, z + nz)
+        block, sky = light.block_at(front), light.sky_at(front)
+        if not smooth:
+            return [self._vertex_light(block, sky, shade)] * 4, (0, 0, 0, 0)
+        world, opaque = self.world, blocks.OPAQUE
+        samples = {}
+        colors, closed = [], []
+        for corner in FACE_CORNERS[index]:
+            total_block, total_sky, count, walls = block, sky, 1, 0
+            for offset in corner:
+                if walls == 2 and offset is corner[2]:
+                    # The corner cell is hidden behind both sides.
+                    walls = 3
+                    break
+                sample = samples.get(offset)
+                if sample is None:
+                    cell = (x + offset[0], y + offset[1], z + offset[2])
+                    if world.get(cell) in opaque:
+                        sample = False
+                    else:
+                        sample = (light.block_at(cell), light.sky_at(cell))
+                    samples[offset] = sample
+                if sample is False:
+                    walls += 1
+                else:
+                    total_block += sample[0]
+                    total_sky += sample[1]
+                    count += 1
+            colors.append(self._vertex_light(total_block / count, total_sky / count,
+                                             shade * CORNER_SHADE[walls]))
+            closed.append(walls)
+        return colors, closed
 
     def _cube_mesh(self, position, block_id, texture):
         """Return vertices, texture coordinates and colors of the visible faces."""
@@ -457,11 +499,14 @@ class Model(object):
         for i, face in enumerate(FACES):
             if not self._face_visible(position, block_id, face):
                 continue
-            vertices += cube[i * 12:i * 12 + 12]
-            tex += texture[i * 8:i * 8 + 8]
-            shade = self._face_shade(face) * self._brightness(self.light_for_face(position, face))
-            c = int(max(0, min(255, shade * 255)))
-            colors += [c, c, c, 255] * 4
+            corners, closed = self._face_colors(
+                position, i, self._face_shade(face), not blocks.is_liquid(block_id))
+            # Split the quad along the diagonal that keeps corner shadows even.
+            first = 1 if closed[0] + closed[2] > closed[1] + closed[3] else 0
+            for v in (first, first + 1, first + 2, (first + 3) % 4):
+                vertices += cube[i * 12 + v * 3:i * 12 + v * 3 + 3]
+                tex += texture[i * 8 + v * 2:i * 8 + v * 2 + 2]
+                colors += corners[v]
         return vertices, tex, colors
 
     def hide_block(self, position, immediate=True):
@@ -470,7 +515,7 @@ class Model(object):
         if immediate:
             self._hide_block(position)
         else:
-            self._enqueue(self._hide_block, position)
+            self.queue.append(position)
 
     def _hide_block(self, position):
         shown = self._shown.pop(position, None)
@@ -503,20 +548,13 @@ class Model(object):
     # Queue
     # ------------------------------------------------------------------
 
-    def _enqueue(self, func, *args):
-        self.queue.append((func, args))
-
-    def _dequeue(self):
-        func, args = self.queue.popleft()
-        func(*args)
-
     def process_queue(self):
         """Process queued work with a small per-frame time budget."""
         start = time.perf_counter()
         while self.queue and time.perf_counter() - start < 1.0 / TICKS_PER_SEC:
-            self._dequeue()
+            self._sync_block(self.queue.popleft())
 
     def process_entire_queue(self):
         """Process all queued work without a time budget."""
         while self.queue:
-            self._dequeue()
+            self._sync_block(self.queue.popleft())

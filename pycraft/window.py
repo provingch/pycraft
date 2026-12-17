@@ -8,7 +8,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, entities, items, renderer, storage
+from . import assets, blocks, entities, items, renderer, shader, sky, storage
 from .config import (
     DAY_LENGTH_SECONDS,
     FACES,
@@ -254,13 +254,15 @@ class Window(pyglet.window.Window):
             # Generate every sector, then show the ones inside the radius.
             self.panorama_tasks = (
                 [(self.panorama.show_sector, s) for s in nearby_sectors((0, 0, 0), PANORAMA_RADIUS)] +
+                [(self.panorama.light_new_sectors, 1)
+                 for _ in nearby_sectors((0, 0, 0), PANORAMA_RADIUS + 1)] +
                 [(self.panorama.generate_sector, s)
                  for s in nearby_sectors((0, 0, 0), PANORAMA_RADIUS + 1)])
             self.panorama_position = (0, max(SEA_LEVEL, terrain_height(0, 0)) + 14, 0)
             self.panorama_angle = random.uniform(0, 360)
         if self.panorama_tasks:
-            task, sector = self.panorama_tasks.pop()
-            task(sector)
+            task, argument = self.panorama_tasks.pop()
+            task(argument)
         else:
             self.panorama.process_queue()
         self.panorama_angle = (self.panorama_angle + dt * 4) % 360
@@ -275,8 +277,8 @@ class Window(pyglet.window.Window):
         self.clear()
         renderer.set_3d(self.width, self.height, (self.panorama_angle, -18),
                         self.panorama_position, pad=PANORAMA_RADIUS)
-        renderer.draw_world(self.panorama)
-        renderer.draw_translucent(self.panorama)
+        renderer.draw_world(self.panorama, 1.0)
+        renderer.draw_translucent(self.panorama, 1.0)
         self.gui.begin()
         return True
 
@@ -883,7 +885,9 @@ class Window(pyglet.window.Window):
 
     def _light_at(self, position):
         """Return the brightness (0-1) at a float position."""
-        return self.model._brightness(self.model.get_light(normalize(position)))
+        cell, light = normalize(position), self.model.light
+        return shader.brightness(light.block_at(cell), light.sky_at(cell),
+                                 sky.daylight(self.time_of_day))
 
     def _draw_dropped_items(self):
         for item in self.dropped_items:
@@ -1437,9 +1441,7 @@ class Window(pyglet.window.Window):
     # ------------------------------------------------------------------
 
     def _is_dark_enough_to_spawn(self):
-        # Spawn when night-ish. Torches raise local light.
-        daylight = max(0.0, math.cos((self.time_of_day - 0.25) * math.pi * 2.0))
-        return daylight < 0.2
+        return sky.daylight(self.time_of_day) < 0.3
 
     def _in_sunlight(self, mob):
         """Return whether daylight burns a mob: outdoors and not in water."""
@@ -1448,22 +1450,6 @@ class Window(pyglet.window.Window):
         x, y, z = mob['pos']
         feet = normalize((x, y + 0.5, z))
         return self.model.open_sky(feet) and self.model.world.get(feet) != blocks.WATER
-
-    def _local_light_at(self, pos):
-        x, y, z = (int(round(v)) for v in pos)
-        light = 0
-        for dx in range(-7, 8):
-            for dy in range(-4, 5):
-                for dz in range(-7, 8):
-                    bid = self.model.world.get((x + dx, y + dy, z + dz))
-                    if bid is None:
-                        continue
-                    lum = blocks.luminous(bid)
-                    if lum > 0:
-                        # rough distance attenuation
-                        dist = abs(dx) + abs(dy) + abs(dz)
-                        light = max(light, max(0, lum - dist // 2))
-        return light
 
     def _find_spawn_position(self):
         px, py, pz = self.position
@@ -1483,7 +1469,7 @@ class Window(pyglet.window.Window):
                 continue
             spawn = (float(x), y - 0.5, float(z))
             dist = math.sqrt((spawn[0]-px)**2 + (spawn[2]-pz)**2)
-            if 4 <= dist <= 16 and self._local_light_at(spawn) < 7:
+            if 4 <= dist <= 16 and self.model.light.block_at((x, y, z)) < 8:
                 return spawn
         return None
 
@@ -1722,11 +1708,13 @@ class Window(pyglet.window.Window):
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
         )
-        renderer.draw_world(self.model)
+        daylight = sky.daylight(self.time_of_day)
+        sky.draw(self.gui, self.time_of_day, self.position)
+        renderer.draw_world(self.model, daylight)
         if self.is_survival:
             self._draw_mobs()
             self._draw_dropped_items()
-        renderer.draw_translucent(self.model)
+        renderer.draw_translucent(self.model, daylight)
 
         vector = self.get_sight_vector()
         focused, _ = self.model.hit_test(self.position, vector)

@@ -39,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Minecraft 1.0-style title screen with a rotating world, splash texts, world list, world creation (name, seed, mode), deletion, options and loading screens.
 - Render distance, sensitivity and view bobbing are remembered.
 - Textured zombies and skeletons with walking animation, textured hand, held items with arm swing, and dropped items drawn as the real block or item.
+- Real light propagation: sunlight and torches spread block by block and are stopped by walls, with smooth lighting and corner shadows.
+- The world darkens at night, with sun, moon and stars in the sky; torches give a warm light.
 
 ### Changed
 - `--seed` and `--mode` skip the title screen; without them the game starts on it.

@@ -5,6 +5,7 @@ import math
 import pyglet
 from pyglet.gl import *
 
+from . import shader, sky
 from .config import SECTOR_SIZE
 from .geometry import cube_vertices
 
@@ -37,33 +38,8 @@ def apply_fog_for_render_distance(pad):
     glFogf(GL_FOG_END, far)
 
 
-def _sky_color_for_time(time_of_day):
-    # 0=dawn, 0.25=noon, 0.5=dusk, 0.75=midnight
-    t = time_of_day % 1.0
-    # daylight factor: 1 at noon, 0 at midnight
-    daylight = max(0.0, math.cos((t - 0.25) * math.pi * 2.0))
-    # smooth
-    daylight = daylight * daylight
-    day = (0.5, 0.69, 1.0)
-    night = (0.01, 0.01, 0.05)
-    dusk = (0.8, 0.45, 0.25)
-    # blend dusk near sunrise/sunset
-    dusk_factor = max(0.0, 1.0 - abs(daylight - 0.25) * 4.0) * (1.0 - abs(t - 0.75) * 2.0)
-    dusk_factor = max(0.0, min(1.0, dusk_factor))
-    r = night[0] + (day[0] - night[0]) * daylight
-    g = night[1] + (day[1] - night[1]) * daylight
-    b = night[2] + (day[2] - night[2]) * daylight
-    # add dusk tint
-    dawn_dusk = max(0.0, 1.0 - abs(t - 0.0) * 8.0) + max(0.0, 1.0 - abs(t - 0.5) * 8.0)
-    dawn_dusk = max(0.0, min(1.0, dawn_dusk)) * 0.6
-    r = r + (dusk[0] - r) * dawn_dusk
-    g = g + (dusk[1] - g) * dawn_dusk
-    b = b + (dusk[2] - b) * dawn_dusk
-    return r, g, b
-
-
 def apply_sky_for_time(time_of_day):
-    r, g, b = _sky_color_for_time(time_of_day)
+    r, g, b = sky.sky_color(time_of_day)
     glClearColor(r, g, b, 1)
     glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
 
@@ -130,22 +106,26 @@ def set_3d(width, height, rotation, position, pad,
     glTranslatef(-x, -y, -z)
 
 
-def draw_world(model):
+def draw_world(model, daylight):
     """Draw opaque blocks; transparent texels (leaves, plants) are cut out."""
     glColor3d(1, 1, 1)
     glEnable(GL_ALPHA_TEST)
+    shader.begin(daylight)
     model.batch.draw()
+    shader.end()
     glDisable(GL_ALPHA_TEST)
 
 
-def draw_translucent(model):
+def draw_translucent(model, daylight):
     """Draw water blended over the rest of the scene."""
     glColor3d(1, 1, 1)
     glEnable(GL_BLEND)
     glDepthMask(GL_FALSE)
     # The surface must also be visible from underwater.
     glDisable(GL_CULL_FACE)
+    shader.begin(daylight)
     model.translucent_batch.draw()
+    shader.end()
     glEnable(GL_CULL_FACE)
     glDepthMask(GL_TRUE)
     glDisable(GL_BLEND)

@@ -175,6 +175,9 @@ for _bid, (_lvl, _kind) in _AXE_BLOCKS.items():
     BLOCKS[_bid]["min_tool_kind"] = _kind
     BLOCKS[_bid]["preferred_tool"] = _kind
 
+# Blocks that completely hide what is behind them, for quick lookups.
+OPAQUE = {bid for bid, b in BLOCKS.items() if b["solid"] and not b["transparent"]}
+
 # Default hotbar contents.
 INVENTORY = [BRICK, GRASS, SAND, STONE, OAK_LOG, OAK_PLANKS, GLASS, COBBLESTONE, DIRT]
 
@@ -195,6 +198,10 @@ def register_block(block_id, name, texture, solid=True, breakable=True):
         "luminous": 0,
         "item": False,
     }
+    if solid:
+        OPAQUE.add(block_id)
+    else:
+        OPAQUE.discard(block_id)
 
 
 def texture(block_id):
@@ -236,6 +243,17 @@ def shape(block_id):
     return "cube" if not block else block.get("shape", "cube")
 
 
+def opacity(block_id):
+    """Return how many light levels a block absorbs (15 stops all light)."""
+    if block_id is None:
+        return 0
+    if is_opaque(block_id):
+        return 15
+    if block_id == LEAVES:
+        return 1
+    return 3 if block_id in (WATER, ICE) else 0
+
+
 def is_liquid(block_id):
     """Return whether a block is water or lava."""
     return block_id in (WATER, LAVA)
@@ -243,8 +261,7 @@ def is_liquid(block_id):
 
 def is_opaque(block_id):
     """Return whether a block completely hides the faces behind it."""
-    block = BLOCKS.get(block_id)
-    return bool(block) and block.get("solid", False) and not block.get("transparent", False)
+    return block_id in OPAQUE
 
 
 def hides_own_faces(block_id):

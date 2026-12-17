@@ -2,6 +2,7 @@
 
 import math
 
+from . import blocks
 from .config import SEA_LEVEL, SEED, WORLD_HEIGHT
 from .utils import xrange
 
@@ -76,8 +77,6 @@ def is_bedrock(x, y, z):
 
 def ore_for(x, y, z, stone_y):
     """Return an ore block ID or None based on 1.0-like ranges."""
-    from . import blocks
-
     n = _hash(x, y, z, 99)
     chance = n % 1000
     # Diamond/redstone: 0-15
