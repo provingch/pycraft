@@ -1,55 +1,91 @@
-# PyCraft
+<p align="center">
+  <img src="docs/logo.png" alt="PyCraft logo: the Python logo built out of blocks" width="220">
+</p>
 
-A voxel/Minecraft-like game built with Python, pyglet 1.x and numpy.
+<h1 align="center">PyCraft</h1>
 
-Features:
-- Infinite procedural terrain with biomes, caves, ravines, ores, water and trees
-- Creative and survival modes, crafting, furnaces, chests, tools and hostile mobs
-- Doors, stairs, slabs, fences, ladders and beds that keep their orientation
-- Minecraft 1.0-style title screen, world list, options and inventory
-- Textures, font and GUI read from your own Minecraft jar (none are shipped)
-- Several saved worlds, each with its own seed
+<p align="center">
+  A Minecraft 1.0-style voxel game written in Python with pyglet and numpy.
+</p>
 
-## Run
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#minecraft-textures">Textures</a> ·
+  <a href="#development">Development</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-Use a virtual environment so nothing is installed system-wide:
+## Features
+
+- **World:** endless terrain from a seed, with biomes, caves, ravines, ores,
+  lakes, trees and plants.
+- **Building:** over 100 blocks, including doors, stairs, slabs, fences, glass
+  panes and ladders that keep their orientation. Sand and gravel fall.
+- **Survival:** health, hunger, mining with the right tool, crafting, smelting,
+  chests, and beds that skip the night.
+- **Creative:** flight, instant mining and every block and item at hand.
+- **Monsters:** zombies and skeletons appear wherever it is dark.
+- **Light:** sunlight and torches spread block by block, with a 20-minute day.
+- **Saved worlds:** as many as you want, each with its own seed and mode.
+
+Not there yet: animals, flowing water, farming, redstone, enchanting, the
+Nether, sound and multiplayer.
+
+## Quick start
+
+You need Python 3 and a graphics driver with OpenGL 2.1 or later.
 
 ```bash
+git clone https://github.com/provingch/pycraft.git
+cd pycraft
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python main.py
 ```
 
-The game opens on the title screen. `--mode survival` or `--seed 5` go straight
-into a world, and `--no-jar` uses the bundled `texture.png`.
+| Option | Effect |
+|---|---|
+| `--seed 5` | Skip the title screen and play the world with that seed |
+| `--mode survival` | Skip the title screen and play in `survival` or `creative` |
+| `--no-jar` | Use the bundled `texture.png` instead of Minecraft's textures |
 
 ## Minecraft textures
 
-On first run the game looks for installed Minecraft versions and asks which jar
-to use. You can also set it in `.pycraft_config.json`:
+PyCraft doesn't include any Minecraft files. If you own the game, it reads the
+textures, font and interface from your installed copy while it runs.
+
+The first time you start it from a terminal, it lists the versions it finds and
+asks which one to use. To choose another one later, edit `.pycraft_config.json`:
 
 ```json
 {"minecraft_jar": "/path/to/version.jar"}
 ```
 
+Without a jar, the game still works with simple textures, and many blocks look
+alike.
+
 ## Controls
 
-- `WASD`: move
-- `Space`: jump
-- `Shift`: sprint
-- `Tab`: toggle fly mode (creative)
-- `E`: inventory
-- `1`-`9` or mouse wheel: select hotbar slot
-- `F3`: debug information
-- `F5`: save
-- `V`: unlock/lock mouse
-- `Esc`: pause menu
-- Left click: break block
-- Right click: place block, eat, open doors and gates, sleep in a bed, or use a
-  crafting table, furnace or chest
-- Walk into a ladder to climb it
+| Key | Action |
+|---|---|
+| `W` `A` `S` `D` | Move; walk into a ladder to climb it |
+| Mouse | Look around |
+| Left click | Break a block or attack |
+| Right click | Place a block, eat, or use a door, bed, chest, furnace or crafting table |
+| `Space` | Jump |
+| `Shift` | Sprint |
+| `Tab` | Fly (creative only) |
+| `E` | Inventory |
+| `1`-`9`, mouse wheel | Choose a hotbar slot |
+| `Esc` | Pause menu; also saves the world |
+| `F3` | Debug information |
+| `F5` | Save |
+| `V` | Release or capture the mouse |
 
-## Project layout
+## Development
+
+### Project layout
 
 ```text
 main.py            Entry point
@@ -70,7 +106,7 @@ pycraft/
   renderer.py      OpenGL setup and 3D drawing
   assets.py        Block atlas built from the Minecraft jar
   gui.py           2D drawing: font, sprites, buttons and item icons
-  entities.py      Mobs, dropped items and the player's hand
+  entities.py      Mobs, dropped items, falling blocks and the player's hand
   hud.py           Crosshair, hotbar, health and hunger
   inventory_ui.py  Inventory, crafting, furnace, chest and creative screens
   menu.py          Title, world, options and pause screens
@@ -81,34 +117,33 @@ pycraft/
   sky.py           Daylight, sky colors, sun, moon and stars
   storage.py       Saved worlds
   window.py        Input, movement and game loop
+docs/logo.png      Project logo
 texture.png        Fallback texture atlas (4x4 layout)
 ```
 
-## Adding blocks
+### Adding a block
 
-The world stores a block ID (up to 255) and a state byte per cell, not textures. Add a block in `pycraft/blocks.py`:
+Each cell of the world stores a block ID (up to 255) and one byte of state. To
+add a block:
 
-```python
-MARBLE = 192
+1. Name its texture at the end of `EXTRA_TEXTURES` in `pycraft/assets.py`. The
+   name is the one of the file inside the jar:
 
-register_block(
-    MARBLE,
-    'Marble',
-    tex_coords((1, 1), (1, 1), (1, 1)),  # top, bottom, side
-    solid=True,
-    breakable=True,
-)
-```
+   ```python
+   EXTRA_TEXTURES['calcite'] = ([], None)  # older file names, tint
+   ```
 
-Add it to the hotbar with:
+2. Define it in `pycraft/blocks.py`, next to the other blocks:
 
-```python
-INVENTORY = [BRICK, GRASS, SAND, STONE, MARBLE]
-```
+   ```python
+   MARBLE = 192
+   _def(MARBLE, "Marble", (slot("calcite"),) * 3, hardness=1.5)  # top, bottom, side
+   ```
 
-`texture.png` is the texture atlas. Its original layout is a 4x4 grid, so
-`tex_coords((x, y), ...)` selects a tile from that grid.
+It then shows up in the creative inventory. Recipes go in `pycraft/recipes.py`.
 
-## Textures
+## Credits
 
-To change the atlas, edit `TEXTURE_PATH` in `pycraft/config.py`.
+PyCraft is a fan project, not affiliated with Mojang, Microsoft or the Python
+Software Foundation. Minecraft is a trademark of Mojang, and the Python logo is
+a trademark of the Python Software Foundation.
