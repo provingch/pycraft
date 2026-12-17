@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Scrollable creative palette with hotbar access, mouse wheel slot selection and `F3` debug info.
 - Minecraft 1.0-style title screen with a rotating world, splash texts, world list, world creation (name, seed, mode), deletion, options and loading screens.
 - Render distance, sensitivity and view bobbing are remembered.
+- Textured zombies and skeletons with walking animation, textured hand, held items with arm swing, and dropped items drawn as the real block or item.
 
 ### Changed
 - `--seed` and `--mode` skip the title screen; without them the game starts on it.
@@ -62,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Opening a menu with a movement key held no longer leaves the player walking.
 - Closing the window saves the world; if saving fails, the game asks before quitting.
 - A damaged save is reported instead of being replaced by a new world.
+- Mobs are aligned with the block grid, no longer pass through walls, and hop over one-block steps.
 
 ## [0.1.0] - 2026-12-15
 

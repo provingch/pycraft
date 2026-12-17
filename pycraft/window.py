@@ -8,7 +8,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, items, renderer, storage
+from . import assets, blocks, entities, items, renderer, storage
 from .config import (
     DAY_LENGTH_SECONDS,
     FACES,
@@ -32,7 +32,7 @@ from .inventory_ui import InventoryUI
 from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
 from .model import Model
 from .terrain import set_seed, terrain_height
-from .utils import nearby_sectors, xrange
+from .utils import nearby_sectors, normalize, xrange
 
 # Mouse sensitivity choices, in percent.
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
@@ -143,6 +143,8 @@ class Window(pyglet.window.Window):
         self.bob_phase = 0.0
         self.bob_amount = 0.0
         self.sprinting = False
+        # Arm swing progress, from 1 (just started) down to 0.
+        self.swing = 0.0
 
     # ------------------------------------------------------------------
     # Screens and worlds
@@ -500,7 +502,10 @@ class Window(pyglet.window.Window):
             self._update(dt / m)
 
         self.item_name_timer = max(0.0, self.item_name_timer - dt)
+        self.swing = max(0.0, self.swing - dt * 4)
         self._tick_mining(dt)
+        if self.mining_pos is not None and self.swing <= 0:
+            self.swing = 1.0
         self._tick_furnaces(dt)
         self._tick_mobs(dt)
         self._tick_dropped_items(dt)
@@ -709,7 +714,7 @@ class Window(pyglet.window.Window):
             drop = items.make_stack(items.RAW_PORKCHOP, 1, kind='item')
             if mob.get('kind') == 'skeleton':
                 drop = items.make_stack(items.COAL, 1, kind='item')
-            self._spawn_dropped_item((int(mob['pos'][0]), int(mob['pos'][1]), int(mob['pos'][2])), drop)
+            self._spawn_dropped_item((mob['pos'][0], mob['pos'][1] + 0.5, mob['pos'][2]), drop)
 
     def on_mouse_press(self, x, y, button, modifiers):
         if self.menu_screen is not None:
@@ -725,6 +730,7 @@ class Window(pyglet.window.Window):
             self.set_exclusive_mouse(True)
             return
 
+        self.swing = 1.0
         vector = self.get_sight_vector()
         block, previous = self.model.hit_test(self.position, vector)
 
@@ -829,7 +835,7 @@ class Window(pyglet.window.Window):
         if not stack:
             return
         self.dropped_items.append({
-            'pos': [position[0] + 0.5, position[1] + 0.5, position[2] + 0.5],
+            'pos': [float(v) for v in position],
             'stack': stack,
             'age': 0.0,
             'bob': random.random() * math.pi * 2,
@@ -856,23 +862,13 @@ class Window(pyglet.window.Window):
             if item['age'] > 300:
                 self.dropped_items.remove(item)
 
+    def _light_at(self, position):
+        """Return the brightness (0-1) at a float position."""
+        return self.model._brightness(self.model.get_light(normalize(position)))
+
     def _draw_dropped_items(self):
-        if not self.dropped_items:
-            return
-        from pyglet.gl import (
-            GL_QUADS, glBegin, glEnd, glColor3f, glVertex3f,
-        )
         for item in self.dropped_items:
-            x, y, z = item['pos']
-            y += math.sin(item['bob']) * 0.1
-            s = 0.18
-            glColor3f(0.9, 0.8, 0.3)
-            glBegin(GL_QUADS)
-            glVertex3f(x - s, y - s, z); glVertex3f(x + s, y - s, z)
-            glVertex3f(x + s, y + s, z); glVertex3f(x - s, y + s, z)
-            glVertex3f(x - s, y, z - s); glVertex3f(x + s, y, z - s)
-            glVertex3f(x + s, y, z + s); glVertex3f(x - s, y, z + s)
-            glEnd()
+            entities.draw_dropped_item(self.gui, item, self._light_at(item['pos']))
 
     def _give_drop(self, drop):
         # drop can be block id, item id int (legacy), or dict stack spec.
@@ -1458,7 +1454,7 @@ class Window(pyglet.window.Window):
                 continue
             if abs(y - py) > 8:
                 continue
-            spawn = (float(x) + 0.5, float(y), float(z) + 0.5)
+            spawn = (float(x), y - 0.5, float(z))
             dist = math.sqrt((spawn[0]-px)**2 + (spawn[2]-pz)**2)
             if 4 <= dist <= 16 and self._local_light_at(spawn) < 7:
                 return spawn
@@ -1481,36 +1477,33 @@ class Window(pyglet.window.Window):
         })
 
     def _mob_collide(self, pos, vel_y, dt):
+        """Apply gravity and walls. Blocks are centered on integer positions."""
         x, y, z = pos
-        # gravity
-        vel_y -= 20.0 * dt
-        vel_y = max(vel_y, -50)
-        y += vel_y * dt
-        # ground collision
-        bx, bz = int(math.floor(x)), int(math.floor(z))
-        by = int(math.floor(y - 0.01))
-        ground = None
-        for yy in range(by, by - 3, -1):
-            bid = self.model.world.get((bx, yy, bz))
-            if bid is not None and blocks.is_solid(bid):
-                ground = yy + 1
-                break
-        if ground is not None and y < ground:
-            y = ground
-            vel_y = 0.0
-        # simple wall collision
-        for ox, oz in ((0.3,0),( -0.3,0),(0,0.3),(0,-0.3)):
-            ix = int(math.floor(x + ox))
-            iz = int(math.floor(z + oz))
-            iy = int(math.floor(y))
-            bid = self.model.world.get((ix, iy, iz))
-            bid2 = self.model.world.get((ix, iy + 1, iz))
-            if (bid is not None and blocks.is_solid(bid)) or (bid2 is not None and blocks.is_solid(bid2)):
-                if abs(ox) > abs(oz):
-                    x = math.floor(x + ox) - ox + (0.01 if ox > 0 else -0.01)
-                else:
-                    z = math.floor(z + oz) - oz + (0.01 if oz > 0 else -0.01)
-        return [x, y, z], vel_y
+        solid = self.model.is_solid_at
+        # Walls: push out of blocks at leg and head height.
+        blocked = False
+        feet = int(round(y + 0.01))
+        if y > feet - 0.5 + 0.99:
+            feet += 1
+        for ox, oz in ((0.3, 0), (-0.3, 0), (0, 0.3), (0, -0.3)):
+            ix, iz = int(round(x + ox)), int(round(z + oz))
+            if not (solid((ix, feet, iz)) or solid((ix, feet + 1, iz))):
+                continue
+            blocked = True
+            if ox:
+                x = ix - math.copysign(0.5, ox) - ox - math.copysign(0.01, ox)
+            else:
+                z = iz - math.copysign(0.5, oz) - oz - math.copysign(0.01, oz)
+        vel_y = max(vel_y - GRAVITY * dt, -TERMINAL_VELOCITY)
+        new_y = y + vel_y * dt
+        bx, bz = int(round(x)), int(round(z))
+        # Land on the first solid block crossed while falling.
+        for by in range(int(round(y - 0.5)), int(math.floor(new_y - 0.5)) - 1, -1):
+            top = by + 0.5
+            if solid((bx, by, bz)) and new_y < top <= y + 0.01:
+                # Hop over one-block steps.
+                return [x, top, z], JUMP_SPEED * 1.15 if blocked else 0.0
+        return [x, new_y, z], vel_y
 
     def _tick_mobs(self, dt):
         if not self.is_survival or self.is_creative:
@@ -1538,6 +1531,7 @@ class Window(pyglet.window.Window):
                 step = mob.get('speed', 1.3) * dt
                 mob['pos'][0] += (dx / dist) * step
                 mob['pos'][2] += (dz / dist) * step
+                mob['walk'] = mob.get('walk', 0.0) + step
                 mob['yaw'] = math.degrees(math.atan2(dx, dz))
             # physics
             mob['pos'], mob['vel_y'] = self._mob_collide(mob['pos'], mob.get('vel_y', 0.0), dt)
@@ -1547,49 +1541,9 @@ class Window(pyglet.window.Window):
                 self._apply_damage(mob.get('damage', 2))
 
     def _draw_mobs(self):
-        if not self.hostile_mobs:
-            return
-        from pyglet.gl import GL_QUADS, glBegin, glEnd, glColor3f, glVertex3f
         for mob in self.hostile_mobs:
             x, y, z = mob['pos']
-            kind = mob.get('kind', 'zombie')
-            w = 0.35
-            h = 1.8 if kind == 'zombie' else 1.7
-            if kind == 'skeleton':
-                body = (0.75, 0.75, 0.75)
-                head = (0.9, 0.9, 0.9)
-            else:
-                body = (0.2, 0.45, 0.2)
-                head = (0.35, 0.2, 0.2)
-            # body
-            glColor3f(*body)
-            glBegin(GL_QUADS)
-            # front/back
-            glVertex3f(x - w, y, z - w); glVertex3f(x + w, y, z - w)
-            glVertex3f(x + w, y + h*0.7, z - w); glVertex3f(x - w, y + h*0.7, z - w)
-            glVertex3f(x - w, y, z + w); glVertex3f(x + w, y, z + w)
-            glVertex3f(x + w, y + h*0.7, z + w); glVertex3f(x - w, y + h*0.7, z + w)
-            # sides
-            glVertex3f(x - w, y, z - w); glVertex3f(x - w, y, z + w)
-            glVertex3f(x - w, y + h*0.7, z + w); glVertex3f(x - w, y + h*0.7, z - w)
-            glVertex3f(x + w, y, z - w); glVertex3f(x + w, y, z + w)
-            glVertex3f(x + w, y + h*0.7, z + w); glVertex3f(x + w, y + h*0.7, z - w)
-            glEnd()
-            # head
-            hs = 0.25
-            hy0 = y + h*0.7
-            hy1 = y + h
-            glColor3f(*head)
-            glBegin(GL_QUADS)
-            glVertex3f(x - hs, hy0, z - hs); glVertex3f(x + hs, hy0, z - hs)
-            glVertex3f(x + hs, hy1, z - hs); glVertex3f(x - hs, hy1, z - hs)
-            glVertex3f(x - hs, hy0, z + hs); glVertex3f(x + hs, hy0, z + hs)
-            glVertex3f(x + hs, hy1, z + hs); glVertex3f(x - hs, hy1, z + hs)
-            glVertex3f(x - hs, hy0, z - hs); glVertex3f(x - hs, hy0, z + hs)
-            glVertex3f(x - hs, hy1, z + hs); glVertex3f(x - hs, hy1, z - hs)
-            glVertex3f(x + hs, hy0, z - hs); glVertex3f(x + hs, hy0, z + hs)
-            glVertex3f(x + hs, hy1, z + hs); glVertex3f(x + hs, hy1, z - hs)
-            glEnd()
+            entities.draw_mob(self.gui, mob, self._light_at((x, y + 1, z)))
 
     def _craft_recipe(self, grid):
         # Normalize 2x2 to 3x3 for matching.
@@ -1753,13 +1707,8 @@ class Window(pyglet.window.Window):
             if crack is not None:
                 renderer.draw_breaking(self.mining_pos, crack)
         if self.menu_screen is None:
-            held = self.held_stack
-            held_kind = None
-            if items.is_placeable_block(held):
-                held_kind = 'block'
-            elif items.is_tool(held):
-                held_kind = 'tool'
-            renderer.draw_hand(bob_amount, self.bob_phase, held_kind=held_kind)
+            entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
+                               self.swing, self._light_at(self.position))
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""

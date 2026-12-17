@@ -60,6 +60,7 @@ pycraft/
   renderer.py      OpenGL setup and 3D drawing
   assets.py        Block atlas built from the Minecraft jar
   gui.py           2D drawing: font, sprites, buttons and item icons
+  entities.py      Mobs, dropped items and the player's hand
   hud.py           Crosshair, hotbar, health and hunger
   inventory_ui.py  Inventory, crafting, furnace and creative screens
   menu.py          Title, world, options and pause screens

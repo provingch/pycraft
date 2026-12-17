@@ -1,0 +1,214 @@
+"""3D drawing of mobs, dropped items and the player's hand.
+
+Textures come from the Minecraft JAR through ``Gui``. Without it, the same
+boxes are drawn in flat colors.
+"""
+
+import math
+
+import pyglet
+from pyglet.gl import *
+
+from . import blocks
+from .geometry import tex_coord
+
+PIXEL = 1.0 / 16
+SKIN_COLOR = (0.86, 0.65, 0.45)
+FACE_SHADES = (1.0, 0.55, 0.8, 0.8, 0.9, 0.7)
+
+# kind -> texture, limb thickness in pixels, arms raised, (body, head) colors
+MOBS = {
+    'zombie': ('entity/zombie/zombie', 4, True, ((0.2, 0.45, 0.2), (0.35, 0.55, 0.3))),
+    'skeleton': ('entity/skeleton/skeleton', 2, False, ((0.75, 0.75, 0.75), (0.9, 0.9, 0.9))),
+}
+
+
+def _begin(texture):
+    glDisable(GL_CULL_FACE)
+    glEnable(GL_ALPHA_TEST)
+    if texture is not None:
+        glEnable(texture.target)
+        glBindTexture(texture.target, texture.id)
+
+
+def _end(texture):
+    if texture is not None:
+        glDisable(texture.target)
+    glDisable(GL_ALPHA_TEST)
+    glEnable(GL_CULL_FACE)
+    glColor4f(1, 1, 1, 1)
+
+
+def _box_faces(x0, y0, z0, x1, y1, z1):
+    """Return quads for top, bottom, -x, +x, front (+z) and back."""
+    return (
+        (x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0),
+        (x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1),
+        (x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0),
+        (x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1),
+        (x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1),
+        (x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0),
+    )
+
+
+def _draw_faces(faces, uvs, color):
+    """Draw quads; ``uvs`` is a list of (left, bottom, right, top) or None."""
+    vertices, colors, tex = [], [], []
+    for i, face in enumerate(faces):
+        vertices += face
+        colors += [c * FACE_SHADES[i % 6] for c in color] * 4
+        if uvs is not None:
+            u0, v0, u1, v1 = uvs[i]
+            tex += [u0, v0, u1, v0, u1, v1, u0, v1]
+    data = [('v3f', vertices), ('c3f', colors)]
+    if uvs is not None:
+        data.append(('t2f', tex))
+    pyglet.graphics.draw(len(vertices) // 3, GL_QUADS, *data)
+
+
+def _skin_box(texture, u, v, w, h, d, x, y, z, color):
+    """Draw a model part using Minecraft's skin layout. Sizes are in pixels."""
+    uvs = None
+    if texture is not None:
+        tw, th = float(texture.width), float(texture.height)
+        # The texture may sit inside a larger power-of-two image.
+        su, sv = texture.tex_coords[6], texture.tex_coords[7]
+        uvs = [(a / tw * su, (1 - (b + bh) / th) * sv, (a + bw) / tw * su, (1 - b / th) * sv)
+               for a, b, bw, bh in (
+                   (u + d, v, w, d), (u + d + w, v, w, d), (u, v + d, d, h),
+                   (u + d + w, v + d, d, h), (u + d, v + d, w, h), (u + 2 * d + w, v + d, w, h))]
+    faces = _box_faces(*[c * PIXEL for c in (x, y, z, x + w, y + h, z + d)])
+    _draw_faces(faces, uvs, color)
+
+
+def _limb(texture, u, v, size, x, top, angle, color):
+    """Draw an arm or leg hanging from a joint at height ``top``."""
+    glPushMatrix()
+    glTranslatef(x * PIXEL, top * PIXEL, 0)
+    glRotatef(angle, 1, 0, 0)
+    _skin_box(texture, u, v, size, 12, size, -size / 2.0, -12, -size / 2.0, color)
+    glPopMatrix()
+
+
+def draw_mob(gui, mob, light):
+    """Draw a walking mob with its feet at ``mob['pos']``."""
+    path, size, arms_up, (body, head) = MOBS[mob.get('kind', 'zombie')]
+    texture = gui.texture(path)
+    if texture is not None:
+        body = head = (1.0, 1.0, 1.0)
+    body, head = [tuple(c * light for c in color) for color in (body, head)]
+    walk = math.sin(mob.get('walk', 0.0) * 4) * 35
+    x, y, z = mob['pos']
+    _begin(texture)
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    glRotatef(mob['yaw'], 0, 1, 0)
+    _skin_box(texture, 0, 0, 8, 8, 8, -4, 24, -4, head)
+    _skin_box(texture, 16, 16, 8, 12, 4, -4, 12, -2, body)
+    arm_x = 4 + size / 2.0
+    _limb(texture, 40, 16, size, -arm_x, 24, -90 if arms_up else walk, body)
+    _limb(texture, 40, 16, size, arm_x, 24, -90 if arms_up else -walk, body)
+    _limb(texture, 0, 16, size, -2, 12, -walk, body)
+    _limb(texture, 0, 16, size, 2, 12, walk, body)
+    glPopMatrix()
+    _end(texture)
+
+
+def _draw_sprite(left, bottom, right, top, light):
+    """Draw a sprite one pixel thick by stacking copies of it."""
+    layers = 6
+    faces, uvs = [], []
+    for i in range(layers):
+        z = (i / (layers - 1.0) - 0.5) * PIXEL
+        faces.append((-0.5, -0.5, z, 0.5, -0.5, z, 0.5, 0.5, z, -0.5, 0.5, z))
+        uvs.append((left, bottom, right, top))
+    for i, (face, uv) in enumerate(zip(faces, uvs)):
+        shade = light if i in (0, layers - 1) else light * 0.7
+        _draw_faces([face], [uv], (shade,) * 3)
+
+
+def is_flat(stack):
+    """Return whether a stack is drawn as a sprite instead of a cube."""
+    return stack.get('kind') != 'block' or blocks.shape(stack['id']) != 'cube'
+
+
+def draw_stack(gui, stack, light=1.0):
+    """Draw an item in a 1x1x1 space around the origin."""
+    path = gui.item_texture(stack)
+    if path is not None:
+        texture = gui.texture(path)
+        _begin(texture)
+        if texture is None:
+            _draw_faces(_box_faces(-0.1, -0.5, -0.1, 0.1, 0.5, 0.1), None, (0.6 * light, 0.5 * light, 0.3 * light))
+        else:
+            coords = texture.tex_coords
+            _draw_sprite(coords[0], coords[1], coords[6], coords[7], light)
+        _end(texture)
+        return
+    spec = blocks.BLOCKS.get(stack['id'], {}).get('tex_spec')
+    if spec is None:
+        return
+
+    def tile(slot):
+        u0, v0, u1, _, _, v1 = tex_coord(*slot)[:6]
+        return u0, v0, u1, v1
+
+    _begin(gui.atlas)
+    if is_flat(stack):
+        _draw_sprite(*tile(spec[0]), light)
+    else:
+        front = spec[3] if len(spec) > 3 else spec[2]
+        uvs = [tile(s) for s in (spec[0], spec[1], spec[2], spec[2], front, spec[2])]
+        _draw_faces(_box_faces(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5), uvs, (light,) * 3)
+    _end(gui.atlas)
+
+
+def draw_dropped_item(gui, item, light):
+    x, y, z = item['pos']
+    size = 0.4 if is_flat(item['stack']) else 0.25
+    glPushMatrix()
+    glTranslatef(x, y - 0.25 + math.sin(item['bob']) * 0.08, z)
+    glRotatef(math.degrees(item['bob']) * 0.5, 0, 1, 0)
+    glScalef(size, size, size)
+    draw_stack(gui, item['stack'], light)
+    glPopMatrix()
+
+
+def draw_hand(gui, stack, bob_amount, bob_phase, swing, light):
+    """Draw the held item, or the arm, in front of the camera.
+
+    ``swing`` goes from 0 to 1 during a punch.
+    """
+    # The hand must never be cut by nearby blocks.
+    glClear(GL_DEPTH_BUFFER_BIT)
+    punch = math.sin(swing * math.pi)
+    glPushMatrix()
+    glLoadIdentity()
+    glTranslatef(math.cos(bob_phase * 0.5) * 0.02 * bob_amount - punch * 0.25,
+                 -abs(math.sin(bob_phase * 0.5)) * 0.04 * bob_amount + punch * 0.1,
+                 -punch * 0.2)
+    if stack is None:
+        texture = gui.texture('entity/player/wide/steve')
+        color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)
+        glTranslatef(0.62, -0.62, -0.75)
+        glRotatef(-60 - punch * 25, 1, 0, 0)
+        glRotatef(20, 0, 0, 1)
+        glRotatef(35, 0, 1, 0)
+        _begin(texture)
+        glScalef(0.75, -0.75, 0.75)
+        _skin_box(texture, 40, 16, 4, 12, 4, -2, -8, -2, color)
+        _end(texture)
+    elif is_flat(stack):
+        glTranslatef(0.52, -0.3, -0.85)
+        glRotatef(-punch * 50, 1, 0, 0)
+        glRotatef(-70, 0, 1, 0)
+        glRotatef(15, 0, 0, 1)
+        glScalef(0.48, 0.48, 0.48)
+        draw_stack(gui, stack, light)
+    else:
+        glTranslatef(0.6, -0.48, -0.95)
+        glRotatef(-punch * 40, 1, 0, 0)
+        glRotatef(45, 0, 1, 0)
+        glScalef(0.3, 0.3, 0.3)
+        draw_stack(gui, stack, light)
+    glPopMatrix()
