@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Breaking a chest or furnace drops its contents, tools keep their wear when moved or picked up, and what doesn't fit in the inventory stays on the ground.
 - Monsters appear wherever it is dark, also in caves by day.
 - Gold ore needs an iron pickaxe.
+- Thin lines of another texture no longer show between blocks.
 - Chunks load a few milliseconds per tick, nearest first, instead of freezing the game when crossing a border; distant chunks are unloaded.
 - Only the 16x16x16 sections inside the camera's view are drawn, and terrain, light and meshes are much faster to build (numpy is now required).
 - Blocks can no longer be placed outside the 128-block world height.

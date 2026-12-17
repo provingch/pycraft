@@ -41,9 +41,11 @@ def tex_coord(x, y, n=None):
         # The 4x4 fallback atlas lacks most blocks: show stone, not a random tile.
         x, y = 2, 1
     m = 1.0 / n
-    dx = x * m
-    dy = y * m
-    return dx, dy, dx + m, dy, dx + m, dy + m, dx, dy + m
+    # A hair inside the tile, so that rounding never shows the next one.
+    gap = m / 512
+    left, bottom = x * m + gap, y * m + gap
+    right, top = (x + 1) * m - gap, (y + 1) * m - gap
+    return left, bottom, right, bottom, right, top, left, top
 
 
 def cross_vertices(x, y, z):
