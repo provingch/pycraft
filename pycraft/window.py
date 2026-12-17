@@ -45,6 +45,7 @@ from .config import (
     TICKS_PER_SEC,
     WALKING_SPEED,
 )
+from .arrows import FULL_SPEED, Arrows, draw_power
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fluids import Fluids
 from .gui import Gui
@@ -177,6 +178,7 @@ class Window(pyglet.window.Window):
         self.regen_timer = 0.0
         self.starve_timer = 0.0
         self.mobs = Mobs(self)
+        self.arrows = Arrows(self)
         self.fluids = Fluids(self)
         self.farming = Farming(self)
         self.redstone = Redstone(self)
@@ -236,6 +238,8 @@ class Window(pyglet.window.Window):
         self.repeat_timer = 0.0
         # Seconds spent eating the held food, or None.
         self.eating = None
+        # Seconds drawing the held bow, or None.
+        self.drawing = None
         # Seconds until the next bite is heard, and the next look for sounds around.
         self.bite_timer = self.ambient_timer = 0.0
         # Liquid the player is in, and distance moved in it since the last stroke.
@@ -265,6 +269,7 @@ class Window(pyglet.window.Window):
         self.sprinting = False
         self.jumping = False
         self.eating = None
+        self.drawing = None
         self.taps.clear()
         self.bob_amount = 0.0
         self.mining_pos = None
@@ -642,6 +647,7 @@ class Window(pyglet.window.Window):
         self._tick_tnt(dt)
         self.farming.tick(dt)
         self.mobs.tick(dt)
+        self.arrows.tick(dt)
         self._tick_dropped_items(dt)
         for smoke in self.explosions:
             smoke['age'] += dt
@@ -690,7 +696,7 @@ class Window(pyglet.window.Window):
         if not self.keys_down.isdisjoint((key.LCTRL, key.RCTRL)):
             self.sprinting = True
         hungry = self.is_survival and self.hunger <= 6
-        if self.strafe[0] >= 0 or hungry or self.eating is not None or (self.sneaking and not self.flying):
+        if self.strafe[0] >= 0 or hungry or self.eating is not None or self.drawing is not None or (self.sneaking and not self.flying):
             self.sprinting = False
 
     def _tick_buttons(self, dt):
@@ -700,7 +706,14 @@ class Window(pyglet.window.Window):
         self.rush += (self.sprinting - self.rush) * ease
         self.repeat_timer = max(0.0, self.repeat_timer - dt)
         using = mouse.RIGHT in self.mouse_buttons and self.exclusive
-        if self.eating is not None:
+        if self.drawing is not None:
+            if not self._can_shoot():
+                self.drawing = None
+            elif using:
+                self.drawing += dt
+            else:
+                self._shoot()
+        elif self.eating is not None:
             if not using or not self._can_eat():
                 self.eating = None
                 return
@@ -789,6 +802,8 @@ class Window(pyglet.window.Window):
         speed = FLYING_SPEED if self.flying else WALKING_SPEED
         if self.sprinting:
             speed *= 2.0 if self.flying else SPRINT_MULTIPLIER
+        elif self.eating is not None or self.drawing is not None:
+            speed *= SNEAK_MULTIPLIER
         elif self.sneaking and not self.flying:
             speed *= SNEAK_MULTIPLIER
         x, y, z = self.position
@@ -1160,6 +1175,9 @@ class Window(pyglet.window.Window):
                 self.inventory[self.selected_slot], self.armor[slot] = self.armor[slot], self.held_stack
                 self.sounds.play('step_metal', volume=2.0)
                 return
+            if self._can_shoot():
+                self.drawing = 0.0
+                return
             if self._can_eat():
                 self.eating = 0.0
                 return
@@ -1243,6 +1261,36 @@ class Window(pyglet.window.Window):
         """Return whether the player takes up part of some cells."""
         low, high = self.body()
         return any(all(low[a] < cell[a] + 0.5 and high[a] > cell[a] - 0.5 for a in range(3)) for cell in cells)
+
+    def _arrow_slot(self):
+        return next((i for i, stack in enumerate(self.inventory) if stack and stack['id'] == items.ARROW), None)
+
+    def _can_shoot(self):
+        return items.tool_kind(self.held_stack) == items.BOW_KIND and (
+            self.is_creative or self._arrow_slot() is not None)
+
+    def _shoot(self):
+        """Let go of the bow."""
+        power, self.drawing = draw_power(self.drawing), None
+        if power < 0.1:
+            return
+        x, y, z = self.eye_position
+        self.arrows.shoot((x, y - 0.1, z), self.get_sight_vector(), power * FULL_SPEED, spread=0.004,
+                          critical=power >= 1, kept=self.is_survival)
+        if self.is_survival:
+            slot = self._arrow_slot()
+            self.inventory[slot]['count'] -= 1
+            if self.inventory[slot]['count'] <= 0:
+                self.inventory[slot] = None
+            self._wear_held()
+
+    def pick_up(self, stack):
+        """Take one item from the world. Return whether it fits."""
+        if self._room_for(stack) < stack['count']:
+            return False
+        self._give_item_stack(stack)
+        self.sounds.play('pop', vary=0.25)
+        return True
 
     def _can_eat(self):
         stack = self.held_stack
@@ -2148,7 +2196,7 @@ class Window(pyglet.window.Window):
             pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
-            zoom=1 + self.rush * 0.1,
+            zoom=1 + self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0),
         )
         daylight = sky.daylight(self.time_of_day)
         liquid = self.fluids.depth(self.eye_position)[0]
@@ -2159,6 +2207,8 @@ class Window(pyglet.window.Window):
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
         self._draw_dropped_items()
+        for arrow in self.arrows.all:
+            entities.draw_arrow(self.gui, arrow, self._light_at(arrow['pos']))
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
         for tnt in self.lit_tnt:
@@ -2180,7 +2230,8 @@ class Window(pyglet.window.Window):
                     self.mining_pos, shapes.selection_at(self.model.world, self.mining_pos), crack)
         if self.menu_screen is None and not self.hide_hud:
             entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
-                               self.swing, self._light_at(self.eye_position), self.eating)
+                               self.swing, self._light_at(self.eye_position), self.eating,
+                               draw_power(self.drawing) if self.drawing is not None else 0.0)
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""

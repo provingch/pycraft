@@ -60,12 +60,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Saplings grow into trees, cane and cactus get taller, and grass spreads over dirt.
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
+- Bows and arrows: hold the right button to draw, and pick up the arrows that miss.
 - Leather, golden, chainmail, iron and diamond armor, with its slots, bar and wear. Chainmail can't be crafted.
 - Sound for steps, blocks, mobs, doors, chests, redstone, water, explosions and menus, made by the game, with a volume option.
 - Sneak with `Shift`, pick blocks with the middle button, throw items with `Q`, hide the interface with `F1`, take screenshots with `F2` and go full screen with `F11`.
 - Shift click, number keys and `Q` in every inventory window.
 
 ### Changed
+- Skeletons carry a bow and shoot from a distance instead of hitting.
 - Mobs move less stiffly: they turn and speed up gradually, look at the player or around, and fall over when they die.
 - Easier fights: hits throw mobs back, fists do 2 points of damage, and hitting while falling or sprinting does more. Monsters push the player too.
 - Controls like Minecraft's: sprint with a double tap of `W` or `Ctrl`, fly with a double tap of `Space`, and hold the buttons to keep placing, breaking or eating. `Tab`, `F5` and `V` are gone; the world is still saved with `Esc`.

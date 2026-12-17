@@ -31,6 +31,7 @@
   Saplings turn into trees.
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
   open doors and light TNT.
+- **Bow:** hold the right button to draw it. Skeletons shoot back.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
@@ -88,7 +89,7 @@ alike.
 | `Space` twice | Fly (creative only); then `Space` goes up and `Shift` down |
 | Mouse | Look around |
 | Left click | Break a block or attack; hold it to keep breaking |
-| Right click | Place a block, till, sow, shear, use a bucket, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, or to eat |
+| Right click | Place a block, till, sow, shear, use a bucket, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, to eat or to draw a bow |
 | `Shift` + right click | Place a block against one that could be used |
 | Middle click | Pick the block you look at |
 | `1`-`9`, mouse wheel | Choose a hotbar slot |
@@ -130,6 +131,7 @@ pycraft/
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
   mobs.py          Animals and monsters: spawning, movement, drops
+  arrows.py        Arrows in the air and stuck in blocks
   sounds.py        Makes every sound from noise and tones, and plays them
   explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob

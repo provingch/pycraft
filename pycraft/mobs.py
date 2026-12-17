@@ -4,6 +4,7 @@ import math
 import random
 
 from . import blocks, items, physics, shapes, sky
+from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, PLAYER_FEET, TERMINAL_VELOCITY
 from .utils import normalize
 
@@ -30,6 +31,9 @@ NOTICE_DISTANCE = 8.0
 PUSH_SPEED, PUSH_UP = 7.0, 5.0
 GROUND_GLIDE, AIR_GLIDE = 0.546, 0.91
 DEATH_SECONDS = 0.8
+# Skeletons shoot from this close, so many seconds apart, aiming for the last of them.
+SHOOT_DISTANCE = 11.0
+SHOOT_SECONDS, AIM_SECONDS = 2.5, 1.0
 # Seconds between the sounds a mob makes, and blocks between its steps.
 TALK_SECONDS = 6.0, 20.0
 STRIDE = 1.2
@@ -55,7 +59,7 @@ class Kind(object):
 KINDS = {
     'zombie': Kind(20, 1.3, 0.3, 1.8, [(items.ROTTEN_FLESH, 0, 2)], hostile=True, damage=2, burns=True, weight=35),
     'skeleton': Kind(16, 1.1, 0.3, 1.8, [(items.BONE, 0, 2), (items.ARROW, 0, 2)],
-                     hostile=True, damage=3, burns=True, weight=25),
+                     hostile=True, burns=True, weight=25),
     'creeper': Kind(20, 1.2, 0.3, 1.7, [(items.GUNPOWDER, 0, 2)], hostile=True, weight=20),
     'spider': Kind(16, 1.7, 0.7, 0.9, [(items.STRING, 0, 2), (items.SPIDER_EYE, 0, 1)],
                    hostile=True, damage=2, climbs=True, weight=20),
@@ -311,6 +315,8 @@ class Mobs(object):
             # Spiders are calm in the light until someone hits them.
             self._wander(mob, kind, dt)
             return
+        if mob['kind'] == 'skeleton' and self._shoot(mob, dt):
+            return
         self._chase(mob, kind, dt)
 
     def _burn_fuse(self, mob, dt):
@@ -335,6 +341,34 @@ class Mobs(object):
             return True
         return False
 
+    def _shoot(self, mob, dt):
+        """Stop and shoot at the player if in sight. Return whether it does."""
+        x, y, z = mob['pos']
+        hand = x, y + 1.5, z
+        eyes = self.game.eye_position
+        mob['look_again'] = mob.get('look_again', 0.0) - dt
+        if mob['look_again'] <= 0:
+            mob['look_again'] = 0.2
+            mob['sees'] = math.dist(hand, eyes) < SHOOT_DISTANCE and physics.is_clear(self.game.model.world, hand, eyes)
+        wait = mob.get('reload', SHOOT_SECONDS)
+        if not mob['sees']:
+            # It starts over when it loses the player.
+            mob['reload'] = max(wait, AIM_SECONDS)
+            mob['aim'] = max(0.0, mob.get('aim', 0.0) - dt * 4)
+            return False
+        self._walk(mob, None, 0.0, dt)
+        dx, dz = eyes[0] - x, eyes[2] - z
+        away = max(0.1, math.hypot(dx, dz))
+        mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(dx, dz)), TURN_SPEED * dt)
+        mob['reload'] = wait = wait - dt
+        mob['aim'] = min(1.0, mob.get('aim', 0.0) + dt * 4) if wait < AIM_SECONDS else max(0.0, mob.get('aim', 0.0) - dt * 4)
+        if wait <= 0:
+            mob['reload'] = SHOOT_SECONDS + random.uniform(-0.3, 0.5)
+            # Higher for the fall of the arrow on the way.
+            fall = ARROW_GRAVITY / 2 * (away / SKELETON_SPEED) ** 2
+            self.game.arrows.shoot(hand, (dx, eyes[1] - 0.3 - hand[1] + fall, dz), SKELETON_SPEED, mob, spread=0.035)
+        return True
+
     def _chase(self, mob, kind, dt):
         """Walk to the player and hit them when close."""
         x, y, z = self.game.position
@@ -345,7 +379,7 @@ class Mobs(object):
         mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
         mob['bite'] = max(0.0, mob.get('bite', 0.0) - dt)
         # Not through the roof of a cave.
-        if kind.damage and distance < 1.2 + kind.half_width and abs(y - PLAYER_FEET - mob['pos'][1]) < 1.8 \
+        if kind.damage and mob['kind'] != 'skeleton' and distance < 1.2 + kind.half_width and abs(y - PLAYER_FEET - mob['pos'][1]) < 1.8 \
                 and mob['attack_cooldown'] <= 0:
             mob['attack_cooldown'] = 1.0
             mob['bite'] = 0.3

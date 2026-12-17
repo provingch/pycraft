@@ -53,19 +53,28 @@ def ray_distance(origin, vector, low, high):
     return near if near <= far else None
 
 
-def is_clear(world, start, end):
-    """Return whether no solid block stands between two points."""
+def first_hit(world, start, end):
+    """Return what solid block is first between two points.
+
+    The result is (part of the way, cell), or (infinity, None).
+    """
     vector = [b - a for a, b in zip(start, end)]
     steps = int(math.dist(start, end) / 0.1) + 1
     cells = {tuple(int(math.floor(a + v * i / steps + 0.5)) for a, v in zip(start, vector))
              for i in range(steps + 1)}
+    nearest, found = math.inf, None
     for cell in cells:
         for box in collision_at(world, cell):
             distance = ray_distance(start, vector, [c - 0.5 + b for c, b in zip(cell, box)],
                                     [c - 0.5 + b for c, b in zip(cell, box[3:])])
-            if distance is not None and distance < 1:
-                return False
-    return True
+            if distance is not None and distance <= 1 and distance < nearest:
+                nearest, found = distance, cell
+    return nearest, found
+
+
+def is_clear(world, start, end):
+    """Return whether no solid block stands between two points."""
+    return first_hit(world, start, end)[1] is None
 
 
 def move(world, low, high, delta):

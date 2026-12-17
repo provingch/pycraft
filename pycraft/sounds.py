@@ -274,6 +274,8 @@ RECIPES = {
     'break_tool': (lambda r: _mix(0.4, (0, _knock(r, 'wood', 0.2, 1.5, 1.8)), (0.04, _shatter(r) * 0.4)), 0.6),
     'shear': (lambda r: _mix(0.3, (0, _hiss(r, 0.09)), (0.13, _hiss(r, 0.09)), (0.2, _click(r, 1800) * 0.5)), 0.4),
     'throw': (lambda r: _noise(r, 0.16, (700, 350, 1)) * _fade(0.16, 0.06, 0.04), 0.25),
+    'bow': (lambda r: _tone(0.25, [210, 130]) * _fade(0.25, 0.05) * 0.6 + _noise(r, 0.25, (1500, 900, 1)) * _fade(0.25, 0.05, 0.02), 0.45),
+    'arrow_hit': (lambda r: _knock(r, 'wood', 0.15, 0.9, 1.6), 0.45),
     'fire': (lambda r: _mix(0.9, *[(r.uniform(0, 0.8), _noise(r, 0.05, (1800, 1300, 1)) * _fade(0.05, 0.006)
                                     * r.uniform(0.2, 1)) for _ in range(12)]), 0.25),
     'water': (lambda r: _noise(r, 1.6, (700, 350, 1), (1500, 500, 0.3)) * np.hanning(int(RATE * 1.6)), 0.12),

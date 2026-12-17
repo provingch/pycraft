@@ -179,6 +179,20 @@ def _part_list(kind, layer_index, part_index, texture, color):
     return _lists[key]
 
 
+def arm_angle(mob, side):
+    """Return how far an arm of a zombie or skeleton turns forward, in degrees below zero.
+
+    ``side`` is 1 for the right arm and -1 for the left one.
+    """
+    aim = mob.get('aim', 0.0)
+    sway = math.sin(mob.get('age', 0.0) * 1.5) * 3 * side
+    bite = math.sin(min(1.0, mob.get('bite', 0.0) / 0.3) * math.pi)
+    step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0) * side
+    if mob['kind'] == 'zombie':
+        step = 0.0
+    return (sway + step) * (1 - aim) - bite * 45 - aim * 90
+
+
 def draw(gui, mob, light):
     """Draw a mob with its feet at ``mob['pos']``."""
     # Few different brightnesses, so that their lists can be reused.
@@ -187,8 +201,6 @@ def draw(gui, mob, light):
     # Legs swing with the distance walked, so fast ones don't slide.
     step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0)
     kind = mob['kind']
-    sway = math.sin(mob.get('age', 0.0) * 1.5) * 3
-    bite = math.sin(min(1.0, mob.get('bite', 0.0) / 0.3) * math.pi)
     # A creeper about to explode swells and flashes.
     swell = mob.get('swell', 0.0)
     flashes = int(swell * 8) % 2 == 1
@@ -226,8 +238,11 @@ def draw(gui, mob, light):
                 glRotatef(mob.get('head', 0.0), 0, 1, 0)
                 glRotatef(mob.get('tilt', 0.0), 1, 0, 0)
             elif kind in ('zombie', 'skeleton') and part_index in (2, 3):
-                glRotatef(sway * (1 if part_index == 2 else -1) - bite * 45, 1, 0, 0)
-            if part.swing:
+                side = 1 if part_index == 2 else -1
+                # Both hands go to the bow.
+                glRotatef(mob.get('aim', 0.0) * (8 if side > 0 else -35), 0, 1, 0)
+                glRotatef(arm_angle(mob, side), 1, 0, 0)
+            elif part.swing:
                 glRotatef(step * part.swing, *part.axis)
             glCallList(_part_list(kind, layer_index, part_index, texture, color))
             glPopMatrix()

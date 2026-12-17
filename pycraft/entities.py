@@ -10,13 +10,15 @@ import time
 import pyglet
 from pyglet.gl import *
 
-from . import blocks, models, renderer, shapes
+from . import blocks, items, models, renderer, shapes
 from .geometry import tex_coord
 
 PIXEL = 1.0 / 16
 EXPLOSION_SECONDS = 0.6
 SKIN_COLOR = (0.86, 0.65, 0.45)
 FACE_SHADES = (1.0, 0.55, 0.8, 0.8, 0.9, 0.7)
+# Turn that leaves the diagonal picture of a bow upright.
+BOW_TILT = -45
 
 def _begin(texture):
     glDisable(GL_CULL_FACE)
@@ -78,8 +80,59 @@ def _skin_box(texture, u, v, w, h, d, x, y, z, color):
 
 def draw_mob(gui, mob, light):
     models.draw(gui, mob, light)
+    if mob['kind'] == 'skeleton' and 'dying' not in mob:
+        _draw_bow(gui, mob, light)
     if mob.get('burning'):
         _draw_fire(gui, mob)
+
+
+def _draw_bow(gui, mob, light):
+    """Draw the bow in the right hand of a skeleton."""
+    aim = mob.get('aim', 0.0)
+    glPushMatrix()
+    glTranslatef(*mob['pos'])
+    glRotatef(mob['yaw'], 0, 1, 0)
+    glTranslatef(-5 * PIXEL, 22 * PIXEL, 0)
+    glRotatef(aim * 8, 0, 1, 0)
+    glRotatef(models.arm_angle(mob, 1), 1, 0, 0)
+    glTranslatef(0, -10 * PIXEL, 0)
+    # Always upright, with the string towards the body, also when the arm is raised.
+    glRotatef(90 + aim * 90, 1, 0, 0)
+    glRotatef(90, 0, 1, 0)
+    glRotatef(BOW_TILT, 0, 0, 1)
+    glScalef(0.9, 0.9, 0.9)
+    draw_stack(gui, items.make_stack(items.BOW), light, pull=aim if aim > 0.3 else 0.0)
+    glPopMatrix()
+
+
+def draw_arrow(gui, arrow, light):
+    """Draw an arrow as two crossed pictures, with its tip at ``arrow['pos']``."""
+    texture = gui.texture('entity/projectiles/arrow') or gui.texture('entity/arrow')
+    dx, dy, dz = arrow['ahead']
+    glPushMatrix()
+    glTranslatef(*arrow['pos'])
+    glRotatef(math.degrees(math.atan2(-dz, dx)), 0, 1, 0)
+    glRotatef(math.degrees(math.atan2(dy, math.hypot(dx, dz))), 0, 0, 1)
+    glRotatef(45, 1, 0, 0)
+    # A bit of the tip goes into what it hit.
+    size = 0.9 / 16
+    left, right, half = -14 * size, 2 * size, 2.5 * size
+    faces = [(left, -half, 0, right, -half, 0, right, half, 0, left, half, 0),
+             (left, 0, -half, right, 0, -half, right, 0, half, left, 0, half)]
+    tail = left + size
+    faces.append((tail, -half, -half, tail, -half, half, tail, half, half, tail, half, -half))
+    uvs, color = None, (0.5 * light, 0.4 * light, 0.3 * light)
+    if texture is not None:
+        # The shaft is 16x5 pixels of 32x32, and the feathers 5x5 below it.
+        u, v = texture.tex_coords[6] / 32.0, texture.tex_coords[7] / 32.0
+        uvs, color = [(0, 27 * v, 16 * u, 32 * v)] * 2 + [(0, 22 * v, 5 * u, 27 * v)], (light,) * 3
+    else:
+        faces = [tuple(c * 0.3 if c in (half, -half) else c for c in face) for face in faces]
+    _begin(texture)
+    glDisable(GL_CULL_FACE)
+    _draw_faces(faces, uvs, color)
+    _end(texture)
+    glPopMatrix()
 
 
 def _draw_fire(gui, mob):
@@ -126,9 +179,15 @@ def is_flat(stack):
         blocks.shape(stack['id']) != 'cube' and not shapes.item_faces(stack['id']))
 
 
-def draw_stack(gui, stack, light=1.0):
-    """Draw an item in a 1x1x1 space around the origin."""
+def draw_stack(gui, stack, light=1.0, pull=0.0):
+    """Draw an item in a 1x1x1 space around the origin.
+
+    ``pull`` is how far a bow is drawn, from 0 to 1.
+    """
     path = gui.item_texture(stack)
+    if pull > 0:
+        drawn = 'item/bow_pulling_%d' % (2 if pull > 0.9 else 1 if pull > 0.65 else 0)
+        path = drawn if gui.texture(drawn) is not None else path
     if path is not None:
         texture = gui.texture(path)
         _begin(texture)
@@ -217,11 +276,11 @@ def draw_tnt(gui, tnt, light):
     glPopMatrix()
 
 
-def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None):
+def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0):
     """Draw the held item, or the arm, in front of the camera.
 
     ``swing`` goes from 0 to 1 during a punch; ``eating`` is how long the food
-    has been in the mouth, if it is.
+    has been in the mouth, if it is, and ``pull`` how far a bow is drawn.
     """
     # The hand must never be cut by nearby blocks.
     glClear(GL_DEPTH_BUFFER_BIT)
@@ -245,12 +304,17 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None):
         _skin_box(texture, 40, 16, 4, 12, 4, -2, -8, -2, color)
         _end(texture)
     elif is_flat(stack):
-        glTranslatef(0.52, -0.3, -0.85)
+        # A bow comes to the middle, shaking when it is fully drawn.
+        shake = math.sin(time.time() * 45) * 0.004 if pull >= 1 else 0.0
+        raised = min(1.0, pull * 4)
+        glTranslatef(0.52 - 0.2 * raised, -0.3 + 0.08 * raised + shake, -0.85 + 0.12 * pull)
         glRotatef(-punch * 50, 1, 0, 0)
-        glRotatef(-70, 0, 1, 0)
+        glRotatef(-70 - 12 * raised, 0, 1, 0)
+        # The arrow in the picture goes up and to the left: turn it forward.
+        glRotatef(30 * raised, 0, 0, 1)
         glRotatef(15, 0, 0, 1)
         glScalef(0.48, 0.48, 0.48)
-        draw_stack(gui, stack, light)
+        draw_stack(gui, stack, light, pull)
     else:
         glTranslatef(0.6, -0.48, -0.95)
         glRotatef(-punch * 40, 1, 0, 0)

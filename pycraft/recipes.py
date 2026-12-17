@@ -88,6 +88,8 @@ for _material, _tools in (
                              ('MM', ' S', ' S')), _tools):
         SHAPED.append((_rows, {'M': _material, 'S': i.STICK}, _tool, 1))
 
+SHAPED.append(((' IS', 'I S', ' IS'), {'I': i.STICK, 'S': i.STRING}, i.BOW, 1))
+
 for _material, _armor in ((i.LEATHER, i.LEATHER_ARMOR), (i.GOLD_INGOT, i.GOLDEN_ARMOR),
                           (i.IRON_INGOT, i.IRON_ARMOR), (i.DIAMOND, i.DIAMOND_ARMOR)):
     for _slot, _rows in enumerate((('MMM', 'M M'), ('M M', 'MMM', 'MMM'), ('MMM', 'M M', 'M M'), ('M M', 'M M'))):
