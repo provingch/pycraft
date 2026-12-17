@@ -22,6 +22,7 @@ SHEAR = "shears"
 HOE = "hoe"
 ARMOR = "armor"
 BOW_KIND = "bow"
+LIGHTER = "lighter"
 
 # Materials (level, speed, durability)
 MATERIALS = {
@@ -288,6 +289,9 @@ _tool(DIAMOND_HOE, "Diamond Hoe", HOE, "diamond")
 BOW = 1027
 _tool(BOW, "Bow", BOW_KIND, "bow")
 ITEMS[BOW]["durability"] = 384
+FLINT_AND_STEEL = 1048
+_tool(FLINT_AND_STEEL, "Flint and Steel", LIGHTER, "iron")
+ITEMS[FLINT_AND_STEEL]["durability"] = 64
 # Armor: the four pieces in the order they are worn, with the IDs of each
 # material following one another.
 PIECES = ("Helmet", "Chestplate", "Leggings", "Boots")
@@ -314,7 +318,7 @@ def defense(stack):
 
 def is_worn_by_use(stack):
     """Return whether digging and hitting wears out a stack."""
-    return is_tool(stack) and tool_kind(stack) not in (ARMOR, BOW_KIND)
+    return is_tool(stack) and tool_kind(stack) not in (ARMOR, BOW_KIND, LIGHTER)
 
 
 def make_stack(item_id, count=1, kind=None):

@@ -175,6 +175,8 @@ EXTRA_TEXTURES.update({
 })
 EXTRA_TEXTURES.update((name, (['obsidian'], None)) for name in (
     'enchanting_table_top', 'enchanting_table_side', 'enchanting_table_bottom'))
+# Fire moves: these are only its first frame. See ``Flames``.
+EXTRA_TEXTURES.update({'fire_0': (['fire_layer_0'], None), 'fire_1': (['fire_layer_1'], None)})
 # Redstone dust without power, weak, medium and strong.
 for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 10))):
     EXTRA_TEXTURES['redstone_dot_%d' % _level] = (['redstone_dust_dot', 'redstone_dust_cross'], _tint)
@@ -499,6 +501,42 @@ def _resize_nearest(pixels, sw, sh, tw, th):
             di = (y * tw + x) * 4
             out[di:di + 4] = pixels[si:si + 4]
     return out
+
+
+class Flames(object):
+    """Moves the fire of the atlas, whose picture has many frames."""
+
+    FRAMES_PER_SECOND = 20
+
+    def __init__(self, jar_path, texture):
+        self.texture, self.shown = texture, None
+        # (x, y, size, frames), in pixels.
+        self.tiles = []
+        size = texture.width // ATLAS_GRID
+        try:
+            with zipfile.ZipFile(jar_path) as zf:
+                for name in ('fire_0', 'fire_1'):
+                    width, height, pixels = _read_texture_rgba(zf, _texture_prefix(zf), name + '.png', animated=False)
+                    frames = []
+                    for start in range(height - width, -1, -width):
+                        frame = pixels[start * width * 4:(start + width) * width * 4]
+                        frames.append(bytes(frame if width == size else _resize_nearest(frame, width, width, size, size)))
+                    col, row = slot(name)
+                    self.tiles.append((col * size, row * size, size, frames))
+        except Exception:
+            # Old versions have other fires: theirs stay still.
+            self.tiles = []
+
+    def update(self, now):
+        from pyglet.gl import GL_RGBA, GL_TEXTURE_2D, GL_UNSIGNED_BYTE, glBindTexture, glTexSubImage2D
+
+        frame = int(now * self.FRAMES_PER_SECOND)
+        if frame == self.shown or not self.tiles:
+            return
+        self.shown = frame
+        glBindTexture(GL_TEXTURE_2D, self.texture.id)
+        for x, y, size, frames in self.tiles:
+            glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, size, size, GL_RGBA, GL_UNSIGNED_BYTE, frames[frame % len(frames)])
 
 
 def load_texture_group_from_jar(jar_path):

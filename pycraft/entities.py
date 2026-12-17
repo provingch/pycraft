@@ -87,7 +87,7 @@ def draw_mob(gui, mob, light):
     if mob['kind'] == 'skeleton' and 'dying' not in mob:
         _draw_bow(gui, mob, light)
     if mob.get('burning'):
-        _draw_fire(gui, mob)
+        _draw_fire(gui, mob['pos'], 0.75 if mob['kind'] == 'spider' else 0.45)
 
 
 def _draw_bow(gui, mob, light):
@@ -111,6 +111,9 @@ def _draw_bow(gui, mob, light):
 
 def draw_arrow(gui, arrow, light):
     """Draw an arrow as two crossed pictures, with its tip at ``arrow['pos']``."""
+    if arrow['fire']:
+        x, y, z = arrow['pos']
+        _draw_fire(gui, (x, y - 0.15, z), 0.12, 0.45)
     texture = gui.texture('entity/projectiles/arrow') or gui.texture('entity/arrow')
     dx, dy, dz = arrow['ahead']
     glPushMatrix()
@@ -139,13 +142,12 @@ def draw_arrow(gui, arrow, light):
     glPopMatrix()
 
 
-def _draw_fire(gui, mob):
-    """Draw animated flames around a burning mob."""
+def _draw_fire(gui, position, n=0.45, height=1.5):
+    """Draw animated flames around something."""
     texture = gui.texture('block/fire_0')
-    x, y, z = mob['pos']
-    n = 0.45
+    x, y, z = position
     sides = ((-n, n, n, n), (n, -n, -n, -n), (n, n, n, -n), (-n, -n, -n, n))
-    faces = [(x + ax, y, z + az, x + bx, y, z + bz, x + bx, y + 1.5, z + bz, x + ax, y + 1.5, z + az)
+    faces = [(x + ax, y, z + az, x + bx, y, z + bz, x + bx, y + height, z + bz, x + ax, y + height, z + az)
              for ax, az, bx, bz in sides]
     uvs, color = None, (1.0, 0.5, 0.1)
     if texture is not None:

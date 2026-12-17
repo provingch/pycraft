@@ -261,6 +261,7 @@ RECIPES = {
                                        for n, p in enumerate((523, 659, 784, 1047))]) * 0.5, 0.4),
     'enchant': (lambda r: _mix(1.4, *[(0.09 * n, _tone(0.7, [p, p * 1.02]) * _fade(0.7, 0.2, 0.04))
                                       for n, p in enumerate((1568, 1175, 1760, 1319, 2093))]) * 0.4, 0.4),
+    'ignite': (lambda r: _mix(0.4, (0, _click(r, 1500)), (0.04, _hiss(r, 0.3) * _fade(0.3, 0.08) * 0.6)), 0.5),
     'click': (lambda r: _click(r, 900), 0.4),
     'switch_on': (lambda r: _click(r, 620), 0.4),
     'switch_off': (lambda r: _click(r, 480), 0.4),

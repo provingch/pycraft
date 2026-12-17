@@ -186,7 +186,10 @@ class Model(object):
         while distance <= max_distance:
             key = tuple(cell)
             block_id, meta = self.world.state(key)
-            if blocks.is_liquid(block_id):
+            if block_id == blocks.FIRE:
+                # Aim at what burns.
+                pass
+            elif blocks.is_liquid(block_id):
                 if sources and not meta:
                     return key, previous
             elif block_id:

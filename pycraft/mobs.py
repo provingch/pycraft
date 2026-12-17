@@ -5,6 +5,7 @@ import random
 
 from . import blocks, items, physics, shapes, sky
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
+from .fire import BURNING, HEAT
 from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, PLAYER_FEET, TERMINAL_VELOCITY
 from .utils import normalize
 
@@ -71,6 +72,10 @@ KINDS = {
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
 }
+
+# What animals that die on fire drop.
+ROASTED = {items.RAW_BEEF: items.STEAK, items.RAW_PORKCHOP: items.COOKED_PORKCHOP,
+           items.RAW_CHICKEN: items.COOKED_CHICKEN}
 
 WOOL = {
     'white': blocks.WHITE_WOOL, 'black': blocks.BLACK_WOOL, 'gray': blocks.GRAY_WOOL,
@@ -268,6 +273,8 @@ class Mobs(object):
             elif loaded and away < ACTIVE_DISTANCE:
                 mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
                 mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
+                if self._burn(mob, kind, dt):
+                    continue
                 self._look(mob, kind, dt)
                 mob['talk'] = mob.get('talk', random.uniform(1, TALK_SECONDS[1])) - dt
                 if mob['talk'] <= 0:
@@ -305,14 +312,6 @@ class Mobs(object):
             mob[name] = mob.get(name, 0.0) + (wanted - mob.get(name, 0.0)) * ease
 
     def _tick_monster(self, mob, kind, dt):
-        mob['burning'] = kind.burns and self._in_sunlight(mob)
-        if mob['burning']:
-            if random.random() < dt:
-                self.game.sounds.play('fire', mob['pos'], 2.0)
-            mob['health'] -= dt * 2
-            if mob['health'] <= 0:
-                self._die(mob)
-                return
         if mob['kind'] == 'creeper' and self._burn_fuse(mob, dt):
             return
         if mob['kind'] == 'spider' and not mob.get('angry') and self.light_level(normalize(mob['pos'])) >= 12:
@@ -322,6 +321,42 @@ class Mobs(object):
         if mob['kind'] == 'skeleton' and self._shoot(mob, dt):
             return
         self._chase(mob, kind, dt)
+
+    def burn(self, mob, seconds):
+        """Set a mob on fire."""
+        mob['fire'] = max(mob.get('fire', 0.0), seconds)
+
+    def _burn(self, mob, kind, dt):
+        """Suffer fire, lava and sunlight. Return whether it died."""
+        inside = self.game.fire.touching(*self.body(mob))
+        heat = 0.0
+        if blocks.WATER in inside:
+            if mob.get('fire', 0.0) > 0:
+                self.game.sounds.play('fizz', mob['pos'])
+            mob['fire'] = 0.0
+        else:
+            for block_id in HEAT.keys() & inside:
+                self.burn(mob, BURNING[block_id])
+                heat = max(heat, HEAT[block_id] * 2.0)
+        sunlit = kind.burns and self._in_sunlight(mob)
+        mob['fire'] = max(0.0, mob.get('fire', 0.0) - dt)
+        mob['burning'] = sunlit or mob['fire'] > 0
+        if not mob['burning']:
+            return False
+        if random.random() < dt:
+            self.game.sounds.play('fire', mob['pos'], 2.0)
+        before = mob['health']
+        mob['health'] -= dt * max(heat, 2.0 if sunlit else 1.0)
+        if mob['health'] <= 0:
+            self._die(mob)
+            return True
+        if not kind.hostile:
+            mob['panic'] = max(mob['panic'] if 'panic' in mob else 0.0, 1.0)
+        if int(before) != int(mob['health']):
+            mob['hurt'] = 0.3
+            if random.random() < 0.5:
+                self._sound(mob, '_hurt')
+        return False
 
     def _burn_fuse(self, mob, dt):
         """Stop and swell next to the player. Return whether it is busy with that."""
@@ -518,7 +553,7 @@ class Mobs(object):
             return None
         return best
 
-    def _die(self, mob):
+    def _die(self, mob, looting=0):
         self.all.remove(mob)
         self.dying.append(mob)
         self._sound(mob, '_death')
@@ -526,6 +561,11 @@ class Mobs(object):
         if mob.get('claimed', 0.0) > 0:
             self.game.orbs.drop(mob['pos'], 5 if KINDS[mob['kind']].hostile else random.randint(1, 3))
         mob['swell'] = 0.0
+        for item_id, fewest, most in KINDS[mob['kind']].drops:
+            self._drop(mob, ROASTED.get(item_id, item_id) if mob.get('fire', 0.0) > 0 else item_id,
+                       random.randint(fewest, most + looting))
+        if mob['kind'] == 'sheep' and not mob.get('sheared'):
+            self._drop(mob, WOOL[mob['color']], 1)
 
     def hurt(self, mob, damage, source, push=1.0, by_player=False, looting=0):
         """Damage a mob and throw it back, away from ``source``."""
@@ -549,11 +589,7 @@ class Mobs(object):
         if mob['health'] > 0:
             self._sound(mob, '_hurt')
         else:
-            self._die(mob)
-            for item_id, fewest, most in KINDS[mob['kind']].drops:
-                self._drop(mob, item_id, random.randint(fewest, most + looting))
-            if mob['kind'] == 'sheep' and not mob.get('sheared'):
-                self._drop(mob, WOOL[mob['color']], 1)
+            self._die(mob, looting)
 
     def shear(self, mob):
         """Take the wool of a sheep. Return whether it had any."""

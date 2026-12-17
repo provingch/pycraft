@@ -377,6 +377,8 @@ def mesh(block_id, meta=0, links=0):
         vertices, uv = _crop(meta)
     elif shape == 'stem':
         vertices, uv = _stem(meta, texture)
+    elif shape == 'fire':
+        vertices, uv = _fire(meta)
     else:
         vertices, uv = cross_vertices(0, 0, 0), list(texture[:8]) * 4
     vertices = np.array(vertices, np.float32).reshape(-1, 3)
@@ -398,6 +400,26 @@ def _crop(meta):
                 vertices += [(ax, -0.5, az), (bx, -0.5, bz), (bx, 0.5, bz), (ax, 0.5, az)]
                 uv += texture
     return np.array(vertices) - (0, _LOWERED, 0), uv
+
+
+def _fire(meta):
+    """Return flames: a bonfire on the ground, or sheets against the walls it climbs."""
+    first, second = tex_coord(*slot('fire_0')), tex_coord(*slot('fire_1'))
+    top = 1.4 - 0.5
+    walls = meta >> 4
+    vertices, uv = [], []
+    for turn in range(4):
+        dx, dz = DIRECTIONS[turn]
+        # (how far from the center at the bottom and at the top, picture)
+        sheets = [(0.49, 0.49, first)] if walls >> turn & 1 else [] if walls else [
+            (0.49, 0.3, first), (0.1, -0.4, second)]
+        for low, high, texture in sheets:
+            a, b = (-dz * 0.5, dx * 0.5), (dz * 0.5, -dx * 0.5)
+            for (ax, az), (bx, bz) in ((a, b), (b, a)):
+                vertices += [(dx * low + ax, -0.5, dz * low + az), (dx * low + bx, -0.5, dz * low + bz),
+                             (dx * high + bx, top, dz * high + bz), (dx * high + ax, top, dz * high + az)]
+                uv += texture
+    return np.array(vertices), uv
 
 
 def _stem(meta, texture):

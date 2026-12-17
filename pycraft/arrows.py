@@ -4,6 +4,7 @@ import math
 import random
 
 from . import blocks, items, physics
+from .fire import HEAT
 from .utils import normalize
 
 # Blocks per second of a fully drawn bow, and of a skeleton's.
@@ -14,6 +15,7 @@ ARROW_GRAVITY = 20.0
 # Speed left after a twentieth of a second, in the air and in water.
 AIR_DRAG, WATER_DRAG = 0.99, 0.6
 # Seconds that a stuck arrow lasts, and before one can hit who shot it.
+FIRE_SECONDS = 5.0
 STUCK_SECONDS = 60.0
 SAFE_SECONDS = 0.3
 # How far around the body arrows are picked up.
@@ -33,16 +35,17 @@ class Arrows(object):
         self.all = []
 
     def shoot(self, position, direction, speed, shooter=None, spread=0.0, critical=False, kept=False,
-              power=0, punch=0):
+              power=0, punch=0, fire=False):
         """Add an arrow. ``shooter`` is a mob, or None for the player.
 
+        ``fire`` arrows burn what they hit, and
         ``kept`` arrows can be picked up again. ``power`` and ``punch`` are
         the enchantments of the bow.
         """
         length = math.sqrt(sum(c * c for c in direction)) or 1.0
         velocity = [(c / length + random.gauss(0, spread)) * speed for c in direction]
         self.all.append({'pos': [float(c) for c in position], 'velocity': velocity, 'age': 0.0, 'stuck': None,
-                         'shooter': shooter, 'critical': critical, 'kept': kept, 'power': power, 'punch': punch,
+                         'shooter': shooter, 'critical': critical, 'kept': kept, 'power': power, 'punch': punch, 'fire': fire,
                          'ahead': tuple(velocity)})
         self.game.sounds.play('bow', position)
 
@@ -73,6 +76,10 @@ class Arrows(object):
         world = self.game.model.world
         start, velocity = arrow['pos'], arrow['velocity']
         wet = blocks.is_liquid(world.get(normalize(start)))
+        if world.get(normalize(start)) in HEAT:
+            arrow['fire'] = True
+        elif wet:
+            arrow['fire'] = False
         drag = (WATER_DRAG if wet else AIR_DRAG) ** (dt * 20)
         step = [v * dt for v in velocity]
         wall, cell = physics.first_hit(world, start, [p + s for p, s in zip(start, step)])
@@ -90,6 +97,9 @@ class Arrows(object):
             self._hit(arrow, target[0])
             return True
         if wall <= 1.0:
+            if arrow['fire'] and world.get(cell) == blocks.TNT:
+                self.game.ignite(cell)
+                return True
             arrow.update(pos=[p + s * wall for p, s in zip(start, step)], cell=cell, stuck=world.state(cell), age=0.0)
             self.game.sounds.play('arrow_hit', arrow['pos'])
             return False
@@ -110,6 +120,8 @@ class Arrows(object):
             damage += random.randint(0, damage // 2 + 1)
         # Pushed the way the arrow goes.
         behind = [p - v for p, v in zip(arrow['pos'], arrow['velocity'])]
+        if arrow['fire']:
+            self.game.burn(FIRE_SECONDS) if who is None else self.game.mobs.burn(who, FIRE_SECONDS)
         if who is None:
             self.game.damage_player(damage, source=behind, cause='projectile')
         else:

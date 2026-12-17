@@ -107,6 +107,7 @@ SHAPELESS = [
     ((i.BONE,), i.BONE_MEAL, 3),
     ((b.PUMPKIN,), i.PUMPKIN_SEEDS, 4),
     ((i.MELON_SLICE,), i.MELON_SEEDS, 1),
+    ((i.IRON_INGOT, i.FLINT), i.FLINT_AND_STEEL, 1),
     ((b.POPPY,), i.RED_DYE, 2),
     ((b.DANDELION,), i.YELLOW_DYE, 2),
     ((i.RED_DYE, i.YELLOW_DYE), i.ORANGE_DYE, 2),

@@ -166,7 +166,8 @@ class Fluids(object):
         old, _ = self._look(cell)
         if old and not blocks.is_liquid(old):
             # Water leaves what it washes away; lava burns it.
-            self.game.remove_block(cell, harvest=block_id == blocks.WATER)
+            if not self.game.fire.put_out(cell):
+                self.game.remove_block(cell, harvest=block_id == blocks.WATER)
         self.game.model.flow(cell, block_id, meta)
 
     def depth(self, position):

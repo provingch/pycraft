@@ -1,5 +1,7 @@
 """2D HUD: crosshair, hotbar, health, hunger and debug text."""
 
+import time
+
 from pyglet.gl import *
 
 from .gui import RED, WHITE
@@ -80,6 +82,20 @@ class HUD(object):
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 gui.text(text, x + dx, 27 + dy, (0, 0, 0, 255), shadow=False)
             gui.text(text, x, 27, (128, 255, 32, 255), shadow=False)
+
+    def draw_flames(self):
+        """Cover the bottom of the view with fire."""
+        gui = self.gui
+        path = 'block/fire_1' if gui.texture('block/fire_1') is not None else 'block/fire_0'
+        texture = gui.texture(path)
+        size = max(gui.width / 2, gui.height * 0.6)
+        if texture is None:
+            gui.rect(0, 0, gui.width, gui.height * 0.35, (255, 120, 20, 170), (255, 120, 20, 0))
+            return
+        frame = int(time.time() * 20) % max(1, texture.height // texture.width)
+        for side in (-1, 1):
+            gui.sprite(path, gui.width / 2 - size * 0.5 + side * size * 0.45, -size * 0.45, size, size,
+                       (0, frame * texture.width, texture.width, texture.width), (255, 255, 255, 220))
 
     def draw_mining_bar(self, progress):
         """Progress bar used when the JAR's crack textures are missing."""

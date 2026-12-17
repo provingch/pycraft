@@ -45,18 +45,22 @@ ENCHANTMENTS = {
     'smite': Enchantment('Smite', 5, 5, 5, 8, 20, _SWORD, 'damage'),
     'bane': Enchantment('Bane of Arthropods', 5, 5, 5, 8, 20, _SWORD, 'damage'),
     'knockback': Enchantment('Knockback', 2, 5, 5, 20, 50, _SWORD),
+    'fire_aspect': Enchantment('Fire Aspect', 2, 2, 10, 20, 50, _SWORD),
     'looting': Enchantment('Looting', 3, 2, 15, 9, 50, _SWORD),
     'efficiency': Enchantment('Efficiency', 5, 10, 1, 10, 50, DIGGERS),
     'silk_touch': Enchantment('Silk Touch', 1, 1, 15, 0, 50, DIGGERS, 'drops'),
     'fortune': Enchantment('Fortune', 3, 2, 15, 9, 50, DIGGERS, 'drops'),
     'unbreaking': Enchantment('Unbreaking', 3, 5, 5, 8, 50, DIGGERS + _SWORD + _ARMOR + _BOW),
     'protection': Enchantment('Protection', 4, 10, 1, 11, 20, _ARMOR, 'protection'),
+    'fire_protection': Enchantment('Fire Protection', 4, 5, 10, 8, 12, _ARMOR, 'protection'),
     'blast_protection': Enchantment('Blast Protection', 4, 2, 5, 8, 12, _ARMOR, 'protection'),
     'projectile_protection': Enchantment('Projectile Protection', 4, 5, 3, 6, 15, _ARMOR, 'protection'),
     'feather_falling': Enchantment('Feather Falling', 4, 5, 5, 6, 10, _ARMOR, slot=BOOTS),
     'respiration': Enchantment('Respiration', 3, 2, 10, 10, 30, _ARMOR, slot=HELMET),
+    'aqua_affinity': Enchantment('Aqua Affinity', 1, 2, 1, 0, 40, _ARMOR, slot=HELMET),
     'power': Enchantment('Power', 5, 10, 1, 10, 15, _BOW),
     'punch': Enchantment('Punch', 2, 2, 12, 20, 25, _BOW),
+    'flame': Enchantment('Flame', 1, 2, 20, 0, 50, _BOW),
     'infinity': Enchantment('Infinity', 1, 1, 20, 0, 50, _BOW),
 }
 
@@ -66,7 +70,7 @@ ARMOR_EASE = {'leather': 15, 'chainmail': 12, 'iron': 9, 'diamond': 10, 'golden'
 
 # Kind of damage -> the enchantment made for it, and how good it is.
 SPECIAL_PROTECTION = {'blast': ('blast_protection', 1.5), 'projectile': ('projectile_protection', 1.5),
-                      'fall': ('feather_falling', 2.5)}
+                      'fire': ('fire_protection', 1.25), 'fall': ('feather_falling', 2.5)}
 
 # Blocks that Silk Touch gets whole, although they usually give something else.
 WHOLE = frozenset((

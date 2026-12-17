@@ -47,6 +47,7 @@ from .config import (
 )
 from .arrows import FULL_SPEED, Arrows, draw_power
 from .experience import MOST_KEPT, ORE_POINTS, SMELTING_POINTS, Orbs, add_points, points_to_next, whole
+from .fire import BURNING, HEAT, Fire
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fluids import Fluids
 from .gui import Gui
@@ -108,6 +109,7 @@ class Window(pyglet.window.Window):
         if texture_group is None:
             texture_group = TextureGroup(pyglet.image.load(TEXTURE_PATH).get_texture())
         self.texture_group = texture_group
+        self.flames = assets.Flames(jar_path, texture_group.texture) if jar_path else None
         self.options = self._load_options()
         self.sounds = Sounds(self)
         self.gui = Gui(jar_path, texture_group.texture)
@@ -184,6 +186,9 @@ class Window(pyglet.window.Window):
         # Experience: level, points towards the next one, and all the points of this life.
         self.level = self.points = self.score = 0
         self.fluids = Fluids(self)
+        self.fire = Fire(self)
+        # Seconds the player keeps burning, and until it hurts again.
+        self.burning = self.burn_timer = 0.0
         self.farming = Farming(self)
         self.redstone = Redstone(self)
         # Lit TNT: position, vertical speed and seconds left.
@@ -317,6 +322,7 @@ class Window(pyglet.window.Window):
             self.model.furnaces = save_data['furnaces']
             self.model.chests = save_data['chests']
             self.mobs.load(save_data.get('mobs', {}))
+            self.fire.load(save_data['deltas'])
             self.fluids.load(save_data.get('fluids', []))
             self.redstone.load(save_data.get('redstone', []))
             self.lit_tnt = save_data.get('tnt', [])
@@ -674,6 +680,7 @@ class Window(pyglet.window.Window):
         self._tick_falling(dt)
         self.fluids.tick(dt)
         self.redstone.tick(dt)
+        self.fire.tick(dt)
         self._tick_tnt(dt)
         self.farming.tick(dt)
         self.mobs.tick(dt)
@@ -715,14 +722,7 @@ class Window(pyglet.window.Window):
                     self.hunger = max(0.0, self.hunger - 1)
             else:
                 self.regen_timer = 0.0
-            # Environmental damage (lava)
-            head = tuple(int(round(v)) for v in self.position)
-            feet = (head[0], head[1] - 1, head[2])
-            for pos in (head, feet):
-                bid = self.model.world.get(pos)
-                if bid == blocks.LAVA:
-                    self.damage_player(2)
-                    break
+            self._tick_burning(dt)
 
     def _update_sprint(self):
         if not self.keys_down.isdisjoint((key.LCTRL, key.RCTRL)):
@@ -813,6 +813,9 @@ class Window(pyglet.window.Window):
             if block_id == blocks.WATER and meta:
                 heard.add(block_id)
                 self.sounds.play('water', cell)
+            elif block_id == blocks.FIRE:
+                heard.add(block_id)
+                self.sounds.play('fire', cell)
             elif block_id == blocks.LAVA and random.random() < 0.1:
                 heard.add(block_id)
                 self.sounds.play('lava', cell)
@@ -969,6 +972,31 @@ class Window(pyglet.window.Window):
         return physics.is_free(self.model.world, low, high) and self.fluids.depth(
             (self.position[0], low[1] + 0.2, self.position[2]))[0] is None
 
+    def burn(self, seconds):
+        """Set the player on fire. Fire Protection makes it shorter."""
+        if self.is_survival:
+            level = max(items.enchantment(piece, 'fire_protection') for piece in self.armor)
+            self.burning = max(self.burning, seconds * (1 - 0.15 * level))
+
+    def _tick_burning(self, dt):
+        inside = self.fire.touching(*self.body())
+        if blocks.WATER in inside:
+            if self.burning > 0:
+                self.sounds.play('fizz')
+            self.burning = 0.0
+        else:
+            for block_id in sorted(HEAT.keys() & inside, key=HEAT.get, reverse=True):
+                self.burn(BURNING[block_id])
+                self.damage_player(HEAT[block_id], cause='fire')
+        if self.burning <= 0:
+            self.burn_timer = 1.0
+            return
+        self.burning = max(0.0, self.burning - dt)
+        self.burn_timer -= dt
+        if self.burn_timer <= 0:
+            self.burn_timer = 1.0
+            self.damage_player(1, armor=False, cause='fire')
+
     def _tick_breath(self, dt):
         if self.fluids.depth(self.eye_position)[0] != blocks.WATER:
             self.air = MAX_AIR
@@ -1060,6 +1088,7 @@ class Window(pyglet.window.Window):
     def _respawn(self):
         self.health = self.max_health
         self.hunger = self.max_hunger
+        self.burning = 0.0
         self.air = MAX_AIR
         self.dy = 0
         self.hurt_cooldown = 0.0
@@ -1171,6 +1200,8 @@ class Window(pyglet.window.Window):
         push = (1.5 if self.sprinting else 1.0) + items.enchantment(held, 'knockback') * 0.5
         self.mobs.hurt(mob, damage, self.position, push=push, by_player=True,
                        looting=items.enchantment(held, 'looting'))
+        if items.enchantment(held, 'fire_aspect'):
+            self.mobs.burn(mob, 4.0 * items.enchantment(held, 'fire_aspect'))
         self.sprinting = False
 
     def puff(self, position, height, size=0.25, count=5):
@@ -1242,6 +1273,9 @@ class Window(pyglet.window.Window):
                 if placement.toggle(self.model, block, self._facing()):
                     self.sound_door(block)
                     return
+            if items.tool_kind(self.held_stack) == items.LIGHTER:
+                self._strike(block, previous)
+                return
             if self._use_bucket(vector, block, previous):
                 return
             if block and self._try_farm(block, previous):
@@ -1263,6 +1297,8 @@ class Window(pyglet.window.Window):
             if mob:
                 self._attack_mob(mob)
                 return
+            if block and previous and self.fire.put_out(previous):
+                return
             if block:
                 if self.is_creative:
                     self._break_block(block)
@@ -1281,6 +1317,17 @@ class Window(pyglet.window.Window):
         block_id, meta = self.model.world.state(position)
         self.sounds.play(('iron_' if block_id == blocks.IRON_DOOR else 'door_')
                          + ('open' if meta & shapes.OPEN else 'close'), position)
+
+    def _strike(self, block, previous):
+        """Use flint and steel on a block."""
+        if block is None:
+            return
+        self.sounds.play('ignite', block)
+        if self.model.world.get(block) == blocks.TNT:
+            self.ignite(block)
+        elif previous is None or not self.fire.light(previous):
+            return
+        self._wear_held()
 
     def _use_bucket(self, vector, target, previous):
         """Fill or empty the held bucket. Return whether it is one."""
@@ -1356,7 +1403,8 @@ class Window(pyglet.window.Window):
         endless = items.enchantment(bow, 'infinity') > 0
         self.arrows.shoot((x, y - 0.1, z), self.get_sight_vector(), power * FULL_SPEED, spread=0.004,
                           critical=power >= 1, kept=self.is_survival and not endless,
-                          power=items.enchantment(bow, 'power'), punch=items.enchantment(bow, 'punch'))
+                          power=items.enchantment(bow, 'power'), punch=items.enchantment(bow, 'punch'),
+                          fire=items.enchantment(bow, 'flame') > 0)
         if self.is_survival and endless:
             self._wear_held()
         elif self.is_survival:
@@ -1573,6 +1621,7 @@ class Window(pyglet.window.Window):
         cells, self.model.disturbed = self.model.disturbed, set()
         self.fluids.wake(cells)
         self.redstone.wake(cells)
+        self.fire.wake([cell for cell in cells if world.get(cell) == blocks.FIRE])
         for x, y, z in cells:
             block_id = world.get((x, y, z))
             if blocks.is_gravity(block_id) and y > 0 and self._is_gap((x, y - 1, z)):
@@ -1684,6 +1733,10 @@ class Window(pyglet.window.Window):
         for item in list(self.dropped_items):
             if not self.model.is_loaded(normalize(item['pos'])):
                 continue
+            if self.fire.burns(item['pos']):
+                self.dropped_items.remove(item)
+                self.sounds.play('fizz', item['pos'], 0.5)
+                continue
             item['age'] += dt
             item['bob'] += dt * 3
             x, y, z = item['pos']
@@ -1790,7 +1843,10 @@ class Window(pyglet.window.Window):
         efficiency = items.enchantment(held, 'efficiency')
         if efficiency and speed > 1:
             speed += efficiency ** 2 + 1
-        return max(0.1, speed)
+        if not items.enchantment(self.armor[0], 'aqua_affinity') and (
+                self.fluids.depth(self.eye_position)[0] == blocks.WATER):
+            speed *= 0.2
+        return max(0.05, speed)
 
     def _tick_mining(self, dt):
         if not self.is_survival:
@@ -2357,6 +2413,8 @@ class Window(pyglet.window.Window):
             self._take_screenshot()
 
     def _draw_game(self):
+        if self.flames is not None:
+            self.flames.update(time.time())
         bob_amount = self.bob_amount if self.options['view_bobbing'] else 0.0
         renderer.set_3d(
             self.width,
@@ -2415,6 +2473,8 @@ class Window(pyglet.window.Window):
 
     def _draw_hud(self):
         held = self.held_stack
+        if self.burning > 0:
+            self.hud.draw_flames()
         self.hud.draw(
             self.inventory,
             self.selected_slot,

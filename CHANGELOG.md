@@ -61,6 +61,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
 - Experience from monsters, animals, ores and furnaces, with orbs, levels and a bar.
+- Fire: light it with flint and steel. It spreads, burns wood, leaves and wool, and lights TNT. Lava starts fires too.
+- Mobs, the player and things on the ground burn in fire and lava, and water puts them out.
+- Fire Aspect, Flame, Fire Protection and Aqua Affinity.
 - Enchanting table with bookshelves, and 17 enchantments for tools, swords, armor and bows.
 - Death screen. Everything you carry stays where you died, with part of your experience.
 - Items and experience on the ground are saved with the world.
@@ -71,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Shift click, number keys and `Q` in every inventory window.
 
 ### Changed
+- Lava hurts more, mining under water is slower, and mobs that die burning leave their drops.
 - Skeletons carry a bow and shoot from a distance instead of hitting.
 - Mobs move less stiffly: they turn and speed up gradually, look at the player or around, and fall over when they die.
 - Easier fights: hits throw mobs back, fists do 2 points of damage, and hitting while falling or sprinting does more. Monsters push the player too.
@@ -99,6 +103,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Block breaking in survival now requires holding left click and respects tool rules; creative remains instant.
 
 ### Fixed
+- Explosions no longer drop whole leaves while holding shears.
 - The camera is at Minecraft's eye height (1.62 blocks) instead of 1.25.
 - Starving costs half a heart every four seconds and stops at the last half heart, instead of killing in a third of a second.
 - World generation no longer clears the light cache for every block (much faster startup and exploration).

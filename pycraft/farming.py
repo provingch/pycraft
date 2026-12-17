@@ -52,6 +52,7 @@ class Farming(object):
         self.due = 0.0
         self.actions = {blocks.GRASS: self._grass, blocks.FARMLAND: self._farmland,
                         blocks.SUGAR_CANE: self._tall_plant, blocks.CACTUS: self._tall_plant}
+        self.actions[blocks.LAVA] = game.fire.lava
         self.actions.update((crop, self._crop) for crop in CROPS)
         self.actions.update((sapling, self._sapling) for sapling in SAPLINGS)
         self.grows = np.zeros(256, bool)
