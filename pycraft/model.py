@@ -11,9 +11,14 @@ from pyglet.graphics import TextureGroup
 from . import blocks, lighting
 from .config import FACES, SEA_LEVEL, SECTOR_SIZE, TEXTURE_PATH, TICKS_PER_SEC, WORLD_HEIGHT
 from .geometry import cross_vertices, cube_vertices, tex_coord, torch_vertices
-from .terrain import hash2, is_bedrock, ore_for, terrain_height
+from .terrain import (
+    BIRCH_FOREST, DESERT, SNOWY, biome_at, hash2, is_bedrock, noise2, ore_for, terrain_height,
+)
 from .utils import sectorize, nearby_sectors, xrange
 
+
+# Current terrain rules. Version 1 had no biomes or plants.
+GENERATOR = 2
 
 # Corner shade by number of opaque blocks touching it.
 CORNER_SHADE = (1.0, 0.8, 0.62, 0.45)
@@ -46,7 +51,8 @@ FACE_CORNERS = _face_corners()
 class Model(object):
     """Stores block IDs and manages sector-based rendering."""
 
-    def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None, generate=True):
+    def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None, generate=True,
+                 generator=GENERATOR):
         self.batch = pyglet.graphics.Batch()
         # Water is drawn last, blended over everything else.
         self.translucent_batch = pyglet.graphics.Batch()
@@ -55,6 +61,8 @@ class Model(object):
         else:
             self.group = TextureGroup(image.load(texture_path).get_texture())
         self._set_nearest_filter()
+        # Version of the terrain rules, so old worlds keep their shape.
+        self.generator = generator
 
         # position -> block ID
         self.world = {}
@@ -198,24 +206,106 @@ class Model(object):
                 block_id = ore if ore is not None else blocks.STONE
             self.add_block((x, y, z), block_id, immediate=False)
 
+        if self.generator >= 2:
+            self._decorate_column(x, height, z)
+            return
+
         # Simple deterministic trees on grass above sea level.
         n = hash2(x, z)
         if height > SEA_LEVEL and (n % 97 == 0) and self.world.get((x, height, z)) == blocks.GRASS:
-            trunk_height = 4 + (n % 2)
-            for y in xrange(height + 1, min(height + 1 + trunk_height, WORLD_HEIGHT - 2)):
-                self.add_block((x, y, z), blocks.OAK_LOG, immediate=False)
-            top = height + 1 + trunk_height
-            for dx in xrange(-2, 3):
-                for dz in xrange(-2, 3):
-                    for dy in xrange(-2, 1):
-                        if abs(dx) == 2 and abs(dz) == 2 and dy == 0:
-                            continue
-                        if abs(dx) + abs(dz) > 3 and dy == 0:
-                            continue
-                        pos = (x + dx, top + dy, z + dz)
-                        if 0 <= pos[1] < WORLD_HEIGHT and pos not in self.world:
-                            self.add_block(pos, blocks.LEAVES, immediate=False)
-            self.add_block((x, top + 1, z), blocks.LEAVES, immediate=False)
+            self._grow_tree(x, height, z, 4 + (n % 2), blocks.OAK_LOG, blocks.LEAVES)
+
+    def _grow_tree(self, x, height, z, trunk_height, log, leaves):
+        for y in xrange(height + 1, min(height + 1 + trunk_height, WORLD_HEIGHT - 2)):
+            self.add_block((x, y, z), log, immediate=False)
+        top = height + 1 + trunk_height
+        for dx in xrange(-2, 3):
+            for dz in xrange(-2, 3):
+                for dy in xrange(-2, 1):
+                    if abs(dx) == 2 and abs(dz) == 2 and dy == 0:
+                        continue
+                    if abs(dx) + abs(dz) > 3 and dy == 0:
+                        continue
+                    pos = (x + dx, top + dy, z + dz)
+                    if 0 <= pos[1] < WORLD_HEIGHT and pos not in self.world:
+                        self.add_block(pos, leaves, immediate=False)
+        self.add_block((x, top + 1, z), leaves, immediate=False)
+
+    def _grow_spruce(self, x, height, z, trunk_height):
+        """Grow a conical tree: rings of leaves that widen downwards."""
+        for y in xrange(height + 1, height + 1 + trunk_height):
+            self.add_block((x, y, z), blocks.SPRUCE_LOG, immediate=False)
+        top = height + 1 + trunk_height
+        for level in xrange(trunk_height - 1):
+            radius = 0 if level == 0 else 1 + (level // 2) % 2 if level < 5 else 2 - level % 2
+            for dx in xrange(-radius, radius + 1):
+                for dz in xrange(-radius, radius + 1):
+                    pos = (x + dx, top - level, z + dz)
+                    if radius and abs(dx) == radius and abs(dz) == radius:
+                        continue
+                    if pos not in self.world:
+                        self.add_block(pos, blocks.SPRUCE_LEAVES, immediate=False)
+
+    def _decorate_column(self, x, height, z):
+        """Add biome surface, trees and plants to a generated column."""
+        n = hash2(x, z)
+        biome = biome_at(x, z)
+
+        def put(y, block_id):
+            self.add_block((x, y, z), block_id, immediate=False)
+
+        if height < SEA_LEVEL:
+            # Clay patches on the bottom of lakes.
+            if noise2(x * 0.15 + 300, z * 0.15 - 300) > 0.72 and height > 5:
+                put(height, blocks.CLAY)
+            return
+        if biome == DESERT:
+            for y in xrange(height - 2, height + 1):
+                put(y, blocks.SAND)
+            for y in xrange(height - 5, height - 2):
+                put(y, blocks.SANDSTONE)
+            if height > SEA_LEVEL:
+                if n % 180 == 0:
+                    for y in xrange(height + 1, height + 2 + n // 180 % 3):
+                        put(y, blocks.CACTUS)
+                elif n % 90 == 1:
+                    put(height + 1, blocks.DEAD_BUSH)
+                return
+        if height == SEA_LEVEL:
+            near_water = any(terrain_height(x + dx, z + dz) < SEA_LEVEL
+                             for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if near_water and n % 6 == 0:
+                for y in xrange(height + 1, height + 2 + n // 6 % 3):
+                    put(y, blocks.SUGAR_CANE)
+            return
+
+        above = height + 1
+        if (x, above, z) in self.world:
+            return
+        roll = n // 97
+        if n % 97 == 0:
+            if biome == SNOWY:
+                self._grow_spruce(x, height, z, 6 + roll % 3)
+            elif biome == BIRCH_FOREST and roll % 4:
+                self._grow_tree(x, height, z, 5 + roll % 2, blocks.BIRCH_LOG, blocks.BIRCH_LEAVES)
+            else:
+                self._grow_tree(x, height, z, 4 + roll % 2, blocks.OAK_LOG, blocks.LEAVES)
+            return
+        roll = n % 1000
+        if biome == SNOWY:
+            put(above, blocks.FERN if roll < 25 else blocks.SNOW_LAYER)
+        elif roll < 90:
+            put(above, blocks.TALL_GRASS)
+        elif roll < 98:
+            put(above, blocks.DANDELION)
+        elif roll < 105:
+            put(above, blocks.POPPY)
+        elif roll < 107:
+            put(above, blocks.BROWN_MUSHROOM)
+        elif roll < 109:
+            put(above, blocks.RED_MUSHROOM)
+        elif noise2(x * 0.4 + 70, z * 0.4 + 70) > 0.93 and n % 5 == 0:
+            put(above, blocks.PUMPKIN if noise2(x * 0.02, z * 0.02) > 0.5 else blocks.MELON)
 
     # ------------------------------------------------------------------
     # Queries

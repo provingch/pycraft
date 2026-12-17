@@ -30,7 +30,7 @@ from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
-from .model import Model
+from .model import GENERATOR, Model
 from .terrain import set_seed, terrain_height
 from .utils import nearby_sectors, normalize, xrange
 
@@ -190,7 +190,9 @@ class Window(pyglet.window.Window):
         self.save_error = None
         self._reset_player(world.get('mode') or MODE_CREATIVE)
         self.model = Model(texture_group=self.texture_group,
-                           deltas=save_data.get('deltas') if save_data else None)
+                           deltas=save_data.get('deltas') if save_data else None,
+                           # Saves from before biomes do not store a version.
+                           generator=save_data.get('generator', 1) if save_data else GENERATOR)
         if save_data:
             self.world_name = save_data.get('name') or self.world_name
             self.model.furnaces = save_data['furnaces']

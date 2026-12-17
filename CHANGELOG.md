@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 57 new items: food, dyes, materials, mob drops, and golden and diamond tools.
 - Recipes are now a table (`pycraft/recipes.py`) that works anywhere in the grid and mirrored, with any kind of wood.
 - Plants break with the block below them, and building over grass or snow replaces it.
+- New worlds have plains, birch forests, deserts and snowy areas with their own trees and plants. Existing worlds keep their terrain.
 
 ### Changed
 - `--seed` and `--mode` skip the title screen; without them the game starts on it.

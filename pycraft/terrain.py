@@ -64,6 +64,19 @@ def terrain_height(x, z):
     return max(5, min(WORLD_HEIGHT - 16, h))
 
 
+PLAINS, BIRCH_FOREST, DESERT, SNOWY = range(4)
+
+
+def biome_at(x, z):
+    """Return the biome of a column, from slow temperature and forest noise."""
+    temperature = noise2(x * 0.008 + 900, z * 0.008 + 900) * 0.85 + noise2(x * 0.05, z * 0.05 + 40) * 0.15
+    if temperature > 0.66:
+        return DESERT
+    if temperature < 0.3:
+        return SNOWY
+    return BIRCH_FOREST if noise2(x * 0.012 - 500, z * 0.012 + 500) > 0.6 else PLAINS
+
+
 def is_bedrock(x, y, z):
     """Minecraft-like bedrock: solid at 0, scattered at 1-4."""
     if y <= 0:

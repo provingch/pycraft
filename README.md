@@ -3,7 +3,7 @@
 A voxel/Minecraft-like game built with Python and pyglet 1.x.
 
 Features:
-- Infinite procedural terrain with ores, water and trees
+- Infinite procedural terrain with biomes, ores, water and trees
 - Creative and survival modes, crafting, furnaces, tools and hostile mobs
 - Minecraft 1.0-style title screen, world list, options and inventory
 - Textures, font and GUI read from your own Minecraft jar (none are shipped)

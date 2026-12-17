@@ -91,6 +91,7 @@ def save_world(world_id, name, seed, model, player_state):
         "version": SAVE_VERSION,
         "name": name,
         "seed": int(seed),
+        "generator": model.generator,
         "player": player_state,
         "deltas": [
             [pos[0], pos[1], pos[2], block_id]
