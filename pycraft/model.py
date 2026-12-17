@@ -93,6 +93,8 @@ class Model(object):
             for z in xrange(z0, z0 + SECTOR_SIZE):
                 self._generate_column(x, z)
         self._apply_deltas_for_sector(sector)
+        # Bulk generation skips per-block invalidation; reset the cache once.
+        self._light_cache.clear()
 
     def _apply_deltas_for_sector(self, sector):
         """Apply saved player deltas that fall inside a sector."""
@@ -214,7 +216,8 @@ class Model(object):
             self._column_height[(x, z)] = y
         if blocks.luminous(block_id) > 0:
             self._luminous_sources.add(position)
-        self._invalidate_light_around(position)
+        if immediate:
+            self._invalidate_light_around(position)
         if track:
             self.deltas[position] = block_id
         if immediate:
@@ -245,7 +248,8 @@ class Model(object):
                     break
             self._column_height[(x, z)] = new_h
         self._luminous_sources.discard(position)
-        self._invalidate_light_around(position)
+        if immediate:
+            self._invalidate_light_around(position)
         if track:
             self.deltas[position] = blocks.AIR
         self.furnaces.pop(position, None)

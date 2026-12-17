@@ -40,6 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Menu now includes mode and save-and-quit actions.
 - Block breaking in survival now requires holding left click and respects tool rules; creative remains instant.
 
+### Fixed
+- World generation no longer clears the light cache for every block (much faster startup and exploration).
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
