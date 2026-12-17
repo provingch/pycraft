@@ -112,6 +112,7 @@ class Window(pyglet.window.Window):
         self.hurt_cooldown = 0.0
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
+        self.starve_timer = 0.0
         self.hostile_mobs = []
         self.spawn_timer = 0.0
         self.dropped_items = []
@@ -523,9 +524,16 @@ class Window(pyglet.window.Window):
                 self.hunger = max(0.0, self.hunger - dt * 0.04)
             if self.hunger <= 6:
                 self.sprinting = False
+            if self.hunger > 0:
+                self.starve_timer = 0.0
             if self.hunger <= 0:
-                self._apply_damage(1, ignore_cooldown=True)
-                self.hurt_cooldown = 1.0
+                # Starve slowly and stop at half a heart, as on normal difficulty.
+                self.regen_timer = 0.0
+                self.starve_timer += dt
+                if self.starve_timer >= 4.0:
+                    self.starve_timer = 0.0
+                    if self.health > 1:
+                        self._apply_damage(1, ignore_cooldown=True)
             elif self.hunger >= 18 and self.health < self.max_health:
                 self.regen_timer += dt
                 if self.regen_timer >= 4.0:
@@ -606,6 +614,7 @@ class Window(pyglet.window.Window):
         self.hurt_cooldown = 0.0
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
+        self.starve_timer = 0.0
         self.position = self._spawn_point()
         self.fall_start_y = None
         self.hostile_mobs.clear()

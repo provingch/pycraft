@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Block breaking in survival now requires holding left click and respects tool rules; creative remains instant.
 
 ### Fixed
+- Starving costs half a heart every four seconds and stops at the last half heart, instead of killing in a third of a second.
 - World generation no longer clears the light cache for every block (much faster startup and exploration).
 - `--seed` now changes the generated terrain, not only the save folder.
 - Right-clicking an inventory slot no longer crashes or moves an extra item into the crafting grid/furnace.
