@@ -86,6 +86,8 @@ SOUL_SAND_SPEED = 0.45
 # How far the player can hit.
 MOB_REACH = 4.0
 ATTACK_DELAY = 0.25
+# Hunger that a slice of cake gives, and slices in a cake.
+CAKE_SLICE, CAKE_SLICES = 2, 6
 # How far blocks can be reached in survival and creative.
 REACH, CREATIVE_REACH = 4.5, 5.0
 # Seconds between blocks placed, or broken in creative, while holding a button.
@@ -1416,6 +1418,12 @@ class Window(pyglet.window.Window):
         mob = self.mobs.aimed(self.eye_position, vector, MOB_REACH)
         cart = None if mob else self.minecarts.aimed(self.eye_position, vector, MOB_REACH)
 
+        if button == mouse.RIGHT and mob and mob['kind'] == 'cow' and self.held_stack and (
+                self.held_stack['id'] == items.BUCKET):
+            if self.is_survival:
+                self.inventory[self.selected_slot] = items.make_stack(items.MILK_BUCKET)
+            self.sounds.play('fill', mob['pos'])
+            return
         if button == mouse.RIGHT and mob and items.tool_kind(self.held_stack) == items.SHEAR:
             if self.mobs.shear(mob):
                 self.sounds.play('shear', mob['pos'])
@@ -1456,6 +1464,9 @@ class Window(pyglet.window.Window):
                     return
                 if target == blocks.RED_BED:
                     self._lie_down(block)
+                    return
+                if target == blocks.CAKE:
+                    self._eat_cake(block)
                     return
                 if self.redstone.use(block):
                     return
@@ -1681,6 +1692,8 @@ class Window(pyglet.window.Window):
         return True
 
     def _can_drink(self):
+        if self.held_stack and self.held_stack['id'] == items.MILK_BUCKET:
+            return True
         potion = potions.of(self.held_stack)
         return potion is not None and not potion.splash
 
@@ -1694,6 +1707,12 @@ class Window(pyglet.window.Window):
 
     def _eat(self):
         stack = self.held_stack
+        if stack['id'] == items.MILK_BUCKET:
+            # Milk takes away every effect.
+            self.effects = {}
+            if self.is_survival:
+                self.inventory[self.selected_slot] = items.make_stack(items.BUCKET)
+            return
         if self._can_drink():
             self.affect(potions.of(stack))
             # Harming may have left nothing in the hand.
@@ -1708,6 +1727,18 @@ class Window(pyglet.window.Window):
             self._use_up_held()
         if stack['id'] == items.MUSHROOM_STEW:
             self._give_item_stack(items.make_stack(items.BOWL, 1))
+
+    def _eat_cake(self, cell):
+        """Eat a slice of cake, if hungry. The sixth slice is the last."""
+        if not self.is_survival or self.hunger >= self.max_hunger:
+            return
+        self.hunger = min(self.max_hunger, self.hunger + CAKE_SLICE)
+        self.sounds.play('eat', cell)
+        bites = self.model.world.state(cell)[1] + 1
+        if bites >= CAKE_SLICES:
+            self.model.remove_block(cell)
+        else:
+            self.model.set_meta(cell, bites)
 
     def _pick_block(self):
         """Hold the block the player looks at: a new stack in creative, or one already carried."""
@@ -2635,7 +2666,8 @@ class Window(pyglet.window.Window):
             if cell is not None:
                 cell['count'] = cell.get('count', 1) - 1
                 if cell['count'] <= 0:
-                    self.craft_grid[i] = None
+                    left = recipes.REMAINDERS.get(cell['id'])
+                    self.craft_grid[i] = items.make_stack(left) if left else None
         self._update_craft_result()
 
     def _update_craft_result(self):

@@ -148,6 +148,7 @@ DETECTOR_RAIL = 213
 PISTON = 214
 STICKY_PISTON = 215
 PISTON_HEAD = 216
+CAKE = 217
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -350,9 +351,11 @@ _def(STICKY_PISTON, "Sticky Piston", (slot("piston_top_sticky"), slot("piston_bo
      transparent=True, hardness=0.5, shape="piston")
 _def(PISTON_HEAD, "Piston Head", (slot("piston_top"), slot("piston_top"), slot("piston_side")), transparent=True,
      hardness=0.5, drop=None, shape="piston_head")
+_def(CAKE, "Cake", (slot("cake_top"), slot("cake_bottom"), slot("cake_side")), transparent=True, hardness=0.5,
+     drop=None, shape="cake")
 # Placed by tools, seeds and other items, or only seen in the world.
 NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE,
-                       NETHER_PORTAL, NETHER_WART_PLANT, PISTON_HEAD))
+                       NETHER_PORTAL, NETHER_WART_PLANT, PISTON_HEAD, CAKE))
 # Blocks that give redstone power, and the cells that can notice: up to two
 # away, as power goes through blocks.
 POWER_BLOCKS = frozenset((REDSTONE_WIRE, REDSTONE_TORCH, REDSTONE_TORCH_OFF, LEVER, STONE_BUTTON, STONE_PLATE,
@@ -498,7 +501,7 @@ def is_liquid(block_id):
 
 def needs_ground(block_id):
     """Return whether a block falls off when the one below is removed."""
-    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater", "rail") and block_id != COBWEB
+    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater", "rail", "cake") and block_id != COBWEB
 
 
 def is_opaque(block_id):

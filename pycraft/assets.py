@@ -189,6 +189,7 @@ EXTRA_TEXTURES.update({
     'piston_top': (['piston_top_normal'], None), 'piston_top_sticky': ([], None), 'piston_side': ([], None),
     'piston_bottom': ([], None), 'piston_inner': ([], None),
 })
+EXTRA_TEXTURES.update((name, ([], None)) for name in ('cake_top', 'cake_bottom', 'cake_side', 'cake_inner'))
 EXTRA_TEXTURES.update(('nether_wart_stage%d' % n, (['nether_wart_stage_%d' % n], None)) for n in range(3))
 # Redstone dust without power, weak, medium and strong.
 for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 10))):

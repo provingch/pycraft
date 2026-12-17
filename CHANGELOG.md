@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blaze powder and magma cream.
 - Nether fortresses: bridges, corridors, blaze spawners, chests and nether wart, which grows on soul sand.
 - Dungeons next to caves, with a monster spawner and chests.
+- Cake, eaten a slice at a time, and milk: fill a bucket at a cow; drinking it takes away every effect. Buckets used in a recipe stay in the grid.
 - Pistons and sticky pistons: redstone makes them push up to 12 blocks, and whatever stands there; sticky ones pull one block back.
 - Rails, powered rails and detector rails, which join each other into curves and slopes as they are placed.
 - Minecarts to ride or push, and minecarts with a chest. Powered rails speed them up or stop them, and detector rails give power while one is on them.

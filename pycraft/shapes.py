@@ -170,6 +170,9 @@ def parts(block_id, meta, links):
         return [_px(1, 0, 1, 15, 0.5 if meta else 1, 15)]
     if shape == 'repeater':
         return [_px(0, 0, 0, 16, 2, 16)]
+    if shape == 'cake':
+        # The state is how many slices were eaten, from the west.
+        return [_px(1 + 2 * meta, 0, 1, 15, 8, 15)]
     if shape == 'portal':
         return [rotate(_px(0, 0, 6, 16, 16, 10), meta)]
     if shape in ('piston', 'piston_head'):
@@ -428,6 +431,11 @@ def faces(block_id, meta=0, links=0):
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
         return [face.rotated(meta) for face in _box_faces(box, spec, (0, 1, 2, 3))]
+    if shape == 'cake':
+        result = _box_faces(parts(block_id, meta, links)[0], spec)
+        if meta:
+            result[2].tile = slot('cake_inner')
+        return result
     if shape == 'farmland' and meta:
         spec = (spec[3],) + spec[1:]
     boxes = parts(block_id, meta, links)
