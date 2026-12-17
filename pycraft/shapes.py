@@ -401,6 +401,33 @@ def _piston_faces(block_id, meta):
     return [_moved(face, change) for face in result]
 
 
+# Measures of a sign, facing south: its board and the post of one that stands.
+SIGN_BOARD = _px(0, 8, 7.33, 16, 16, 8.67)
+SIGN_POST = _px(7.33, 0, 7.33, 8.67, 8, 8.67)
+WALL_SIGN_BOARD = _px(0, 4, 0, 16, 12, 1.33)
+
+
+def sign_turn(block_id, meta):
+    """Return how far a sign is turned from facing south, in degrees clockwise seen from above."""
+    return meta * 22.5 if block_id == blocks.SIGN else (meta - 2) * 90.0
+
+
+def _sign_faces(block_id, meta):
+    planks, log = blocks.BLOCKS[blocks.OAK_PLANKS]['tex_spec'], blocks.BLOCKS[blocks.OAK_LOG]['tex_spec']
+    if block_id == blocks.SIGN:
+        result = _box_faces(SIGN_BOARD, planks) + _box_faces(SIGN_POST, (log[2],) * 3, (0,))
+    else:
+        result = _box_faces(WALL_SIGN_BOARD, planks)
+    angle = math.radians(sign_turn(block_id, meta))
+    cos, sin = math.cos(angle), math.sin(angle)
+
+    def turn(x, y, z):
+        x, z = x - 0.5, z - 0.5
+        return x * cos - z * sin + 0.5, y, x * sin + z * cos + 0.5
+
+    return [_moved(face, turn) for face in result]
+
+
 def _linked(links):
     return [turn for turn in range(4) if links >> turn & 1]
 
@@ -427,6 +454,8 @@ def faces(block_id, meta=0, links=0):
         return _rail_faces(block_id, meta)
     if shape in ('piston', 'piston_head'):
         return _piston_faces(block_id, meta)
+    if shape in ('sign', 'wall_sign'):
+        return _sign_faces(block_id, meta)
     if shape == 'ladder':
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
@@ -609,6 +638,10 @@ def selection(block_id, meta=0, links=0):
         return rotate(_px(0, 0, 6, 16, 16, 10), meta)
     if shape == 'wire':
         return _px(0, 0, 0, 16, 1, 16)
+    if shape == 'sign':
+        return _px(4, 0, 4, 12, 16, 12)
+    if shape == 'wall_sign':
+        return rotate(WALL_SIGN_BOARD, meta - 2)
     if shape == 'rail':
         return (0.0, 0.0, 0.0, 1.0, 0.5, 1.0) if 2 <= rail_shape(block_id, meta) <= 5 else _px(0, 0, 0, 16, 2, 16)
     if shape == 'lever':
@@ -633,7 +666,7 @@ def support(block_id, meta=0):
         return offset(meta + 1) if meta else (0, -1, 0)
     if shape == 'lever' and meta & 7 >= 4:
         return 0, -1, 0
-    if shape in ('ladder', 'trapdoor', 'lever', 'button'):
+    if shape in ('ladder', 'trapdoor', 'lever', 'button', 'wall_sign'):
         return offset(meta + 2)
     if shape == 'door':
         return None if meta & UPPER else (0, -1, 0)

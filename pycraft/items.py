@@ -177,6 +177,7 @@ MINECART = 1063
 CHEST_MINECART = 1064
 CAKE = 1065
 MILK_BUCKET = 1066
+SIGN = 1067
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -255,9 +256,10 @@ add_item(MINECART, "Minecart", max_stack=1)
 add_item(CHEST_MINECART, "Minecart with Chest", max_stack=1)
 add_item(CAKE, "Cake", max_stack=1)
 add_item(MILK_BUCKET, "Milk Bucket", max_stack=1)
+add_item(SIGN, "Sign", max_stack=16)
 
 # Items that become a block with another ID.
-PLACES = {REDSTONE: blocks.REDSTONE_WIRE, CAKE: blocks.CAKE}
+PLACES = {REDSTONE: blocks.REDSTONE_WIRE, CAKE: blocks.CAKE, SIGN: blocks.SIGN}
 # Block -> item that the middle button gives, if it is not the block itself.
 PICKS = {blocks.REDSTONE_WIRE: REDSTONE, blocks.REDSTONE_TORCH_OFF: blocks.REDSTONE_TORCH,
          blocks.FARMLAND: blocks.DIRT, blocks.WHEAT_CROP: WHEAT_SEEDS, blocks.PUMPKIN_STEM: PUMPKIN_SEEDS,

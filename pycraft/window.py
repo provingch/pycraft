@@ -57,7 +57,8 @@ from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, TitleScreen, TravelScreen, WorldScreen
+from .menu import (ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen,
+                   WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
 from .minecarts import Minecarts
@@ -376,6 +377,7 @@ class Window(pyglet.window.Window):
             'deltas': model.deltas,
             'furnaces': model.furnaces,
             'stands': model.stands,
+            'signs': model.signs,
             'chests': model.chests,
             'mobs': self.mobs.state(),
             'carts': self.minecarts.state(),
@@ -413,6 +415,7 @@ class Window(pyglet.window.Window):
             return
         self.model.furnaces = saved['furnaces']
         self.model.stands = saved.get('stands', {})
+        self.model.signs = saved.get('signs', {})
         self.model.chests = saved['chests']
         self.mobs.load(saved.get('mobs', {}))
         self.minecarts.load(saved.get('carts', []))
@@ -1797,7 +1800,7 @@ class Window(pyglet.window.Window):
                 return False
             block_id = stack['id']
         world = self.model.world
-        cells = placement.plan(world, block_id, target, previous, self._facing(), self.rotation[1])
+        cells = placement.plan(world, block_id, target, previous, self._facing(), self.rotation[1], self.rotation[0])
         if cells is None:
             return False
         low, high = self.body()
@@ -1814,6 +1817,8 @@ class Window(pyglet.window.Window):
             stack['count'] -= 1
             if stack['count'] <= 0:
                 self._use_up_held()
+        if cells[0][1] in (blocks.SIGN, blocks.WALL_SIGN):
+            self.open_screen(SignScreen(self, cells[0][0]))
         return True
 
     def _facing(self):
@@ -2799,6 +2804,9 @@ class Window(pyglet.window.Window):
             x, y, z = cart['pos']
             entities.draw_minecart(self.gui, cart, self._light_at((x, y + 0.5, z)))
         self._draw_dropped_items()
+        for cell, lines in self.model.signs.items():
+            if math.dist(cell, self.position) < 24:
+                entities.draw_sign_text(self.gui, cell, *self.model.world.state(cell), lines)
         for cell, opened in self.books.items():
             x, y, z = cell
             entities.draw_book(self.gui, cell, opened, self.position, self._light_at((x, y + 1, z)))

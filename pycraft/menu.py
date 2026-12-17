@@ -405,6 +405,54 @@ class OptionsScreen(Screen):
         self.window.open_screen(self.parent)
 
 
+class SignScreen(Screen):
+    """Write the four lines of a sign that was just placed."""
+    title = 'Edit sign message:'
+    LIMIT = 15
+
+    def __init__(self, window, cell):
+        super(SignScreen, self).__init__(window)
+        self.cell = cell
+        self.lines = window.model.signs.setdefault(cell, ['', '', '', ''])
+        self.line = 0
+
+    def layout(self):
+        self.buttons = [Button(self.center(), int(self.gui.height) // 4 + 120, 200, 'Done', self.back)]
+
+    def draw_background(self):
+        self.gui.rect(0, 0, self.gui.width, self.gui.height, (16, 16, 16, 120), (16, 16, 16, 100))
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        middle, top = gui.width / 2, int(gui.height) // 4 + 20
+        gui.rect(middle - 50, gui.height - top - 54, 100, 54, (160, 120, 70, 255))
+        gui.frame(middle - 51, gui.height - top - 55, 102, 56, (90, 60, 30, 255))
+        for i, line in enumerate(self.lines):
+            if i == self.line and int(time.time() * 2) % 2:
+                line = '> %s <' % line
+            gui.text(line, middle, gui.height - top - 12 - 12 * i, (0, 0, 0, 255), 'center', shadow=False)
+
+    def type(self, text):
+        text = ''.join(c for c in text if ' ' <= c <= '~')
+        self.lines[self.line] = (self.lines[self.line] + text)[:self.LIMIT]
+
+    def backspace(self):
+        self.lines[self.line] = self.lines[self.line][:-1]
+
+    def key(self, symbol):
+        if symbol in (key.ESCAPE,):
+            self.back()
+        elif symbol in (key.UP,):
+            self.line = (self.line - 1) % 4
+        elif symbol in (key.DOWN, key.RETURN, key.ENTER, key.TAB):
+            self.line = (self.line + 1) % 4
+
+    def back(self):
+        if not any(self.lines):
+            self.window.model.signs.pop(self.cell, None)
+        self.window.open_screen(None)
+
+
 class PauseScreen(Screen):
     title = 'Game menu'
 

@@ -55,6 +55,8 @@ class Model(object):
         self.furnaces = {}
         # Brewing stands: three bottles and the ingredient, and seconds brewing.
         self.stands = {}
+        # Signs: their four lines of text.
+        self.signs = {}
         # pos -> 27 stacks or None
         self.chests = {}
 
@@ -283,6 +285,7 @@ class Model(object):
             self.furnaces.pop(position, None)
             self.stands.pop(position, None)
             self.chests.pop(position, None)
+            self.signs.pop(position, None)
         chunk.blocks[index] = block_id
         chunk.meta[index] = meta
 

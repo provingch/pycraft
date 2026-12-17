@@ -381,6 +381,27 @@ def draw_orb(gui, orb, rotation):
     _end(texture)
 
 
+def draw_sign_text(gui, cell, block_id, meta, lines):
+    """Write the lines of a sign on its front."""
+    if block_id not in (blocks.SIGN, blocks.WALL_SIGN):
+        return
+    glPushMatrix()
+    glTranslatef(*cell)
+    glRotatef(-shapes.sign_turn(block_id, meta), 0, 1, 0)
+    board = shapes.SIGN_BOARD if block_id == blocks.SIGN else shapes.WALL_SIGN_BOARD
+    glTranslatef(0, (board[1] + board[4]) / 2 - 0.5, board[5] - 0.5 + 0.005)
+    size = 1 / 96.0
+    glScalef(size, size, size)
+    glEnable(GL_ALPHA_TEST)
+    glEnable(GL_BLEND)
+    for i, line in enumerate(lines):
+        gui._draw_text(line, -gui.text_width(line) / 2, 20 - 10 * (i + 1) + 1, (0, 0, 0, 255), 1)
+    glDisable(GL_BLEND)
+    glDisable(GL_ALPHA_TEST)
+    glPopMatrix()
+    glColor4f(1, 1, 1, 1)
+
+
 def draw_minecart(gui, cart, light):
     """Draw a minecart, with its chest if it has one."""
     models.draw(gui, {'kind': 'minecart', 'pos': cart['pos'], 'yaw': cart['yaw'], 'pitch': cart['pitch'],

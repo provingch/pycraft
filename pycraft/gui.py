@@ -32,6 +32,7 @@ BLOCK_SPRITES = {blocks.OAK_DOOR: 'item/oak_door', blocks.IRON_DOOR: 'item/iron_
 # Items whose texture name differs from their display name.
 ITEM_TEXTURE_NAMES = {
     items.CHEST_MINECART: 'chest_minecart',
+    items.SIGN: 'oak_sign',
     items.RAW_PORKCHOP: 'porkchop',
     items.RAW_BEEF: 'beef',
     items.STEAK: 'cooked_beef',
