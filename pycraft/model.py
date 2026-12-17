@@ -176,14 +176,18 @@ class Model(object):
     # ------------------------------------------------------------------
 
     def hit_test(self, position, vector, max_distance=8):
-        """Return the first block under the crosshair and the previous block."""
+        """Return the first block under the crosshair and the previous block.
+
+        Liquids are ignored, so the previous cell can be water or lava.
+        """
         m = 8
         x, y, z = position
         dx, dy, dz = vector
         previous = None
         for _ in xrange(max_distance * m):
             key = (int(round(x)), int(round(y)), int(round(z)))
-            if key != previous and key in self.world:
+            block_id = self.world.get(key)
+            if key != previous and block_id is not None and not blocks.is_liquid(block_id):
                 return key, previous
             previous = key
             x, y, z = x + dx / m, y + dy / m, z + dz / m

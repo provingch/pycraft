@@ -236,6 +236,11 @@ def shape(block_id):
     return "cube" if not block else block.get("shape", "cube")
 
 
+def is_liquid(block_id):
+    """Return whether a block is water or lava."""
+    return block_id in (WATER, LAVA)
+
+
 def is_opaque(block_id):
     """Return whether a block completely hides the faces behind it."""
     block = BLOCKS.get(block_id)

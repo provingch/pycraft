@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A damaged save is reported instead of being replaced by a new world.
 - Mobs are aligned with the block grid, no longer pass through walls, and hop over one-block steps.
 - Axes can be crafted, in either orientation.
+- Blocks can be mined and placed through water and lava.
 
 ## [0.1.0] - 2026-12-15
 
