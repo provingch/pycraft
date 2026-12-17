@@ -15,7 +15,7 @@ import zipfile
 import pyglet
 from pyglet.gl import *
 
-from . import assets, blocks, items, renderer, shapes
+from . import assets, blocks, items, potions, renderer, shapes
 from .config import MENU_FONT_NAME
 from .geometry import tex_coord
 
@@ -27,7 +27,7 @@ RED = (255, 85, 85, 255)
 
 # Blocks with their own item sprite.
 BLOCK_SPRITES = {blocks.OAK_DOOR: 'item/oak_door', blocks.IRON_DOOR: 'item/iron_door',
-                 blocks.REPEATER: 'item/repeater'}
+                 blocks.REPEATER: 'item/repeater', blocks.BREWING_STAND: 'item/brewing_stand'}
 
 # Items whose texture name differs from their display name.
 ITEM_TEXTURE_NAMES = {
@@ -38,7 +38,10 @@ ITEM_TEXTURE_NAMES = {
     items.RAW_FISH: 'cod',
     items.COOKED_FISH: 'cooked_cod',
     items.SLIMEBALL: 'slime_ball',
+    items.GLISTERING_MELON: 'glistering_melon_slice',
 }
+ITEM_TEXTURE_NAMES.update((item_id, 'splash_potion' if potion.splash else 'potion')
+                          for item_id, potion in potions.POTIONS.items())
 
 
 # Shine of enchanted items.
@@ -369,6 +372,9 @@ class Gui(object):
         """Draw a 16x16 item: a sprite, or a small isometric block."""
         path = self.item_texture(stack)
         if path is not None:
+            potion = potions.of(stack)
+            if potion and not self.sprite('item/potion_overlay', x, y, 16, 16, color=potion.color + (255,)):
+                self.rect(x + 3, y + 1, 10, 9, potion.color + (255,))
             if not self.sprite(path, x, y, 16, 16):
                 self.text(items.stack_name(stack)[:2], x + 8, y + 4, align='center')
             elif stack.get('enchants'):

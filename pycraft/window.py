@@ -10,7 +10,8 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, enchanting, entities, explosion, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
+from . import assets, blocks, enchanting, entities, explosion, items, physics, placement, potions, recipes, renderer, shader, shapes, sky, \
+    storage
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -65,6 +66,7 @@ from .portals import Portals
 from .redstone import Redstone
 from .sounds import Sounds
 from .spawners import Spawners
+from .splashes import Splashes
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
@@ -198,6 +200,8 @@ class Window(pyglet.window.Window):
         # Seconds the player keeps burning, and until it hurts again.
         self.burning = self.burn_timer = 0.0
         self.air = MAX_AIR
+        # Potions at work: name -> [level, seconds left].
+        self.effects = {}
         # Head of the bed to respawn at.
         self.bed = None
         # Seconds since the player lay down, or None if awake.
@@ -228,6 +232,8 @@ class Window(pyglet.window.Window):
         self.active_chest = None
         # Cell of the open enchanting table, what is on it, and its three choices as (levels, words).
         self.active_table = None
+        # Cell of the open brewing stand.
+        self.active_stand = None
         self.table_slot = [None]
         self.offers, self.offered = [], None
         self.cursor_stack = None
@@ -259,6 +265,7 @@ class Window(pyglet.window.Window):
         self.arrows = Arrows(self)
         self.fireballs = Fireballs(self)
         self.spawners = Spawners(self)
+        self.splashes = Splashes(self)
         self.orbs = Orbs(self)
         self.fluids = Fluids(self)
         self.fire = Fire(self)
@@ -360,6 +367,7 @@ class Window(pyglet.window.Window):
             'kept': sorted(model.kept),
             'deltas': model.deltas,
             'furnaces': model.furnaces,
+            'stands': model.stands,
             'chests': model.chests,
             'mobs': self.mobs.state(),
             'fluids': self.fluids.state(),
@@ -388,6 +396,7 @@ class Window(pyglet.window.Window):
         if not saved:
             return
         self.model.furnaces = saved['furnaces']
+        self.model.stands = saved.get('stands', {})
         self.model.chests = saved['chests']
         self.mobs.load(saved.get('mobs', {}))
         self.fire.load(saved['deltas'])
@@ -581,6 +590,12 @@ class Window(pyglet.window.Window):
         """Empty the selected slot without shifting the others."""
         self.inventory[self.selected_slot] = None
 
+    def _use_one_held(self):
+        """Take one item from the selected slot."""
+        self.held_stack['count'] -= 1
+        if self.held_stack['count'] <= 0:
+            self._use_up_held()
+
     @property
     def block(self):
         stack = self.held_stack
@@ -607,6 +622,7 @@ class Window(pyglet.window.Window):
             "level": self.level,
             "points": self.points,
             "score": self.score,
+            "effects": self.effects,
             "inventory": self.inventory,
             "armor": self.armor,
             "selected_slot": self.selected_slot,
@@ -633,6 +649,8 @@ class Window(pyglet.window.Window):
         self.hunger = int(player.get("hunger", self.max_hunger))
         for name in ("level", "points", "score"):
             setattr(self, name, max(0, int(player.get(name, 0))))
+        self.effects = {name: [int(level), float(seconds)] for name, (level, seconds) in player.get("effects", {}).items()
+                        if name in potions.EFFECTS}
         tod = player.get("time_of_day")
         if isinstance(tod, (int, float)):
             self.time_of_day = float(tod) % 1.0
@@ -770,6 +788,8 @@ class Window(pyglet.window.Window):
         self._tick_ambient(dt)
         self._tick_books(dt)
         self._tick_furnaces(dt)
+        self._tick_stands(dt)
+        self._tick_effects(dt)
         self._tick_falling(dt)
         self.fluids.tick(dt)
         self.redstone.tick(dt)
@@ -780,6 +800,7 @@ class Window(pyglet.window.Window):
         self.arrows.tick(dt)
         self.fireballs.tick(dt)
         self.spawners.tick(dt)
+        self.splashes.tick(dt)
         self._tick_dropped_items(dt)
         self.orbs.tick(dt)
         for smoke in self.explosions:
@@ -849,10 +870,11 @@ class Window(pyglet.window.Window):
             self.bite_timer -= dt
             if self.bite_timer <= 0:
                 self.bite_timer = 0.2
-                self.sounds.play('eat')
+                self.sounds.play('drink' if self._can_drink() else 'eat')
             if self.eating >= EATING_SECONDS:
+                if not self._can_drink():
+                    self.sounds.play('burp')
                 self._eat()
-                self.sounds.play('burp')
                 self.eating = 0.0 if self._can_eat() else None
                 self.repeat_timer = PLACE_DELAY
         elif self.repeat_timer <= 0 and self.exclusive:
@@ -940,6 +962,8 @@ class Window(pyglet.window.Window):
             speed *= SNEAK_MULTIPLIER
         elif self.sneaking and not self.flying:
             speed *= SNEAK_MULTIPLIER
+        if not self.flying:
+            speed *= potions.pace(self.effects)
         x, y, z = self.position
         waist = (x, y - PLAYER_FEET + 0.4, z)
         liquid = None if self.flying else self.fluids.depth(waist)[0]
@@ -1129,6 +1153,8 @@ class Window(pyglet.window.Window):
         """
         if self.is_creative or amount <= 0 or not self.alive:
             return
+        if cause == 'fire' and potions.level(self.effects, 'fire_resistance'):
+            return
         if not ignore_cooldown and self.hurt_cooldown > 0:
             return
         damage = int(math.ceil(amount))
@@ -1160,6 +1186,7 @@ class Window(pyglet.window.Window):
     def _die(self):
         """Leave everything behind and ask whether to go on."""
         self.health = 0
+        self.effects = {}
         if self.inventory_ui.open:
             # What was being moved goes back to the inventory, to fall with the rest.
             self._toggle_inventory()
@@ -1190,6 +1217,7 @@ class Window(pyglet.window.Window):
     def _respawn(self):
         self.health = self.max_health
         self.hunger = self.max_hunger
+        self.effects = {}
         self.burning = 0.0
         self.air = MAX_AIR
         self.dy = 0
@@ -1296,6 +1324,7 @@ class Window(pyglet.window.Window):
             else:
                 damage = max(2, base - 2)
             self._wear_held()
+        damage = potions.hit(self.effects, damage)
         sharp = enchanting.extra_damage(held, mob['kind'])
         damage += sharp
         self.attack_cooldown = ATTACK_DELAY
@@ -1314,11 +1343,11 @@ class Window(pyglet.window.Window):
             self.mobs.burn(mob, 4.0 * items.enchantment(held, 'fire_aspect'))
         self.sprinting = False
 
-    def puff(self, position, height, size=0.25, count=5):
+    def puff(self, position, height, size=0.25, count=5, color=(255, 255, 255), spread=0.4):
         """Show a bit of smoke, as where a mob dies."""
         x, y, z = position
-        self.explosions.append({'age': 0.0, 'puffs': [
-            (x + random.uniform(-0.4, 0.4), y + random.uniform(0.1, height), z + random.uniform(-0.4, 0.4),
+        self.explosions.append({'age': 0.0, 'color': color, 'puffs': [
+            (x + random.uniform(-spread, spread), y + random.uniform(0.1, height), z + random.uniform(-spread, spread),
              random.uniform(0.6, 1.2) * size, random.uniform(0.8, 1.0)) for _ in range(count)]})
 
     def on_mouse_press(self, x, y, button, modifiers):
@@ -1366,6 +1395,9 @@ class Window(pyglet.window.Window):
                 if target == blocks.FURNACE:
                     self._toggle_inventory(craft_size=2, furnace_pos=block)
                     return
+                if target == blocks.BREWING_STAND:
+                    self._toggle_inventory(stand=block)
+                    return
                 if target == blocks.ENCHANTING_TABLE:
                     self._toggle_inventory(table=block)
                     return
@@ -1386,7 +1418,7 @@ class Window(pyglet.window.Window):
             if items.tool_kind(self.held_stack) == items.LIGHTER:
                 self._strike(block, previous)
                 return
-            if self._use_bucket(vector, block, previous):
+            if self._use_bucket(vector, block, previous) or self._fill_bottle(vector) or self._throw_potion():
                 return
             if block and self._try_farm(block, previous):
                 return
@@ -1477,6 +1509,61 @@ class Window(pyglet.window.Window):
             self.inventory[self.selected_slot] = items.make_stack(result)
         return True
 
+    def _fill_bottle(self, vector):
+        """Fill one of the held bottles with water. Return whether it was possible."""
+        held = self.held_stack
+        if not held or held['id'] != items.GLASS_BOTTLE:
+            return False
+        reach = CREATIVE_REACH if self.is_creative else REACH
+        source, _ = self.model.hit_test(self.eye_position, vector, reach, sources=True)
+        if source is None or self.model.world.get(source) != blocks.WATER:
+            return False
+        self.sounds.play('fill')
+        if self.is_survival:
+            self._use_one_held()
+        bottle = items.make_stack(potions.WATER)
+        if self.held_stack is None:
+            self.inventory[self.selected_slot] = bottle
+        else:
+            self._give_or_drop(bottle)
+        return True
+
+    def _throw_potion(self):
+        """Throw the held splash potion. Return whether it is one."""
+        potion = potions.of(self.held_stack)
+        if potion is None or not potion.splash:
+            return False
+        x, y, z = self.eye_position
+        self.splashes.throw((x, y - 0.1, z), self.rotation, self.held_stack['id'])
+        self.sounds.play('throw')
+        if self.is_survival:
+            self._use_one_held()
+        return True
+
+    def affect(self, potion, strength=1.0):
+        """Have the player feel a potion. Splashes get weaker with the distance."""
+        if potion.effect is None or strength <= 0 or not self.alive:
+            return
+        if potion.effect not in potions.INSTANT:
+            if potion.seconds * strength > 1:
+                potions.give(self.effects, potion.effect, potion.level, potion.seconds * strength)
+            return
+        health = potions.instant(potion.effect, potion.level, strength)
+        if health > 0:
+            self.health = min(self.max_health, self.health + health)
+        else:
+            self.damage_player(-health, ignore_cooldown=True, armor=False, cause='magic')
+
+    def _tick_effects(self, dt):
+        if not self.effects or not self.alive:
+            return
+        change = potions.wear_off(self.effects, dt)
+        if change > 0:
+            self.health = min(self.max_health, self.health + change)
+        elif change < 0 and self.health > 1:
+            # Poison never kills.
+            self.damage_player(min(-change, self.health - 1), ignore_cooldown=True, armor=False, cause='magic')
+
     def _try_farm(self, block, previous):
         """Use a hoe, seeds or bone meal on a block. Return whether it worked."""
         held = self.held_stack
@@ -1543,14 +1630,29 @@ class Window(pyglet.window.Window):
         self.sounds.play('pop', vary=0.25)
         return True
 
+    def _can_drink(self):
+        potion = potions.of(self.held_stack)
+        return potion is not None and not potion.splash
+
     def _can_eat(self):
+        """Return whether the held item can be eaten or drunk now."""
+        if self._can_drink():
+            return True
         stack = self.held_stack
         return bool(stack and stack.get('kind') == 'item' and items.FOOD_VALUES.get(stack['id'])
-                    and self.is_survival and self.hunger < self.max_hunger)
+                    and self.is_survival and (self.hunger < self.max_hunger or stack['id'] == items.GOLDEN_APPLE))
 
     def _eat(self):
         stack = self.held_stack
+        if self._can_drink():
+            self.affect(potions.of(stack))
+            # Harming may have left nothing in the hand.
+            if self.is_survival and self.alive:
+                self.inventory[self.selected_slot] = items.make_stack(items.GLASS_BOTTLE)
+            return
         self.hunger = min(self.max_hunger, self.hunger + items.FOOD_VALUES[stack['id']])
+        if stack['id'] == items.GOLDEN_APPLE:
+            potions.give(self.effects, 'regeneration', 1, 30)
         stack['count'] -= 1
         if stack['count'] <= 0:
             self._use_up_held()
@@ -1693,7 +1795,7 @@ class Window(pyglet.window.Window):
             for cell in cells:
                 if random.random() < 0.33 and shapes.collision_at(world, (cell[0], cell[1] - 1, cell[2])):
                     self.fire.light(cell)
-        for cell in (self.active_chest or []) + [self.active_furnace_pos, self.active_table]:
+        for cell in (self.active_chest or []) + [self.active_furnace_pos, self.active_table, self.active_stand]:
             if cell is not None and cell not in world and self.inventory_ui.open:
                 self._toggle_inventory()
         for mob, strength in hits:
@@ -2119,14 +2221,14 @@ class Window(pyglet.window.Window):
     # Inventory and crafting
     # ------------------------------------------------------------------
 
-    def _toggle_inventory(self, craft_size=2, furnace_pos=None, chest=None, table=None):
+    def _toggle_inventory(self, craft_size=2, furnace_pos=None, chest=None, table=None, stand=None):
         if self.inventory_ui.open:
             # Close: return craft grid items and cursor to inventory.
             self._return_craft_items()
             if self.table_slot[0]:
                 self._give_or_drop(self.table_slot[0])
                 self.table_slot[0] = None
-            self.active_table = None
+            self.active_table = self.active_stand = None
             if self.cursor_stack:
                 self._give_or_drop(self.cursor_stack)
                 self.cursor_stack = None
@@ -2145,6 +2247,7 @@ class Window(pyglet.window.Window):
             self.active_furnace_pos = tuple(furnace_pos) if furnace_pos is not None else None
             self.active_chest = chest
             self.active_table = table
+            self.active_stand = stand
             self._update_offers()
             if chest is not None:
                 self.sounds.play('chest_open', chest[0])
@@ -2173,6 +2276,7 @@ class Window(pyglet.window.Window):
             'armor': self.armor,
             'furnace': furnace,
             'table': None if self.active_table is None else self.table_slot,
+            'stand': None if self.active_stand is None else self.model.get_stand(self.active_stand),
             'offers': self.offers,
             'level': self.level,
             'chest': None if self.active_chest is None else [
@@ -2218,6 +2322,8 @@ class Window(pyglet.window.Window):
             return self.armor, value
         if kind == 'table':
             return self.table_slot, value
+        if kind == 'stand':
+            return self.model.get_stand(self.active_stand)['slots'], value
         while len(self.inventory) < INVENTORY_SLOTS:
             self.inventory.append(None)
         return self.inventory, value
@@ -2278,6 +2384,9 @@ class Window(pyglet.window.Window):
                     self._pour(stack, furnace, ('input',))
                 elif recipes.fuel_time(stack) > 0:
                     self._pour(stack, furnace, ('fuel',))
+            if self.active_stand is not None:
+                stand = self.model.get_stand(self.active_stand)['slots']
+                self._pour(stack, stand, [i for i in range(4) if self._accepts('stand', i, stack)])
             if self.active_table is not None and enchanting.can_enchant(stack):
                 self._pour(stack, self.table_slot, (0,))
             elif items.armor_slot(stack) is not None:
@@ -2340,6 +2449,8 @@ class Window(pyglet.window.Window):
             return True
         if kind == 'armor':
             return items.armor_slot(stack) == value
+        if kind == 'stand':
+            return stack['id'] in potions.INGREDIENTS if value == 3 else potions.of(stack) is not None
         return kind != 'table' or enchanting.can_enchant(stack)
 
     def _update_offers(self):
@@ -2500,6 +2611,16 @@ class Window(pyglet.window.Window):
                 # no burn, cool down slowly
                 state['cook'] = max(0.0, state.get('cook', 0.0) - dt * 0.5)
 
+    def _tick_stands(self, dt):
+        for cell, stand in self.model.stands.items():
+            if potions.tick_stand(stand, dt):
+                self.sounds.play('brew', cell)
+            # The bottles can be seen in it.
+            seen = sum(1 << i for i, bottle in enumerate(stand['slots'][:3]) if bottle)
+            block_id, meta = self.model.world.state(cell)
+            if block_id == blocks.BREWING_STAND and meta != seen:
+                self.model.set_meta(cell, seen)
+
     # ------------------------------------------------------------------
     # Mobs
     # ------------------------------------------------------------------
@@ -2585,6 +2706,8 @@ class Window(pyglet.window.Window):
                 entities.draw_spawner(self.gui, cell, self.spawners.kind(cell), self._light_at(cell))
         for ball in self.fireballs.all:
             entities.draw_fireball(self.gui, ball, self.rotation)
+        for flask in self.splashes.all:
+            entities.draw_flask(self.gui, flask, self.rotation, self._light_at(flask['pos']))
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
         for tnt in self.lit_tnt:
@@ -2628,6 +2751,7 @@ class Window(pyglet.window.Window):
             armor=self.defense,
             level=self.level,
             progress=float(self.points) / points_to_next(self.level),
+            effects=self.effects,
             item_name=items.stack_name(held) if held and self.item_name_timer > 0 else None,
         )
         if self.mining_pos is not None and self._crack_texture() is None:

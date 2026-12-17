@@ -178,6 +178,7 @@ EXTRA_TEXTURES.update((name, (['obsidian'], None)) for name in (
 # Fire and portals move: these are only their first frames. See ``MovingTiles``.
 EXTRA_TEXTURES.update({'fire_0': (['fire_layer_0'], None), 'fire_1': (['fire_layer_1'], None)})
 EXTRA_TEXTURES['nether_portal'] = (['portal'], None)
+EXTRA_TEXTURES.update({'brewing_stand': (['cobblestone'], None), 'brewing_stand_base': (['stone'], None)})
 EXTRA_TEXTURES['spawner'] = (['mob_spawner'], None)
 EXTRA_TEXTURES.update(('nether_wart_stage%d' % n, (['nether_wart_stage_%d' % n], None)) for n in range(3))
 # Redstone dust without power, weak, medium and strong.

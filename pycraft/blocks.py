@@ -141,6 +141,7 @@ FIRE = 206
 NETHER_PORTAL = 207
 MOB_SPAWNER = 208
 NETHER_WART_PLANT = 209
+BREWING_STAND = 210
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -330,6 +331,8 @@ _def(NETHER_PORTAL, "Nether Portal", (slot("nether_portal"),) * 3, solid=False, 
 _def(MOB_SPAWNER, "Monster Spawner", (slot("spawner"),) * 3, transparent=True, hardness=5.0, drop=None)
 _def(NETHER_WART_PLANT, "Nether Wart", (slot("nether_wart_stage2"),) * 3, solid=False, transparent=True, hardness=0.0,
      shape="crop")
+_def(BREWING_STAND, "Brewing Stand", (slot("brewing_stand"),) * 3, transparent=True, hardness=0.5, luminous=1,
+     shape="stand")
 # Placed by tools, seeds and other items, or only seen in the world.
 NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE,
                        NETHER_PORTAL, NETHER_WART_PLANT))
@@ -356,7 +359,7 @@ _PICKAXE_BLOCKS = {
     COBBLESTONE_STAIRS: (1, "pickaxe"), BRICK_STAIRS: (1, "pickaxe"), STONE_BRICK_STAIRS: (1, "pickaxe"),
     NETHER_BRICK_STAIRS: (1, "pickaxe"), NETHER_BRICK_FENCE: (1, "pickaxe"), IRON_BARS: (1, "pickaxe"),
     STONE_PLATE: (1, "pickaxe"), IRON_DOOR: (1, "pickaxe"), ENCHANTING_TABLE: (1, "pickaxe"),
-    MOB_SPAWNER: (1, "pickaxe"),
+    MOB_SPAWNER: (1, "pickaxe"), BREWING_STAND: (1, "pickaxe"),
 }
 _SHOVEL_BLOCKS = {
     GRASS: (0, "shovel"), DIRT: (0, "shovel"), SAND: (0, "shovel"), GRAVEL: (0, "shovel"),

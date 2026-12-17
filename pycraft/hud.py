@@ -4,7 +4,8 @@ import time
 
 from pyglet.gl import *
 
-from .gui import RED, WHITE
+from . import potions
+from .gui import GRAY, RED, WHITE
 
 HOTBAR_SLOTS = 9
 
@@ -14,12 +15,14 @@ class HUD(object):
         self.gui = gui
 
     def draw(self, inventory, selected, health=None, hunger=None, item_name=None, air=None, armor=0,
-             level=0, progress=0.0):
+             level=0, progress=0.0, effects=None):
         """Draw the crosshair and the bars. Creative passes no health/hunger."""
         self._draw_crosshair()
         self._draw_hotbar(inventory, selected)
         if health is not None:
-            self._draw_bar('heart/container', 'heart/full', 'heart/half', health, (220, 30, 30, 255), False)
+            heart, color = ('heart/poisoned_', (130, 140, 30, 255)) if 'poison' in (effects or {}) else (
+                'heart/', (220, 30, 30, 255))
+            self._draw_bar('heart/container', heart + 'full', heart + 'half', health, color, False)
             self._draw_bar('food_empty', 'food_full', 'food_half', hunger, (190, 120, 50, 255), True)
         if health is not None:
             self._draw_experience(level, progress)
@@ -27,8 +30,22 @@ class HUD(object):
             self._draw_bar('armor_empty', 'armor_full', 'armor_half', armor, (200, 200, 210, 255), False, 40)
         if air is not None:
             self._draw_bar('air_empty', 'air', 'air', air, (110, 170, 240, 255), True, 40)
+        self._draw_effects(effects or {})
         if item_name:
             self.gui.text(item_name, self.gui.width / 2, 34 if health is None else 56 if armor else 46, align='center')
+
+    def _draw_effects(self, effects):
+        """List the effects of potions in the top right corner, with the time they have left."""
+        gui, y = self.gui, self.gui.height - 22
+        for name, (level, seconds) in effects.items():
+            effect, x = potions.EFFECTS[name], gui.width - 22
+            if not gui.sprite('mob_effect/' + effect.icon, x, y):
+                gui.rect(x, y, 18, 18, effect.color + (255,))
+            gui.text(effect.name + potions.ROMAN[level], x - 4, y + 10, align='right')
+            # Blink when it is about to end.
+            if seconds > 10 or seconds % 1 > 0.4:
+                gui.text(potions.clock(seconds), x - 4, y, GRAY, 'right')
+            y -= 22
 
     def _draw_crosshair(self):
         gui = self.gui

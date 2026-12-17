@@ -6,7 +6,7 @@ Positions are measured from the top left of the window, in GUI units.
 
 from pyglet.window import mouse
 
-from . import blocks, enchanting, items
+from . import blocks, enchanting, items, potions
 
 SLOT = 18
 COLUMNS = 9
@@ -18,12 +18,13 @@ SCREENS = {
     'crafting': ('gui/container/crafting_table', 176, 166),
     'furnace': ('gui/container/furnace', 176, 166),
     'table': ('gui/container/enchanting_table', 176, 166),
+    'stand': ('gui/container/brewing_stand', 176, 166),
     'chest': ('gui/container/generic_54', 176, 168),
     'large_chest': ('gui/container/generic_54', 176, 222),
     'creative': ('gui/container/creative_inventory/tab_items', 195, 136),
 }
 TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8),
-          'table': ('Enchant', 12), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8)}
+          'table': ('Enchant', 12), 'stand': ('Brewing Stand', 8), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8)}
 TITLE_COLOR = (64, 64, 64, 255)
 
 
@@ -55,6 +56,8 @@ class InventoryUI(object):
             self.screen = 'furnace'
         elif state['table'] is not None:
             self.screen = 'table'
+        elif state['stand'] is not None:
+            self.screen = 'stand'
         elif state['craft_size'] == 3:
             self.screen = 'crafting'
         elif state['mode'] == 'creative':
@@ -90,6 +93,9 @@ class InventoryUI(object):
             self._add(116, 35, ('furnace', 'output'))
         elif self.screen == 'table':
             self._add(25, 47, ('table', 0))
+        elif self.screen == 'stand':
+            for i, (left, down) in enumerate(((56, 51), (79, 58), (102, 51), (79, 17))):
+                self._add(left, down, ('stand', i))
         else:
             size = state['craft_size']
             cx, cy, result = (30, 17, (124, 35)) if size == 3 else (98, 18, (154, 28))
@@ -174,6 +180,8 @@ class InventoryUI(object):
             return state['craft_result']
         if kind == 'furnace':
             return (state['furnace'] or {}).get(value)
+        if kind == 'stand':
+            return state['stand']['slots'][value]
         slots = state[{'inv': 'inventory', 'craft': 'craft_grid', 'chest': 'chest', 'armor': 'armor',
                        'table': 'table'}[kind]]
         return slots[value] if value < len(slots) else None
@@ -203,6 +211,8 @@ class InventoryUI(object):
                 self._draw_player(self.x + 35, self.y + h - 74, state['armor'])
         elif self.screen == 'furnace':
             self._draw_furnace(state['furnace'] or {}, h)
+        elif self.screen == 'stand':
+            self._draw_stand(state['stand'], h)
         elif self.screen == 'table':
             self._draw_offers(state, mouse_x, mouse_y)
         elif self.screen == 'creative':
@@ -225,7 +235,8 @@ class InventoryUI(object):
         elif hover:
             stack = self._stack_in(hover[2], state)
             if stack:
-                gui.tooltip(items.stack_name(stack), mouse_x, mouse_y, enchanting.describe(stack))
+                gui.tooltip(items.stack_name(stack), mouse_x, mouse_y,
+                            enchanting.describe(stack) or potions.describe(stack))
 
     def _draw_player(self, x, y, armor):
         """Draw the front of the default player skin, 32x64, with its armor."""
@@ -263,6 +274,21 @@ class InventoryUI(object):
         if arrow and not self.gui.sprite(folder + 'burn_progress', x + 79, y - 51, arrow, 16,
                                          (0, 0, arrow, 16)):
             self.gui.rect(x + 79, y - 46, arrow, 6, (255, 255, 255, 255))
+
+    def _draw_stand(self, stand, height):
+        gui, x, y = self.gui, self.x, self.y + height
+        folder = 'gui/sprites/container/brewing_stand/'
+        # Hide the fuel of newer versions: nothing burns here.
+        gui.rect(x + 14, y - 49, 41, 36, (198, 198, 198, 255))
+        gui.rect(x + 55, y - 50, 24, 8, (198, 198, 198, 255))
+        done = stand['time'] / potions.BREW_SECONDS
+        if done <= 0:
+            return
+        arrow, bubbles = round(28 * min(1.0, done)), int(stand['time'] * 14) % 30
+        if arrow and not gui.sprite(folder + 'brew_progress', x + 97, y - 16 - arrow, 9, arrow, (0, 0, 9, arrow)):
+            gui.rect(x + 100, y - 16 - arrow, 3, arrow, (255, 255, 255, 255))
+        if bubbles:
+            gui.sprite(folder + 'bubbles', x + 63, y - 43, 12, bubbles, (0, 29 - bubbles, 12, bubbles))
 
     def _draw_scrollbar(self, height):
         travel = 112 - 17

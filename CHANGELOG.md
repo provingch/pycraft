@@ -67,6 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blaze powder and magma cream.
 - Nether fortresses: bridges, corridors, blaze spawners, chests and nether wart, which grows on soul sand.
 - Dungeons next to caves, with a monster spawner and chests.
+- Brewing stand and the potions of Minecraft 1.0: swiftness, slowness, strength, weakness, healing, harming, regeneration, poison and fire resistance, also long, strong and splash.
+- Glass bottles, fermented spider eyes and glistering melons. Golden apples regenerate health.
 - Monster spawners and chests with random loot. Worlds saved before get these buildings only away from the known terrain.
 - Nether portals: a 4x5 obsidian frame lit with flint and steel. One block there is eight in the open world, and both worlds are saved.
 - In the Nether water boils away, lava runs further and beds explode. Soul sand slows you down.

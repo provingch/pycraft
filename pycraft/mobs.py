@@ -3,7 +3,7 @@
 import math
 import random
 
-from . import blocks, items, physics, shapes, sky, structures
+from . import blocks, items, physics, potions, shapes, sky, structures
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .fire import BURNING, HEAT
 from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, TERMINAL_VELOCITY
@@ -146,7 +146,7 @@ class Mobs(object):
 
     def state(self):
         """Return what is saved with the world. Monsters are not."""
-        kept = ('kind', 'yaw', 'health', 'color', 'sheared')
+        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects')
         return {
             'animals': [dict({k: mob[k] for k in kept if k in mob}, pos=[round(c, 3) for c in mob['pos']])
                         for mob in self.all if not KINDS[mob['kind']].hostile],
@@ -341,6 +341,8 @@ class Mobs(object):
             elif loaded and away < max(ACTIVE_DISTANCE, kind.reach):
                 mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
                 mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
+                if mob.get('effects'):
+                    self._tick_effects(mob, kind, dt)
                 if self._burn(mob, kind, dt):
                     continue
                 self._look(mob, kind, dt)
@@ -531,7 +533,7 @@ class Mobs(object):
         (low, high), (feet, head) = self.body(mob), self.game.body()
         if all(high[a] + 0.15 > feet[a] and low[a] - 0.15 < head[a] for a in range(3)):
             mob['attack_cooldown'] = 0.8
-            self.game.damage_player(kind.damage, source=mob['pos'])
+            self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
 
     def burn(self, mob, seconds):
         """Set a mob on fire."""
@@ -546,6 +548,9 @@ class Mobs(object):
                 if mob['health'] <= 0:
                     self._die(mob)
                     return True
+            return False
+        if potions.level(mob.get('effects'), 'fire_resistance'):
+            mob['fire'], mob['burning'] = 0.0, False
             return False
         inside = self.game.fire.touching(*self.body(mob))
         heat = 0.0
@@ -642,7 +647,7 @@ class Mobs(object):
                 and mob['attack_cooldown'] <= 0:
             mob['attack_cooldown'] = 1.0
             mob['bite'] = 0.3
-            self.game.damage_player(kind.damage, source=mob['pos'])
+            self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
 
     def _in_sunlight(self, mob):
         """Return whether daylight reaches a mob: outdoors and not in water."""
@@ -716,6 +721,7 @@ class Mobs(object):
     def _walk(self, mob, heading, speed, dt):
         """Move, fall, float and hop over one-block steps."""
         world = self.game.model.world
+        speed *= potions.pace(mob.get('effects'))
         x, y, z = mob['pos']
         mob['vel_y'] = max(mob['vel_y'] - GRAVITY * dt, -TERMINAL_VELOCITY)
         if mob['kind'] == 'chicken':
@@ -827,6 +833,33 @@ class Mobs(object):
             self._sound(mob, '_hurt')
         else:
             self._die(mob, looting)
+
+    def affect(self, mob, potion, strength, source):
+        """Splash a mob with a potion. ``strength`` goes down to 0 with the distance."""
+        if potion.effect is None or strength <= 0:
+            return
+        undead = potions.is_undead(mob['kind'])
+        if potion.effect in potions.INSTANT:
+            health = potions.instant(potion.effect, potion.level, strength, undead)
+            if health < 0:
+                self.hurt(mob, -health, source, push=0.3, by_player=True)
+            else:
+                mob['health'] = max(mob['health'], min(KINDS[mob['kind']].health, mob['health'] + health))
+        elif potion.seconds * strength > 1 and not (undead and potion.effect in ('poison', 'regeneration')) and not (
+                mob['kind'] == 'spider' and potion.effect == 'poison'):
+            potions.give(mob.setdefault('effects', {}), potion.effect, potion.level, potion.seconds * strength)
+
+    def _tick_effects(self, mob, kind, dt):
+        if random.random() < dt * 2:
+            name = random.choice(list(mob['effects']))
+            self.game.puff(mob['pos'], kind.height, size=0.07, count=2, color=potions.EFFECTS[name].color)
+        change = potions.wear_off(mob['effects'], dt)
+        if change > 0:
+            mob['health'] = max(mob['health'], min(kind.health, mob['health'] + change))
+        elif change < 0 and mob['health'] > 1:
+            # Poison never kills.
+            mob['health'], mob['hurt'] = max(1, mob['health'] + change), 0.3
+            self._sound(mob, '_hurt')
 
     def shear(self, mob):
         """Take the wool of a sheep. Return whether it had any."""

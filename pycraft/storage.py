@@ -91,6 +91,7 @@ def _pack(world):
             for pos, value in world['deltas'].items()
         ],
         furnaces=[{"pos": list(pos), "state": state} for pos, state in world['furnaces'].items()],
+        stands=[{"pos": list(pos), "state": state} for pos, state in world['stands'].items()],
         chests=[{"pos": list(pos), "slots": slots} for pos, slots in world['chests'].items() if any(slots)])
 
 
@@ -144,6 +145,7 @@ def _unpack(data):
         if isinstance(pos, list) and len(pos) == 3 and isinstance(state, dict):
             furnaces[(int(pos[0]), int(pos[1]), int(pos[2]))] = state
     data["furnaces"] = furnaces
+    data["stands"] = {tuple(int(v) for v in item["pos"]): item["state"] for item in data.get("stands", [])}
     chests = {}
     for item in data.get("chests", []):
         slots = [stack if isinstance(stack, dict) and "id" in stack else None for stack in item["slots"]]

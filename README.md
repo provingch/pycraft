@@ -37,6 +37,8 @@
   Leave the zombie pigmen alone, and hit the fireballs of ghasts to send them back.
 - **Fire:** flint and steel lights it, and TNT. Keep it away from wood; hit it or use water to put it out.
 - **Enchanting:** put bookshelves around the table, two blocks away, to spend up to 30 levels.
+- **Potions:** fill glass bottles with water and put them in a brewing stand with nether wart, and then another
+  ingredient. Redstone makes them last, glowstone makes them stronger and gunpowder lets you throw them.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
@@ -48,7 +50,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, potions, villages, music and multiplayer.
+Not there yet: pistons, villages, music and multiplayer.
 
 ## Quick start
 
@@ -139,6 +141,8 @@ pycraft/
   arrows.py        Arrows in the air and stuck in blocks
   experience.py    Levels and experience orbs
   enchanting.py    Enchantments and what the table offers
+  potions.py       Potions, how they are brewed and their effects
+  splashes.py      Splash potions in the air
   structures.py    Nether fortresses, dungeons and their loot
   spawners.py      Cages that bring monsters
   fire.py          How fire spreads and burns

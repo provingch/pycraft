@@ -53,6 +53,8 @@ class Model(object):
 
         # Simple block-entity storage for furnaces.
         self.furnaces = {}
+        # Brewing stands: three bottles and the ingredient, and seconds brewing.
+        self.stands = {}
         # pos -> 27 stacks or None
         self.chests = {}
 
@@ -280,6 +282,7 @@ class Model(object):
         same = old == block_id
         if not same:
             self.furnaces.pop(position, None)
+            self.stands.pop(position, None)
             self.chests.pop(position, None)
         chunk.blocks[index] = block_id
         chunk.meta[index] = meta
@@ -346,6 +349,9 @@ class Model(object):
             self.furnaces[pos] = state
         return state
 
+    def get_stand(self, position):
+        return self.stands.setdefault(tuple(position), {'slots': [None] * 4, 'time': 0.0})
+
     def get_chest(self, position):
         """Return the list of slots of the chest at ``position``."""
         self._fill_chest(tuple(position))
@@ -364,4 +370,5 @@ class Model(object):
         self._fill_chest(position)
         furnace = self.furnaces.get(position, {})
         stacks = [furnace.get(name) for name in ('input', 'fuel', 'output')]
+        stacks += self.stands.get(position, {}).get('slots', [])
         return [stack for stack in stacks + self.chests.get(position, []) if stack]

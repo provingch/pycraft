@@ -11,7 +11,7 @@ import time
 import pyglet
 from pyglet.gl import *
 
-from . import blocks, items, models, renderer, shapes
+from . import blocks, items, models, potions, renderer, shapes
 from .geometry import tex_coord
 from .gui import GLINT_COLOR, glint, shining
 
@@ -145,6 +145,17 @@ def draw_fireball(gui, ball, rotation):
     _end(texture)
 
 
+def draw_flask(gui, flask, rotation, light):
+    """Draw a splash potion in the air, facing the camera."""
+    glPushMatrix()
+    glTranslatef(*flask['pos'])
+    glRotatef(-rotation[0], 0, 1, 0)
+    glRotatef(rotation[1], 1, 0, 0)
+    glScalef(0.45, 0.45, 0.45)
+    draw_stack(gui, flask['stack'], light)
+    glPopMatrix()
+
+
 def draw_spawner(gui, cell, kind, light):
     """Draw the small monster that turns inside a spawner."""
     size = 0.22 if kind == 'spider' else 0.4
@@ -245,9 +256,20 @@ def draw_stack(gui, stack, light=1.0, pull=0.0):
         texture = gui.texture(path)
         _begin(texture)
         if texture is None:
-            _draw_faces(_box_faces(-0.1, -0.5, -0.1, 0.1, 0.5, 0.1), None, (0.6 * light, 0.5 * light, 0.3 * light))
+            potion = potions.of(stack)
+            color = [c / 255.0 for c in potion.color] if potion else (0.6, 0.5, 0.3)
+            _draw_faces(_box_faces(-0.1, -0.5, -0.1, 0.1, 0.5, 0.1), None, [c * light for c in color])
         else:
             coords = texture.tex_coords
+            potion = potions.of(stack)
+            inside = gui.texture('item/potion_overlay') if potion else None
+            if inside is not None:
+                _end(texture)
+                _begin(inside)
+                full = inside.tex_coords
+                _draw_sprite(full[0], full[1], full[6], full[7], light, potion.color)
+                _end(inside)
+                _begin(texture)
             _draw_sprite(coords[0], coords[1], coords[6], coords[7], light)
             if stack.get('enchants'):
                 # The same again, adding the shine to it.
@@ -297,6 +319,7 @@ def draw_explosion(gui, explosion, rotation):
     texture = gui.texture('particle/explosion_%d' % frame) or gui.texture('particle/explosion')
     uvs = None if texture is None else [(0.0, 0.0, texture.tex_coords[6], texture.tex_coords[7])]
     _begin(texture)
+    tint = [c / 255.0 for c in explosion.get('color', (255, 255, 255))]
     for x, y, z, size, shade in explosion['puffs']:
         glPushMatrix()
         glTranslatef(x, y, z)
@@ -304,7 +327,7 @@ def draw_explosion(gui, explosion, rotation):
         glRotatef(rotation[1], 1, 0, 0)
         if texture is None:
             size *= 1 - explosion['age'] / EXPLOSION_SECONDS
-        _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, (shade,) * 3)
+        _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, [shade * c for c in tint])
         glPopMatrix()
     _end(texture)
 

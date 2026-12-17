@@ -111,7 +111,7 @@ _BY_BLOCK = {
     blocks.SNOW_BLOCK: 'snow', blocks.SNOW_LAYER: 'snow', blocks.CACTUS: 'cloth', blocks.RED_BED: 'cloth',
     blocks.GLASS: 'glass', blocks.GLASS_PANE: 'glass', blocks.ICE: 'glass', blocks.GLOWSTONE: 'glass',
     blocks.IRON_BLOCK: 'metal', blocks.GOLD_BLOCK: 'metal', blocks.DIAMOND_BLOCK: 'metal',
-    blocks.IRON_BARS: 'metal', blocks.IRON_DOOR: 'metal', blocks.TORCH: 'wood', blocks.REDSTONE_TORCH: 'wood',
+    blocks.IRON_BARS: 'metal', blocks.IRON_DOOR: 'metal', blocks.BREWING_STAND: 'metal', blocks.TORCH: 'wood', blocks.REDSTONE_TORCH: 'wood',
     blocks.REDSTONE_TORCH_OFF: 'wood', blocks.LEVER: 'wood', blocks.WOODEN_PLATE: 'wood', blocks.REPEATER: 'wood',
 }
 
@@ -281,6 +281,8 @@ RECIPES = {
     'hit': (lambda r: _knock(r, 'cloth', 0.14, 1.2, 1.3), 0.5),
     'critical': (lambda r: _knock(r, 'cloth', 0.2, 1.5, 1.0) + 0.5 * _knock(r, 'stone', 0.2, 1.0, 1.0), 0.7),
     'break_tool': (lambda r: _mix(0.4, (0, _knock(r, 'wood', 0.2, 1.5, 1.8)), (0.04, _shatter(r) * 0.4)), 0.6),
+    'drink': (lambda r: _mix(0.2, (0, _drop(r)), (0.08, _drop(r) * 0.7)), 0.35),
+    'brew': (lambda r: _mix(0.8, (0, _hiss(r, 0.5) * 0.4), *[(r.uniform(0, 0.7), _drop(r) * 0.6) for _ in range(9)]), 0.5),
     'shear': (lambda r: _mix(0.3, (0, _hiss(r, 0.09)), (0.13, _hiss(r, 0.09)), (0.2, _click(r, 1800) * 0.5)), 0.4),
     'throw': (lambda r: _noise(r, 0.16, (700, 350, 1)) * _fade(0.16, 0.06, 0.04), 0.25),
     'bow': (lambda r: _tone(0.25, [210, 130]) * _fade(0.25, 0.05) * 0.6 + _noise(r, 0.25, (1500, 900, 1)) * _fade(0.25, 0.05, 0.02), 0.45),

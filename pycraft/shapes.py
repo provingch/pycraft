@@ -124,6 +124,8 @@ def parts(block_id, meta, links):
         return [_px(0, 0, 0, 16, 15, 16)]
     if shape == 'table':
         return [_px(0, 0, 0, 16, 12, 16)]
+    if shape == 'stand':
+        return [_px(0, 0, 0, 16, 2, 16), _px(7, 2, 7, 9, 14, 9)]
     if shape == 'stairs':
         # The state is the direction in which they go up.
         return [_px(0, 0, 0, 16, 8, 16), rotate(_px(0, 8, 0, 16, 16, 8), meta)]
@@ -302,6 +304,25 @@ def _repeater_faces(meta):
     return [face.rotated(meta & 3) for face in result]
 
 
+def _stand_faces(meta):
+    """Return a brewing stand. Each bit of the state is a bottle in it."""
+    stand, base = slot('brewing_stand'), slot('brewing_stand_base')
+    result = _box_faces(_px(7, 0, 7, 9, 14, 9), (stand,) * 3)
+    diagonal = math.sqrt(0.5)
+    # The foot of each arm, and where the arm goes.
+    for i, (foot, (dx, dz)) in enumerate(((_px(9, 0, 5, 15, 2, 11), (1.0, 0.0)),
+                                          (_px(1, 0, 1, 7, 2, 7), (-diagonal, -diagonal)),
+                                          (_px(1, 0, 9, 7, 2, 15), (-diagonal, diagonal)))):
+        result += _box_faces(foot, (base,) * 3)
+        near, far = (0.5, 0.5), (0.5 + dx / 2, 0.5 + dz / 2)
+        # The left half of the picture has a bottle and the right one doesn't.
+        outside = 0.0 if meta >> i & 1 else 1.0
+        for a, b, left, right in ((near, far, 0.5, outside), (far, near, outside, 0.5)):
+            corners = (a[0], 0.0, a[1]), (b[0], 0.0, b[1]), (b[0], 1.0, b[1]), (a[0], 1.0, a[1])
+            result.append(Face(corners, stand, (left, 0.0, right, 1.0), 4))
+    return result
+
+
 def _linked(links):
     return [turn for turn in range(4) if links >> turn & 1]
 
@@ -320,6 +341,8 @@ def faces(block_id, meta=0, links=0):
         return _wire_faces(meta, links)
     if shape == 'lever':
         return _lever_faces(meta)
+    if shape == 'stand':
+        return _stand_faces(meta)
     if shape == 'repeater':
         return _repeater_faces(meta)
     if shape == 'ladder':

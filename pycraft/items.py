@@ -70,6 +70,11 @@ def _simple(item_id, name, stackable=True, max_stack=64):
     }
 
 
+def add_item(item_id, name, max_stack=64):
+    """Add an item that is neither a block nor a tool."""
+    _simple(item_id, name, max_stack=max_stack)
+
+
 def _tool(item_id, name, tool_kind, material):
     ITEMS[item_id] = {
         "id": item_id,
@@ -164,6 +169,10 @@ MELON_SEEDS = 166
 MAGMA_CREAM = 167
 BLAZE_POWDER = 168
 NETHER_WART = 169
+# From 170 to 255 there are blocks.
+GLASS_BOTTLE = 1060
+FERMENTED_SPIDER_EYE = 1061
+GLISTERING_MELON = 1062
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -231,6 +240,9 @@ for _id, _name in (
     (MAGMA_CREAM, "Magma Cream"),
     (BLAZE_POWDER, "Blaze Powder"),
     (NETHER_WART, "Nether Wart"),
+    (GLASS_BOTTLE, "Glass Bottle"),
+    (FERMENTED_SPIDER_EYE, "Fermented Spider Eye"),
+    (GLISTERING_MELON, "Glistering Melon"),
 ):
     _simple(_id, _name)
 for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
