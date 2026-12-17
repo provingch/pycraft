@@ -40,6 +40,19 @@ def is_free(world, low, high):
     return not any(_touches(box, low, high) for box in _boxes(world, low, high))
 
 
+def ray_distance(origin, vector, low, high):
+    """Return how far along a ray a box is, or None if it misses."""
+    near, far = 0.0, math.inf
+    for a in range(3):
+        if abs(vector[a]) < 1e-9:
+            if not low[a] <= origin[a] <= high[a]:
+                return None
+            continue
+        first, last = sorted(((low[a] - origin[a]) / vector[a], (high[a] - origin[a]) / vector[a]))
+        near, far = max(near, first), min(far, last)
+    return near if near <= far else None
+
+
 def move(world, low, high, delta):
     """Return how far a body can really move, one axis at a time."""
     region_low = [low[a] + min(0, delta[a]) for a in range(3)]

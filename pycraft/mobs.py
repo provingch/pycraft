@@ -1,0 +1,388 @@
+"""Animals and monsters: where they appear, how they move and what they drop."""
+
+import math
+import random
+
+from . import blocks, items, physics, shapes, sky
+from .config import GRAVITY, JUMP_SPEED, PLAYER_FEET, TERMINAL_VELOCITY
+from .utils import normalize
+
+# Mobs further than this stand still; monsters disappear.
+ACTIVE_DISTANCE = 48
+MONSTER_DISTANCE = 40
+MAX_MONSTERS = 6
+# Chunks around the player that get their animals, and how many do.
+POPULATE_RADIUS = 4
+HERD_CHANCE = 0.1
+# With fewer animals around, new ones come from time to time.
+FEW_ANIMALS = 6
+
+
+class Kind(object):
+    def __init__(self, health, speed, half_width, height, drops, hostile=False, damage=0, burns=False, weight=1):
+        self.health, self.speed = health, speed
+        self.half_width, self.height = half_width, height
+        # (item, fewest, most)
+        self.drops = drops
+        self.hostile, self.damage, self.burns = hostile, damage, burns
+        # How common it is among the animals or the monsters.
+        self.weight = weight
+
+
+KINDS = {
+    'zombie': Kind(20, 1.3, 0.3, 1.8, [(items.ROTTEN_FLESH, 0, 2)], hostile=True, damage=2, burns=True),
+    'skeleton': Kind(16, 1.1, 0.3, 1.8, [(items.BONE, 0, 2), (items.ARROW, 0, 2)],
+                     hostile=True, damage=3, burns=True),
+    'cow': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=8),
+    'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
+    'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
+    'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
+}
+
+WOOL = {
+    'white': blocks.WHITE_WOOL, 'black': blocks.BLACK_WOOL, 'gray': blocks.GRAY_WOOL,
+    'light_gray': blocks.LIGHT_GRAY_WOOL, 'brown': blocks.BROWN_WOOL, 'pink': blocks.PINK_WOOL,
+}
+# How common each color of sheep is, in thousandths.
+SHEEP_COLORS = {'white': 818, 'black': 50, 'gray': 50, 'light_gray': 50, 'brown': 30, 'pink': 2}
+
+
+def _pick(rng, weights):
+    return rng.choices(list(weights), list(weights.values()))[0]
+
+
+class Mobs(object):
+    """The mobs of the open world. ``game`` is the window with the player."""
+
+    def __init__(self, game):
+        self.game = game
+        self.all = []
+        # Chunks that already got their animals.
+        self.populated = set()
+        self.spawn_timer = 0.0
+        self.animal_timer = 0.0
+        self.populate_timer = 0.0
+
+    # ------------------------------------------------------------------
+    # Saving
+    # ------------------------------------------------------------------
+
+    def state(self):
+        """Return what is saved with the world. Monsters are not."""
+        kept = ('kind', 'yaw', 'health', 'color', 'sheared')
+        return {
+            'animals': [dict({k: mob[k] for k in kept if k in mob}, pos=[round(c, 3) for c in mob['pos']])
+                        for mob in self.all if not KINDS[mob['kind']].hostile],
+            'populated': sorted(self.populated),
+        }
+
+    def load(self, state):
+        self.populated = {tuple(key) for key in state.get('populated', [])}
+        for saved in state.get('animals', []):
+            if saved.get('kind') in KINDS:
+                self.spawn(**saved)
+
+    # ------------------------------------------------------------------
+    # Appearing
+    # ------------------------------------------------------------------
+
+    def spawn(self, kind, pos, **state):
+        mob = {'kind': kind, 'pos': [float(c) for c in pos], 'yaw': random.uniform(0, 360),
+               'health': KINDS[kind].health, 'vel_y': 0.0, 'attack_cooldown': 0.0}
+        if kind == 'sheep':
+            mob['color'] = _pick(random, SHEEP_COLORS)
+        elif kind == 'chicken':
+            mob['egg'] = random.uniform(300, 600)
+        mob.update(state)
+        self.all.append(mob)
+        return mob
+
+    def monsters(self):
+        return [mob for mob in self.all if KINDS[mob['kind']].hostile]
+
+    def remove_monsters(self):
+        self.all = [mob for mob in self.all if not KINDS[mob['kind']].hostile]
+
+    def _fits(self, kind, pos):
+        return physics.is_free(self.game.model.world, *self._body(kind, pos))
+
+    @staticmethod
+    def _body(kind, pos):
+        return physics.body(pos, KINDS[kind].half_width, 0.0, KINDS[kind].height)
+
+    def _light(self, cell):
+        """Return the light level of a cell, with less sunlight at night."""
+        light = self.game.model.light
+        night = 11 * (1 - sky.daylight(self.game.time_of_day))
+        return max(light.block_at(cell), light.sky_at(cell) - night)
+
+    def _spawn_monster(self):
+        kind = _pick(random, {name: k.weight for name, k in KINDS.items() if k.hostile})
+        pos = self._dark_place(kind)
+        if pos is not None:
+            self.spawn(kind, pos)
+
+    def _dark_place(self, kind):
+        """Return a dark place near the player where a monster fits, or None."""
+        px, py, pz = self.game.position
+        model = self.game.model
+        for _ in range(20):
+            x = int(round(px)) + random.randint(-12, 12)
+            z = int(round(pz)) + random.randint(-12, 12)
+            # The first floor below a random height, on the surface or in a cave.
+            start = int(round(py)) + random.randint(-8, 8)
+            if not model.is_loaded((x, start, z)) or shapes.collision_at(model.world, (x, start, z)):
+                continue
+            for y in range(start, start - 9, -1):
+                boxes = shapes.collision_at(model.world, (x, y - 1, z))
+                if boxes:
+                    break
+            else:
+                continue
+            pos = (float(x), y - 1.5 + max(box[4] for box in boxes), float(z))
+            if (4 <= math.hypot(x - px, z - pz) <= 16 and self._light((x, y, z)) < 8
+                    and not blocks.is_liquid(model.world.get((x, y, z))) and self._fits(kind, pos)):
+                return pos
+        return None
+
+    def _populate(self):
+        """Give its animals to one nearby chunk that has not had them yet."""
+        cx, cz = [int(round(self.game.position[a])) >> 4 for a in (0, 2)]
+        for dx in range(-POPULATE_RADIUS, POPULATE_RADIUS + 1):
+            for dz in range(-POPULATE_RADIUS, POPULATE_RADIUS + 1):
+                key = cx + dx, cz + dz
+                if key not in self.populated and key in self.game.model.world.chunks:
+                    self.populated.add(key)
+                    rng = random.Random('%d %d %d' % ((self.game.seed,) + key))
+                    if rng.random() < HERD_CHANCE:
+                        self._spawn_herd(key, rng)
+                    return
+
+    def _spawn_herd(self, key, rng):
+        """Put two to four animals of a kind on the grass of a chunk."""
+        chunk = self.game.model.world.chunks[key]
+        kind = _pick(rng, {name: k.weight for name, k in KINDS.items() if not k.hostile})
+        left = rng.randint(2, 4)
+        for _ in range(20):
+            x, z = rng.randrange(16), rng.randrange(16)
+            y = chunk.heights[z << 4 | x]
+            pos = key[0] * 16 + x, y + 0.5, key[1] * 16 + z
+            if chunk.blocks[y << 8 | z << 4 | x] == blocks.GRASS and self._fits(kind, pos):
+                self.spawn(kind, pos)
+                left -= 1
+                if not left:
+                    return
+
+    def _bring_animals(self):
+        """Replace hunted animals, out of the player's sight."""
+        px, _, pz = self.game.position
+        near = sum(1 for mob in self.all if not KINDS[mob['kind']].hostile and self._away(mob) < ACTIVE_DISTANCE)
+        if near < FEW_ANIMALS:
+            angle = random.uniform(0, 2 * math.pi)
+            key = int(px + 36 * math.cos(angle)) >> 4, int(pz + 36 * math.sin(angle)) >> 4
+            if key in self.game.model.world.chunks:
+                self._spawn_herd(key, random)
+
+    # ------------------------------------------------------------------
+    # Each tick
+    # ------------------------------------------------------------------
+
+    def _away(self, mob):
+        """Return the horizontal distance to the player."""
+        return math.hypot(mob['pos'][0] - self.game.position[0], mob['pos'][2] - self.game.position[2])
+
+    def tick(self, dt):
+        if not self.game.is_survival:
+            self.remove_monsters()
+        else:
+            self.spawn_timer += dt
+            if self.spawn_timer >= 12.0:
+                self.spawn_timer = 0.0
+                if len(self.monsters()) < MAX_MONSTERS:
+                    self._spawn_monster()
+        self.populate_timer += dt
+        if self.populate_timer >= 0.1:
+            self.populate_timer = 0.0
+            self._populate()
+        self.animal_timer += dt
+        if self.animal_timer >= 60.0:
+            self.animal_timer = 0.0
+            self._bring_animals()
+
+        for mob in list(self.all):
+            kind = KINDS[mob['kind']]
+            away = self._away(mob)
+            loaded = self.game.model.is_loaded(normalize(mob['pos']))
+            if kind.hostile and (away > MONSTER_DISTANCE or not loaded
+                                 or abs(mob['pos'][1] - self.game.position[1]) > 24):
+                self.all.remove(mob)
+            elif loaded and away < ACTIVE_DISTANCE:
+                mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
+                if kind.hostile:
+                    self._tick_monster(mob, kind, dt)
+                else:
+                    self._tick_animal(mob, kind, dt)
+
+    def _tick_monster(self, mob, kind, dt):
+        mob['burning'] = kind.burns and self._in_sunlight(mob)
+        if mob['burning']:
+            mob['health'] -= dt * 2
+            if mob['health'] <= 0:
+                self.all.remove(mob)
+                return
+        self._chase(mob, kind, dt)
+
+    def _chase(self, mob, kind, dt):
+        """Walk to the player and hit them when close."""
+        x, y, z = self.game.position
+        dx, dz = x - mob['pos'][0], z - mob['pos'][2]
+        distance = math.hypot(dx, dz)
+        walks = 0.1 < distance < 24
+        self._walk(mob, (dx / distance, dz / distance) if walks else None, kind.speed, dt)
+        mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
+        # Not through the roof of a cave.
+        if distance < 1.2 + kind.half_width and abs(y - PLAYER_FEET - mob['pos'][1]) < 1.8 \
+                and mob['attack_cooldown'] <= 0:
+            mob['attack_cooldown'] = 1.0
+            self.game.damage_player(kind.damage)
+
+    def _in_sunlight(self, mob):
+        """Return whether daylight reaches a mob: outdoors and not in water."""
+        if self.game.is_night():
+            return False
+        x, y, z = mob['pos']
+        feet = normalize((x, y + 0.5, z))
+        return self.game.model.open_sky(feet) and self.game.model.world.get(feet) != blocks.WATER
+
+    def _tick_animal(self, mob, kind, dt):
+        if mob['kind'] == 'chicken':
+            mob['egg'] -= dt
+            if mob['egg'] <= 0:
+                mob['egg'] = random.uniform(300, 600)
+                self._drop(mob, items.EGG, 1)
+        mob['panic'] = max(0.0, mob.get('panic', 0.0) - dt)
+        self._wander(mob, kind, dt)
+
+    def _wander(self, mob, kind, dt):
+        """Walk around and stop now and then, or run away when hurt."""
+        panic = mob.get('panic', 0.0) > 0
+        mob['wait'] = mob.get('wait', 0.0) - dt
+        if mob['wait'] <= 0:
+            mob['wait'] = 0.8 if panic else random.uniform(1.0, 5.0)
+            mob['heading'] = None
+            if panic or random.random() < 0.4:
+                angle = random.uniform(0, 2 * math.pi)
+                mob['heading'] = math.cos(angle), math.sin(angle)
+            elif mob.get('sheared') and random.random() < 0.15:
+                self._graze(mob)
+        heading = mob.get('heading')
+        if heading and self._is_risky(mob, kind, heading):
+            mob['heading'] = heading = None
+            mob['wait'] = 0.2
+        if heading is None and mob.get('grounded'):
+            # Standing still: only check the ground from time to time.
+            mob['stride'] = max(0.0, mob.get('stride', 0.0) - dt * 5)
+            mob['rest'] = mob.get('rest', 0.0) - dt
+            if mob['rest'] > 0:
+                return
+            mob['rest'] = 0.4
+        self._walk(mob, heading, kind.speed * (2.2 if panic else 1.0), dt)
+
+    def _is_risky(self, mob, kind, heading):
+        """Return whether there is water, lava or a big drop ahead."""
+        world = self.game.model.world
+        x, y, z = mob['pos']
+        if blocks.is_liquid(world.get(normalize((x, y + 0.2, z)))):
+            # Already in trouble: any way out is good.
+            return False
+        reach = kind.half_width + 0.5
+        ahead = normalize((x + heading[0] * reach, y + 0.1, z + heading[1] * reach))
+        for down in range(4):
+            cell = ahead[0], ahead[1] - down, ahead[2]
+            if blocks.is_liquid(world.get(cell)):
+                return True
+            if shapes.collision_at(world, cell):
+                return False
+        return True
+
+    def _graze(self, mob):
+        """Eat the grass below to grow the wool back."""
+        x, y, z = mob['pos']
+        below = normalize((x, y - 0.5, z))
+        if self.game.model.world.get(below) == blocks.GRASS:
+            self.game.model.add_block(below, blocks.DIRT)
+            mob['sheared'] = False
+
+    def _walk(self, mob, heading, speed, dt):
+        """Move, fall, float and hop over one-block steps."""
+        world = self.game.model.world
+        x, y, z = mob['pos']
+        mob['vel_y'] = max(mob['vel_y'] - GRAVITY * dt, -TERMINAL_VELOCITY)
+        if mob['kind'] == 'chicken':
+            # Their wings slow the fall.
+            mob['vel_y'] = max(mob['vel_y'], -2.5)
+        if blocks.is_liquid(world.get(normalize((x, y + 0.4, z)))):
+            mob['vel_y'] = min(mob['vel_y'] + 2 * GRAVITY * dt, 2.0)
+        dx, dz = [c * speed * dt for c in heading] if heading else (0.0, 0.0)
+        moved, wall, landed, _ = physics.walk(
+            world, *self._body(mob['kind'], mob['pos']), (dx, mob['vel_y'] * dt, dz),
+            mob['vel_y'] <= 0 and mob.get('grounded', False))
+        mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
+        mob['grounded'] = landed
+        if landed:
+            mob['vel_y'] = JUMP_SPEED if wall else 0.0
+        elif moved[1] < mob['vel_y'] * dt:
+            mob['vel_y'] = 0.0
+        if heading:
+            mob['yaw'] = math.degrees(math.atan2(dx, dz))
+            mob['walk'] = mob.get('walk', 0.0) + speed * dt
+            mob['stride'] = min(1.0, mob.get('stride', 0.0) + dt * 5)
+        else:
+            mob['stride'] = max(0.0, mob.get('stride', 0.0) - dt * 5)
+
+    # ------------------------------------------------------------------
+    # The player
+    # ------------------------------------------------------------------
+
+    def aimed(self, origin, vector, reach):
+        """Return the first mob in a direction, unless a block is in the way."""
+        best = None
+        for mob in self.all:
+            distance = physics.ray_distance(origin, vector, *self._body(mob['kind'], mob['pos']))
+            if distance is not None and distance < reach:
+                best, reach = mob, distance
+        if best is not None and self.game.model.hit_test(origin, vector, reach)[0] is not None:
+            return None
+        return best
+
+    def hurt(self, mob, damage, source):
+        """Damage a mob and push it away from ``source``."""
+        mob['health'] -= damage
+        mob['hurt'] = 0.3
+        mob['panic'] = 4.0
+        mob['wait'] = 0.0
+        mob['rest'] = 0.0
+        dx, dz = mob['pos'][0] - source[0], mob['pos'][2] - source[2]
+        distance = max(0.1, math.hypot(dx, dz))
+        pushed = physics.move(self.game.model.world, *self._body(mob['kind'], mob['pos']),
+                              (dx / distance * 0.4, 0, dz / distance * 0.4))
+        mob['pos'] = [p + d for p, d in zip(mob['pos'], pushed)]
+        if mob['health'] <= 0:
+            self.all.remove(mob)
+            for item_id, fewest, most in KINDS[mob['kind']].drops:
+                self._drop(mob, item_id, random.randint(fewest, most))
+            if mob['kind'] == 'sheep' and not mob.get('sheared'):
+                self._drop(mob, WOOL[mob['color']], 1)
+
+    def shear(self, mob):
+        """Take the wool of a sheep. Return whether it had any."""
+        if mob['kind'] != 'sheep' or mob.get('sheared'):
+            return False
+        mob['sheared'] = True
+        self._drop(mob, WOOL[mob['color']], random.randint(1, 3))
+        return True
+
+    def _drop(self, mob, item_id, count):
+        if count:
+            x, y, z = mob['pos']
+            self.game.drop_stack((x, y + 0.5, z), items.make_stack(item_id, count))

@@ -25,11 +25,13 @@
 - **Survival:** health, hunger, mining with the right tool, crafting, smelting,
   chests, and beds that skip the night.
 - **Creative:** flight, instant mining and every block and item at hand.
+- **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
+  wool.
 - **Monsters:** zombies and skeletons appear wherever it is dark.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: animals, flowing water, farming, redstone, enchanting, the
+Not there yet: flowing water, farming, redstone, enchanting, the
 Nether, sound and multiplayer.
 
 ## Quick start
@@ -72,7 +74,7 @@ alike.
 | `W` `A` `S` `D` | Move; walk into a ladder to climb it |
 | Mouse | Look around |
 | Left click | Break a block or attack |
-| Right click | Place a block, eat, or use a door, bed, chest, furnace or crafting table |
+| Right click | Place a block, eat, shear a sheep, or use a door, bed, chest, furnace or crafting table |
 | `Space` | Jump |
 | `Shift` | Sprint |
 | `Tab` | Fly (creative only) |
@@ -106,7 +108,9 @@ pycraft/
   renderer.py      OpenGL setup and 3D drawing
   assets.py        Block atlas built from the Minecraft jar
   gui.py           2D drawing: font, sprites, buttons and item icons
-  entities.py      Mobs, dropped items, falling blocks and the player's hand
+  mobs.py          Animals and monsters: spawning, movement, drops
+  models.py        Shape and textures of each mob
+  entities.py      Dropped items, falling blocks and the player's hand
   hud.py           Crosshair, hotbar, health and hunger
   inventory_ui.py  Inventory, crafting, furnace, chest and creative screens
   menu.py          Title, world, options and pause screens

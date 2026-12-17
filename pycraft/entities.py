@@ -10,19 +10,12 @@ import time
 import pyglet
 from pyglet.gl import *
 
-from . import blocks, renderer, shapes
+from . import blocks, models, renderer, shapes
 from .geometry import tex_coord
 
 PIXEL = 1.0 / 16
 SKIN_COLOR = (0.86, 0.65, 0.45)
 FACE_SHADES = (1.0, 0.55, 0.8, 0.8, 0.9, 0.7)
-
-# kind -> texture, limb thickness in pixels, arms raised, (body, head) colors
-MOBS = {
-    'zombie': ('entity/zombie/zombie', 4, True, ((0.2, 0.45, 0.2), (0.35, 0.55, 0.3))),
-    'skeleton': ('entity/skeleton/skeleton', 2, False, ((0.75, 0.75, 0.75), (0.9, 0.9, 0.9))),
-}
-
 
 def _begin(texture):
     glDisable(GL_CULL_FACE)
@@ -82,37 +75,8 @@ def _skin_box(texture, u, v, w, h, d, x, y, z, color):
     _draw_faces(faces, uvs, color)
 
 
-def _limb(texture, u, v, size, x, top, angle, color):
-    """Draw an arm or leg hanging from a joint at height ``top``."""
-    glPushMatrix()
-    glTranslatef(x * PIXEL, top * PIXEL, 0)
-    glRotatef(angle, 1, 0, 0)
-    _skin_box(texture, u, v, size, 12, size, -size / 2.0, -12, -size / 2.0, color)
-    glPopMatrix()
-
-
 def draw_mob(gui, mob, light):
-    """Draw a walking mob with its feet at ``mob['pos']``."""
-    path, size, arms_up, (body, head) = MOBS[mob.get('kind', 'zombie')]
-    texture = gui.texture(path)
-    if texture is not None:
-        body = head = (1.0, 1.0, 1.0)
-    body, head = [tuple(c * light for c in color) for color in (body, head)]
-    walk = math.sin(mob.get('walk', 0.0) * 4) * 35
-    x, y, z = mob['pos']
-    _begin(texture)
-    glPushMatrix()
-    glTranslatef(x, y, z)
-    glRotatef(mob['yaw'], 0, 1, 0)
-    _skin_box(texture, 0, 0, 8, 8, 8, -4, 24, -4, head)
-    _skin_box(texture, 16, 16, 8, 12, 4, -4, 12, -2, body)
-    arm_x = 4 + size / 2.0
-    _limb(texture, 40, 16, size, -arm_x, 24, -90 if arms_up else walk, body)
-    _limb(texture, 40, 16, size, arm_x, 24, -90 if arms_up else -walk, body)
-    _limb(texture, 0, 16, size, -2, 12, -walk, body)
-    _limb(texture, 0, 16, size, 2, 12, walk, body)
-    glPopMatrix()
-    _end(texture)
+    models.draw(gui, mob, light)
     if mob.get('burning'):
         _draw_fire(gui, mob)
 

@@ -1,0 +1,191 @@
+"""Mob models: their boxes, textures and how they are drawn.
+
+Boxes use Minecraft's own measures, to match its textures: pixels, with y
+growing downwards from 24 pixels above the ground and the face towards -z.
+"""
+
+import math
+
+import numpy as np
+from pyglet.gl import *
+
+from .mesher import VERTEX
+from .meshes import compile_quads
+
+PIXEL = 1.0 / 16
+
+WOOL_TINTS = {
+    'white': (1.0, 1.0, 1.0), 'black': (0.12, 0.12, 0.13), 'gray': (0.3, 0.32, 0.33),
+    'light_gray': (0.6, 0.6, 0.58), 'brown': (0.5, 0.33, 0.2), 'pink': (0.95, 0.62, 0.7),
+}
+
+
+class Part(object):
+    """Boxes that move together around a pivot.
+
+    Each box is (u, v, x, y, z, width, height, depth) and, optionally, how much
+    it grows without changing its texture. ``swing`` is how the part follows
+    the steps, from -1 to 1, around ``axis``.
+    """
+
+    def __init__(self, pivot, *boxes, turn=(0, 0, 0), swing=0.0, axis=(1, 0, 0)):
+        self.pivot, self.boxes = pivot, boxes
+        self.turn, self.swing, self.axis = turn, swing, axis
+
+
+class Layer(object):
+    """Parts that share a texture. The first texture found is used."""
+
+    def __init__(self, textures, color, parts, wool=False):
+        self.textures, self.color, self.parts, self.wool = textures, color, parts, wool
+
+
+def _legs(u, v, size, length, x, back, front, top, left=0):
+    """Return four legs; the ones across from each other move together."""
+    box = (u, v, -size / 2.0, left, -size / 2.0, size, length, size)
+    return [Part((px, top, pz), box, swing=swing) for px, pz, swing in (
+        (-x, back, 1), (x, back, -1), (-x, front, -1), (x, front, 1))]
+
+
+def _person(size, arms_up):
+    """Return a zombie or skeleton, with limbs ``size`` pixels wide."""
+    half = size / 2.0
+    arm = -90 if arms_up else 0
+    move = 0 if arms_up else 1
+    return [
+        Part((0, 0, 0), (0, 0, -4, -8, -4, 8, 8, 8)),
+        Part((0, 0, 0), (16, 16, -4, 0, -2, 8, 12, 4)),
+        Part((-4 - half, 2, 0), (40, 16, -half, -2, -half, size, 12, size), turn=(arm, 0, 0), swing=move),
+        Part((4 + half, 2, 0), (40, 16, -half, -2, -half, size, 12, size), turn=(arm, 0, 0), swing=-move),
+        Part((-2, 12, 0), (0, 16, -half, 0, -half, size, 12, size), swing=-1),
+        Part((2, 12, 0), (0, 16, -half, 0, -half, size, 12, size), swing=1),
+    ]
+
+
+_LYING = (90, 0, 0)
+
+MODELS = {
+    'zombie': [Layer(('entity/zombie/zombie', 'entity/zombie'), (0.25, 0.5, 0.25), _person(4, True))],
+    'skeleton': [Layer(('entity/skeleton/skeleton', 'entity/skeleton'), (0.8, 0.8, 0.8), _person(2, False))],
+    'cow': [Layer(('entity/cow/cow_temperate', 'entity/cow/cow', 'entity/cow'), (0.3, 0.22, 0.15), [
+        Part((0, 4, -8), (0, 0, -4, -4, -6, 8, 8, 6), (22, 0, -5, -5, -4, 1, 3, 1), (22, 0, 4, -5, -4, 1, 3, 1)),
+        Part((0, 5, 2), (18, 4, -6, -10, -7, 12, 18, 10), (52, 0, -2, 2, -8, 4, 6, 1), turn=_LYING),
+    ] + _legs(0, 16, 4, 12, 4, 7, -6, 12))],
+    'pig': [Layer(('entity/pig/pig_temperate', 'entity/pig/pig', 'entity/pig'), (0.93, 0.6, 0.6), [
+        Part((0, 12, -6), (0, 0, -4, -4, -8, 8, 8, 8), (16, 16, -2, 0, -9, 4, 3, 1)),
+        Part((0, 11, 2), (28, 8, -5, -10, -7, 10, 16, 8), turn=_LYING),
+    ] + _legs(0, 16, 4, 6, 3, 7, -5, 18))],
+    'sheep': [
+        Layer(('entity/sheep/sheep', 'entity/sheep'), (0.75, 0.6, 0.5), [
+            Part((0, 6, -8), (0, 0, -3, -4, -6, 6, 6, 8)),
+            Part((0, 5, 2), (28, 8, -4, -10, -7, 8, 16, 6), turn=_LYING),
+        ] + _legs(0, 16, 4, 12, 3, 7, -5, 12)),
+        Layer(('entity/sheep/sheep_wool', 'entity/sheep/sheep_fur', 'entity/sheep_fur'), (0.95, 0.95, 0.95), [
+            Part((0, 6, -8), (0, 0, -3, -4, -4, 6, 6, 6, 0.6)),
+            Part((0, 5, 2), (28, 8, -4, -10, -7, 8, 16, 6, 1.75), turn=_LYING),
+        ] + [Part(leg.pivot, (0, 16, -2, 0, -2, 4, 6, 4, 0.5), swing=leg.swing)
+             for leg in _legs(0, 16, 4, 6, 3, 7, -5, 12)], wool=True),
+    ],
+    'chicken': [Layer(('entity/chicken/chicken_temperate', 'entity/chicken', 'entity/chicken/chicken'),
+                      (0.95, 0.95, 0.95), [
+        Part((0, 15, -4), (0, 0, -2, -6, -2, 4, 6, 3), (14, 0, -2, -4, -4, 4, 2, 2), (14, 4, -1, -2, -3, 2, 2, 2)),
+        Part((0, 16, 0), (0, 9, -3, -4, -3, 6, 8, 6), turn=_LYING),
+        Part((-2, 19, 1), (26, 0, -1, 0, -3, 3, 5, 3), swing=1),
+        Part((1, 19, 1), (26, 0, -1, 0, -3, 3, 5, 3), swing=-1),
+        Part((-4, 13, 0), (24, 13, 0, 0, -3, 1, 4, 6)),
+        Part((4, 13, 0), (24, 13, -1, 0, -3, 1, 4, 6)),
+    ])],
+}
+
+
+def _turned(turn):
+    """Return the matrix of a rotation in degrees, around x first."""
+    (sx, cx), (sy, cy), (sz, cz) = [(math.sin(math.radians(a)), math.cos(math.radians(a))) for a in turn]
+    about_x = np.array(((1, 0, 0), (0, cx, -sx), (0, sx, cx)))
+    about_y = np.array(((cy, 0, sy), (0, 1, 0), (-sy, 0, cy)))
+    about_z = np.array(((cz, -sz, 0), (sz, cz, 0), (0, 0, 1)))
+    return about_z @ about_y @ about_x
+
+
+def _quads(part, size):
+    """Return corners, texels (from the top left) and shades of a part."""
+    corners, texels, normals = [], [], []
+    for u, v, x, y, z, w, h, d, *grow in part.boxes:
+        grow = grow[0] if grow else 0.0
+        x0, y0, z0, x1, y1, z1 = x - grow, y - grow, z - grow, x + w + grow, y + h + grow, z + d + grow
+        for left, top, across, down, normal, quad in (
+            (u + d, v + d, w, h, (0, 0, -1), ((x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0))),
+            (u, v + d, d, h, (-1, 0, 0), ((x0, y1, z1), (x0, y1, z0), (x0, y0, z0), (x0, y0, z1))),
+            (u + d + w, v + d, d, h, (1, 0, 0), ((x1, y1, z0), (x1, y1, z1), (x1, y0, z1), (x1, y0, z0))),
+            (u + 2 * d + w, v + d, w, h, (0, 0, 1), ((x1, y1, z1), (x0, y1, z1), (x0, y0, z1), (x1, y0, z1))),
+            (u + d, v, w, d, (0, -1, 0), ((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1))),
+            (u + d + w, v, w, d, (0, 1, 0), ((x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1))),
+        ):
+            corners += quad
+            texels += ((left, top + down), (left + across, top + down), (left + across, top), (left, top))
+            normals += [normal] * 4
+    # From Minecraft's axes to the world's: y up and the face towards +z.
+    change = np.array((1, -1, -1)) * _turned(part.turn).T
+    corners, normals = np.array(corners) @ change * PIXEL, np.array(normals) @ change
+    up = normals[:, 1]
+    shades = normals[:, 0] ** 2 * 0.8 + normals[:, 2] ** 2 * 0.88 + up ** 2 * np.where(up > 0, 1.0, 0.55)
+    return corners, np.array(texels) / size, shades
+
+
+_lists = {}
+
+
+def _part_list(kind, layer_index, part_index, texture, color):
+    """Return the display list of a part in one color, made the first time."""
+    key = kind, layer_index, part_index, texture is not None, color
+    if key not in _lists:
+        size = (64, 32) if texture is None else (texture.width, texture.height)
+        corners, texels, shades = _quads(MODELS[kind][layer_index].parts[part_index], np.array(size, float))
+        vertices = np.empty(len(corners), VERTEX)
+        right, top = (1.0, 1.0) if texture is None else texture.tex_coords[6:8]
+        vertices['uv'] = np.stack((texels[:, 0] * right, (1 - texels[:, 1]) * top), -1)
+        vertices['position'] = corners
+        vertices['color'][:, :3] = np.clip(shades[:, None] * np.array(color) * 255, 0, 255)
+        vertices['color'][:, 3] = 255
+        _lists[key] = compile_quads(vertices)
+    return _lists[key]
+
+
+def draw(gui, mob, light):
+    """Draw a mob with its feet at ``mob['pos']``."""
+    # Few different brightnesses, so that their lists can be reused.
+    light = math.ceil(light * 24) / 24.0
+    tint = (light, light * 0.45, light * 0.45) if mob.get('hurt', 0) > 0 else (light,) * 3
+    step = math.sin(mob.get('walk', 0.0) * 4) * 35 * mob.get('stride', 1.0)
+    kind = mob['kind']
+    glDisable(GL_CULL_FACE)
+    glEnable(GL_ALPHA_TEST)
+    glPushMatrix()
+    glTranslatef(*mob['pos'])
+    glRotatef(mob['yaw'], 0, 1, 0)
+    glTranslatef(0, 24 * PIXEL, 0)
+    for layer_index, layer in enumerate(MODELS[kind]):
+        if layer.wool and mob.get('sheared'):
+            continue
+        texture = next((t for t in map(gui.texture, layer.textures) if t is not None), None)
+        color = layer.color if texture is None else (1.0, 1.0, 1.0)
+        if layer.wool:
+            color = [a * b for a, b in zip(color, WOOL_TINTS[mob.get('color', 'white')])]
+        color = tuple(round(a * b, 3) for a, b in zip(color, tint))
+        if texture is not None:
+            glEnable(texture.target)
+            glBindTexture(texture.target, texture.id)
+        for part_index, part in enumerate(layer.parts):
+            glPushMatrix()
+            x, y, z = part.pivot
+            glTranslatef(x * PIXEL, -y * PIXEL, -z * PIXEL)
+            if part.swing:
+                glRotatef(step * part.swing, *part.axis)
+            glCallList(_part_list(kind, layer_index, part_index, texture, color))
+            glPopMatrix()
+        if texture is not None:
+            glDisable(texture.target)
+    glPopMatrix()
+    glDisable(GL_ALPHA_TEST)
+    glEnable(GL_CULL_FACE)
+    glColor4f(1, 1, 1, 1)

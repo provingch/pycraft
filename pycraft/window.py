@@ -36,6 +36,7 @@ from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
 from .generator import GENERATOR
+from .mobs import Mobs
 from .model import Model
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
@@ -46,8 +47,8 @@ SENSITIVITIES = [100, 125, 150, 200, 50, 75]
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
 
-MOB_HALF_WIDTH = 0.3
-MOB_HEIGHT = 1.8
+# How far the player can hit.
+MOB_REACH = 4.0
 
 # Blocks per second on a ladder.
 CLIMBING_SPEED = 3.0
@@ -139,8 +140,7 @@ class Window(pyglet.window.Window):
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
         self.starve_timer = 0.0
-        self.hostile_mobs = []
-        self.spawn_timer = 0.0
+        self.mobs = Mobs(self)
         self.dropped_items = []
         # Sand and gravel in the air: cell center, block ID and speed.
         self.falling_blocks = []
@@ -234,6 +234,7 @@ class Window(pyglet.window.Window):
             self.world_name = save_data.get('name') or self.world_name
             self.model.furnaces = save_data['furnaces']
             self.model.chests = save_data['chests']
+            self.mobs.load(save_data.get('mobs', {}))
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
@@ -368,6 +369,11 @@ class Window(pyglet.window.Window):
             return self.inventory[self.selected_slot]
         return None
 
+    def _wear_held(self):
+        """Use the held tool once, until it breaks."""
+        if self.is_survival and items.damage_tool(self.held_stack, 1):
+            self._use_up_held()
+
     def _use_up_held(self):
         """Empty the selected slot without shifting the others."""
         self.inventory[self.selected_slot] = None
@@ -455,7 +461,8 @@ class Window(pyglet.window.Window):
         while self.falling_blocks or self.model.disturbed:
             self._tick_falling(0.1)
         try:
-            storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state())
+            storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state(),
+                               self.mobs.state())
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -551,7 +558,7 @@ class Window(pyglet.window.Window):
             self.swing = 1.0
         self._tick_furnaces(dt)
         self._tick_falling(dt)
-        self._tick_mobs(dt)
+        self.mobs.tick(dt)
         self._tick_dropped_items(dt)
 
         # Survival basics.
@@ -576,7 +583,7 @@ class Window(pyglet.window.Window):
                 if self.starve_timer >= 4.0:
                     self.starve_timer = 0.0
                     if self.health > 1:
-                        self._apply_damage(1, ignore_cooldown=True)
+                        self.damage_player(1, ignore_cooldown=True)
             elif self.hunger >= 18 and self.health < self.max_health:
                 self.regen_timer += dt
                 if self.regen_timer >= 4.0:
@@ -591,7 +598,7 @@ class Window(pyglet.window.Window):
             for pos in (head, feet):
                 bid = self.model.world.get(pos)
                 if bid == blocks.LAVA:
-                    self._apply_damage(2)
+                    self.damage_player(2)
                     break
 
     def _update_bob(self, distance, dt):
@@ -661,14 +668,14 @@ class Window(pyglet.window.Window):
                 fall_distance = self.fall_start_y - new_y
                 if fall_distance > 3:
                     damage = int(math.floor(fall_distance - 3))
-                    self._apply_damage(damage)
+                    self.damage_player(damage)
                 self.fall_start_y = None
             elif self.dy == 0 and on_ground:
                 self.fall_start_y = None
         else:
             self.fall_start_y = None
 
-    def _apply_damage(self, amount, ignore_cooldown=False):
+    def damage_player(self, amount, ignore_cooldown=False):
         if self.is_creative or amount <= 0:
             return
         if not ignore_cooldown and self.hurt_cooldown > 0:
@@ -693,7 +700,7 @@ class Window(pyglet.window.Window):
         self.sleeping = None
         self.position = self._bed_spawn_point() or self._spawn_point()
         self.fall_start_y = None
-        self.hostile_mobs.clear()
+        self.mobs.remove_monsters()
         self.dropped_items.clear()
 
     # ------------------------------------------------------------------
@@ -705,10 +712,10 @@ class Window(pyglet.window.Window):
 
     def _lie_down(self, position):
         """Sleep in the bed at ``position`` if the night and the monsters allow it."""
-        if not self._is_dark_enough_to_spawn():
+        if not self.is_night():
             self._show_message('You can only sleep at night')
             return
-        for mob in self.hostile_mobs:
+        for mob in self.mobs.monsters():
             dx, dy, dz = [abs(a - b) for a, b in zip(mob['pos'], position)]
             if dx <= 8 and dy <= 5 and dz <= 8:
                 self._show_message('You may not rest now, there are monsters nearby')
@@ -764,46 +771,8 @@ class Window(pyglet.window.Window):
     # Input
     # ------------------------------------------------------------------
 
-    def _hit_mob(self, max_distance=4.0):
-        if not self.hostile_mobs:
-            return None
-        dx, dy, dz = self.get_sight_vector()
-        ex, ey, ez = self.eye_position
-        best = None
-        best_t = max_distance
-        for mob in self.hostile_mobs:
-            mx, my, mz = mob['pos']
-            # mob AABB
-            w = 0.4
-            h = 1.8
-            tmin, tmax = 0.0, best_t
-            hit = True
-            for origin, direction, minv, maxv in (
-                (ex, dx, mx - w, mx + w),
-                (ey, dy, my, my + h),
-                (ez, dz, mz - w, mz + w),
-            ):
-                if abs(direction) < 1e-6:
-                    if origin < minv or origin > maxv:
-                        hit = False
-                        break
-                else:
-                    t1 = (minv - origin) / direction
-                    t2 = (maxv - origin) / direction
-                    if t1 > t2:
-                        t1, t2 = t2, t1
-                    tmin = max(tmin, t1)
-                    tmax = min(tmax, t2)
-                    if tmin > tmax:
-                        hit = False
-                        break
-            if hit and tmin >= 0 and tmin < best_t:
-                best_t = tmin
-                best = mob
-        return best
-
     def _attack_mob(self, mob):
-        if self.attack_cooldown > 0:
+        if self.is_survival and self.attack_cooldown > 0:
             return
         held = self.held_stack
         damage = 1
@@ -817,28 +786,9 @@ class Window(pyglet.window.Window):
                 damage = max(2, base - 1)
             else:
                 damage = max(1, base - 2)
-            broke = items.damage_tool(held, 1)
-            if broke:
-                self._use_up_held()
-        mob['health'] -= damage
+            self._wear_held()
         self.attack_cooldown = 0.35
-        # knockback
-        dx = mob['pos'][0] - self.position[0]
-        dz = mob['pos'][2] - self.position[2]
-        dist = max(0.1, math.sqrt(dx*dx + dz*dz))
-        pushed = physics.move(
-            self.model.world, *physics.body(mob['pos'], MOB_HALF_WIDTH, 0.0, MOB_HEIGHT),
-            (dx / dist * 0.4, 0, dz / dist * 0.4))
-        mob['pos'] = [p + d for p, d in zip(mob['pos'], pushed)]
-        if mob['health'] <= 0:
-            try:
-                self.hostile_mobs.remove(mob)
-            except ValueError:
-                pass
-            drop = items.make_stack(items.ROTTEN_FLESH, random.randint(1, 2))
-            if mob.get('kind') == 'skeleton':
-                drop = items.make_stack(random.choice((items.BONE, items.ARROW)), random.randint(1, 2))
-            self._spawn_dropped_item((mob['pos'][0], mob['pos'][1] + 0.5, mob['pos'][2]), drop)
+        self.mobs.hurt(mob, damage, self.position)
 
     def on_mouse_press(self, x, y, button, modifiers):
         if self.menu_screen is not None:
@@ -861,6 +811,12 @@ class Window(pyglet.window.Window):
         vector = self.get_sight_vector()
         block, previous = self.model.hit_test(self.eye_position, vector)
 
+        mob = self.mobs.aimed(self.eye_position, vector, MOB_REACH)
+
+        if button == mouse.RIGHT and mob and items.tool_kind(self.held_stack) == items.SHEAR:
+            if self.mobs.shear(mob):
+                self._wear_held()
+            return
         if (button == mouse.RIGHT) or (button == mouse.LEFT and modifiers & key.MOD_CTRL):
             # Interact with crafting table / furnace.
             if block and not (modifiers & key.MOD_CTRL):
@@ -887,7 +843,6 @@ class Window(pyglet.window.Window):
                 return
             self._try_place(block, previous)
         elif button == mouse.LEFT:
-            mob = self._hit_mob()
             if mob:
                 self._attack_mob(mob)
                 return
@@ -957,17 +912,13 @@ class Window(pyglet.window.Window):
             return
         self._remove_block(position, harvest=True)
         if self.is_survival:
-            held = self.held_stack
-            if items.is_tool(held):
-                broke = items.damage_tool(held, 1)
-                if broke:
-                    self._use_up_held()
+            self._wear_held()
 
     def _remove_block(self, position, harvest):
         """Remove a block and whatever it was holding up, dropping their items."""
         block_id, meta = self.model.world.state(position)
         for stack in self.model.contents(position):
-            self._drop_in_world(position, stack)
+            self.drop_stack(position, stack)
         self.model.remove_block(position)
         if harvest and self.is_survival:
             for drop in self._roll_drops(block_id):
@@ -1020,7 +971,7 @@ class Window(pyglet.window.Window):
         if self._is_gap(position) and (y == 0 or any(box[4] == 1.0 for box in floor)):
             self.model.add_block(position, block_id)
         else:
-            self._drop_in_world(position, items.make_stack(block_id))
+            self.drop_stack(position, items.make_stack(block_id))
 
     def _roll_drops(self, block_id):
         """Return what a block drops this time, including random amounts."""
@@ -1031,6 +982,10 @@ class Window(pyglet.window.Window):
 
         saplings = {blocks.LEAVES: blocks.OAK_SAPLING, blocks.BIRCH_LEAVES: blocks.BIRCH_SAPLING,
                     blocks.SPRUCE_LEAVES: blocks.SPRUCE_SAPLING}
+        if items.tool_kind(self.held_stack) == items.SHEAR and (
+                block_id in blocks.LEAF_BLOCKS
+                or block_id in (blocks.TALL_GRASS, blocks.FERN, blocks.DEAD_BUSH, blocks.COBWEB)):
+            return [block_id]
         if block_id in saplings:
             if chance < 0.05:
                 return [saplings[block_id]]
@@ -1060,7 +1015,7 @@ class Window(pyglet.window.Window):
         drop = blocks.block_drop(block_id)
         return [drop] if drop else []
 
-    def _drop_stack(self, drop):
+    def _make_drop(self, drop):
         if isinstance(drop, dict):
             kind = drop.get('kind', items.KIND_BLOCK)
             item_id = drop.get('id')
@@ -1071,11 +1026,11 @@ class Window(pyglet.window.Window):
         return items.make_stack(drop, 1, kind=items.KIND_BLOCK)
 
     def _spawn_dropped_item(self, position, drop):
-        stack = self._drop_stack(drop)
+        stack = self._make_drop(drop)
         if stack:
-            self._drop_in_world(position, stack)
+            self.drop_stack(position, stack)
 
-    def _drop_in_world(self, position, stack):
+    def drop_stack(self, position, stack):
         self.dropped_items.append({
             'pos': [float(v) for v in position],
             'stack': stack,
@@ -1137,7 +1092,7 @@ class Window(pyglet.window.Window):
     def _give_or_drop(self, stack):
         left = self._give_item_stack(stack)
         if left > 0:
-            self._drop_in_world(self.position, dict(stack, count=left))
+            self.drop_stack(self.position, dict(stack, count=left))
 
     def _give_item(self, item_id, count=1):
         self._give_item_stack(items.make_stack(item_id, count, kind=items.KIND_BLOCK))
@@ -1510,120 +1465,21 @@ class Window(pyglet.window.Window):
                 state['cook'] = max(0.0, state.get('cook', 0.0) - dt * 0.5)
 
     # ------------------------------------------------------------------
-    # Minimal hostile mobs (F7)
+    # Mobs
     # ------------------------------------------------------------------
 
-    def _is_dark_enough_to_spawn(self):
+    def is_night(self):
         return sky.daylight(self.time_of_day) < 0.3
 
-    def _in_sunlight(self, mob):
-        """Return whether daylight burns a mob: outdoors and not in water."""
-        if self._is_dark_enough_to_spawn():
-            return False
-        x, y, z = mob['pos']
-        feet = normalize((x, y + 0.5, z))
-        return self.model.open_sky(feet) and self.model.world.get(feet) != blocks.WATER
-
-    def _spawn_light(self, cell):
-        """Return the light level of a cell, with less sunlight at night."""
-        night = 11 * (1 - sky.daylight(self.time_of_day))
-        return max(self.model.light.block_at(cell), self.model.light.sky_at(cell) - night)
-
-    def _find_spawn_position(self):
-        px, py, pz = self.position
-        for _ in range(20):
-            x = int(round(px)) + random.randint(-12, 12)
-            z = int(round(pz)) + random.randint(-12, 12)
-            # The first floor below a random height, on the surface or in a cave.
-            start = int(round(py)) + random.randint(-8, 8)
-            if not self.model.is_loaded((x, start, z)) or shapes.collision_at(self.model.world, (x, start, z)):
-                continue
-            for y in range(start, start - 9, -1):
-                boxes = shapes.collision_at(self.model.world, (x, y - 1, z))
-                if boxes:
-                    break
-            else:
-                continue
-            spawn = (float(x), y - 1.5 + max(box[4] for box in boxes), float(z))
-            if not physics.is_free(self.model.world, *physics.body(spawn, MOB_HALF_WIDTH, 0.0, MOB_HEIGHT)):
-                continue
-            dist = math.sqrt((spawn[0]-px)**2 + (spawn[2]-pz)**2)
-            if 4 <= dist <= 16 and self._spawn_light((x, y, z)) < 8 and not (
-                    blocks.is_liquid(self.model.world.get((x, y, z)) or 0)):
-                return spawn
-        return None
-
-    def _spawn_mob(self, pos):
-        kind = random.choice(['zombie', 'skeleton'])
-        hp = 20 if kind == 'zombie' else 16
-        speed = 1.3 if kind == 'zombie' else 1.1
-        damage = 2 if kind == 'zombie' else 3
-        self.hostile_mobs.append({
-            'kind': kind,
-            'pos': list(pos),
-            'vel_y': 0.0,
-            'yaw': 0.0,
-            'health': hp,
-            'speed': speed,
-            'damage': damage,
-            'attack_cooldown': 0.0,
-        })
-
-    def _move_mob(self, mob, dx, dz, dt):
-        """Walk, fall and hop over one-block steps."""
-        mob['vel_y'] = max(mob.get('vel_y', 0.0) - GRAVITY * dt, -TERMINAL_VELOCITY)
-        moved, wall, landed, _ = physics.walk(
-            self.model.world, *physics.body(mob['pos'], MOB_HALF_WIDTH, 0.0, MOB_HEIGHT),
-            (dx, mob['vel_y'] * dt, dz), mob['vel_y'] <= 0 and mob.get('grounded', False))
-        mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
-        mob['grounded'] = landed
-        if landed:
-            mob['vel_y'] = JUMP_SPEED if wall else 0.0
-        elif moved[1] < mob['vel_y'] * dt:
-            mob['vel_y'] = 0.0
-
-    def _tick_mobs(self, dt):
-        if not self.is_survival or self.is_creative:
-            return
-        self.spawn_timer += dt
-        if self.spawn_timer >= 12.0:
-            self.spawn_timer = 0.0
-            if len(self.hostile_mobs) < 6:
-                pos = self._find_spawn_position()
-                if pos:
-                    self._spawn_mob(pos)
-        # Move and attack.
-        px, py, pz = self.position
-        for mob in list(self.hostile_mobs):
-            away = [abs(a - b) for a, b in zip(mob['pos'], self.position)]
-            if max(away[0], away[2]) > 40 or away[1] > 24 or not self.model.is_loaded(normalize(mob['pos'])):
-                self.hostile_mobs.remove(mob)
-                continue
-            mob['burning'] = self._in_sunlight(mob)
-            if mob['burning']:
-                mob['health'] -= dt * 2
-                if mob['health'] <= 0:
-                    self.hostile_mobs.remove(mob)
-                    continue
-            dx = px - mob['pos'][0]
-            dz = pz - mob['pos'][2]
-            dist = math.sqrt(dx*dx + dz*dz)
-            step = 0.0
-            if 0.1 < dist < 24:
-                step = mob.get('speed', 1.3) * dt
-                mob['walk'] = mob.get('walk', 0.0) + step
-                mob['yaw'] = math.degrees(math.atan2(dx, dz))
-            self._move_mob(mob, dx / max(dist, 0.1) * step, dz / max(dist, 0.1) * step, dt)
-            mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
-            # Not through the roof of a cave.
-            if dist < 1.5 and abs(py - PLAYER_FEET - mob['pos'][1]) < 1.8 and mob['attack_cooldown'] <= 0:
-                mob['attack_cooldown'] = 1.0
-                self._apply_damage(mob.get('damage', 2))
-
     def _draw_mobs(self):
-        for mob in self.hostile_mobs:
+        ahead = self.get_sight_vector()
+        for mob in self.mobs.all:
             x, y, z = mob['pos']
-            entities.draw_mob(self.gui, mob, self._light_at((x, y + 1, z)))
+            offset = [a - b for a, b in zip(mob['pos'], self.eye_position)]
+            # Skip the ones behind the camera or lost in the fog.
+            if (sum(a * b for a, b in zip(offset, ahead)) > -2
+                    and math.hypot(offset[0], offset[2]) < min(64, self.render_distance * 16)):
+                entities.draw_mob(self.gui, mob, self._light_at((x, y + 0.5, z)))
 
     # ------------------------------------------------------------------
     # Drawing
@@ -1656,8 +1512,7 @@ class Window(pyglet.window.Window):
         daylight = sky.daylight(self.time_of_day)
         sky.draw(self.gui, self.time_of_day, self.eye_position)
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
-        if self.is_survival:
-            self._draw_mobs()
+        self._draw_mobs()
         self._draw_dropped_items()
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))

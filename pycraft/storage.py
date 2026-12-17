@@ -77,7 +77,7 @@ def _read(path):
     return data if isinstance(data, dict) else None
 
 
-def save_world(world_id, name, seed, model, player_state):
+def save_world(world_id, name, seed, model, player_state, mobs):
     """Save world deltas and player state to disk."""
     path = _world_dir(world_id)
     path.mkdir(parents=True, exist_ok=True)
@@ -98,6 +98,7 @@ def save_world(world_id, name, seed, model, player_state):
             [pos[0], pos[1], pos[2], value & 255] + ([value >> 8] if value >> 8 else [])
             for pos, value in model.deltas.items()
         ],
+        "mobs": mobs,
         "furnaces": furnaces,
         "chests": [
             {"pos": list(pos), "slots": slots}

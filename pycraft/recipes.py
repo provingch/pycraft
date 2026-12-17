@@ -59,6 +59,7 @@ SHAPED += [
     (('WWW', 'PPP'), {'W': (b.WHITE_WOOL,) + tuple(range(b.ORANGE_WOOL, b.BLACK_WOOL + 1)), 'P': PLANKS},
      b.RED_BED, 1),
 ]
+SHAPED.append(((' I', 'I '), {'I': i.IRON_INGOT}, i.SHEARS, 1))
 
 # Ingots and gems <-> storage blocks.
 for _item, _block in ((i.IRON_INGOT, b.IRON_BLOCK), (i.GOLD_INGOT, b.GOLD_BLOCK),

@@ -7,7 +7,7 @@ from pyglet.gl import *
 _RADIUS = 14
 
 
-def _compile(vertices):
+def compile_quads(vertices):
     """Upload vertices as a display list."""
     name = glGenLists(1)
     glBindBuffer(GL_ARRAY_BUFFER, 0)
@@ -56,7 +56,7 @@ class MeshCache(object):
         if old is not None:
             self._delete(old)
         if solid is not None or water is not None:
-            sections[key[2]] = tuple(0 if mesh is None else _compile(mesh) for mesh in (solid, water))
+            sections[key[2]] = tuple(0 if mesh is None else compile_quads(mesh) for mesh in (solid, water))
         elif old is None:
             return
         self._table = None

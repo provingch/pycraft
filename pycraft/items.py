@@ -16,6 +16,7 @@ PICKAXE = "pickaxe"
 AXE = "axe"
 SHOVEL = "shovel"
 SWORD = "sword"
+SHEAR = "shears"
 
 # Materials (level, speed, durability)
 MATERIALS = {
@@ -148,6 +149,7 @@ ENDER_PEARL = 157
 BLAZE_ROD = 158
 GHAST_TEAR = 159
 SPIDER_EYE = 160
+SHEARS = 1021
 
 for _id, _name in (
     (FLINT, "Flint"),
@@ -243,6 +245,7 @@ _tool(GOLDEN_SWORD, "Golden Sword", SWORD, "gold")
 _tool(DIAMOND_AXE, "Diamond Axe", AXE, "diamond")
 _tool(DIAMOND_SHOVEL, "Diamond Shovel", SHOVEL, "diamond")
 _tool(DIAMOND_SWORD, "Diamond Sword", SWORD, "diamond")
+_tool(SHEARS, "Shears", SHEAR, "iron")
 
 
 def make_stack(item_id, count=1, kind=None):
