@@ -75,6 +75,8 @@ class Gui(object):
     def __init__(self, jar_path, atlas):
         self.atlas = atlas
         self.scale = 1
+        # Whether the player's fishing rod is cast, which changes its picture.
+        self.casting = False
         self.width = self.height = 1
         self._sprites = {}
         self._labels = {}
@@ -367,6 +369,8 @@ class Gui(object):
             # Without it, the block itself is drawn.
             return path if path and self.texture(path) is not None else None
         item_id = stack['id']
+        if item_id == items.FISHING_ROD and self.casting:
+            return 'item/fishing_rod_cast'
         name = ITEM_TEXTURE_NAMES.get(item_id) or items.stack_name(stack).lower().replace(' ', '_')
         return 'item/' + name
 

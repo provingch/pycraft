@@ -381,6 +381,32 @@ def draw_orb(gui, orb, rotation):
     _end(texture)
 
 
+def draw_bobber(gui, position, tip, rotation, light):
+    """Draw a fishing bobber facing the camera, and the line to the rod."""
+    texture = gui.texture('entity/fishing/fishing_hook') or gui.texture('entity/fishing_hook')
+    uvs, color = None, (0.8 * light, 0.1 * light, 0.1 * light)
+    if texture is not None:
+        uvs, color = [(0.0, 0.0, texture.tex_coords[6], texture.tex_coords[7])], (light, light, light)
+    size = 0.18
+    _begin(texture)
+    glPushMatrix()
+    glTranslatef(*position)
+    glRotatef(-rotation[0], 0, 1, 0)
+    glRotatef(rotation[1], 1, 0, 0)
+    _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, color)
+    glPopMatrix()
+    _end(texture)
+    # The line sags a little between both ends.
+    points = []
+    for i in range(9):
+        t = i / 8.0
+        points += [tip[a] + (position[a] - tip[a]) * t - (0.3 * t * (1 - t) if a == 1 else 0) for a in range(3)]
+    glDisable(GL_TEXTURE_2D)
+    glColor4f(0.1, 0.1, 0.1, 1)
+    pyglet.graphics.draw(9, GL_LINE_STRIP, ('v3f', points))
+    glColor4f(1, 1, 1, 1)
+
+
 def draw_sign_text(gui, cell, block_id, meta, lines):
     """Write the lines of a sign on its front."""
     if block_id not in (blocks.SIGN, blocks.WALL_SIGN):

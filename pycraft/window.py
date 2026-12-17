@@ -53,6 +53,7 @@ from .experience import MOST_KEPT, ORE_POINTS, SMELTING_POINTS, Orbs, add_points
 from .fire import BURNING, HEAT, Fire
 from .fireballs import Fireballs
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
+from .fishing import Fishing
 from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
@@ -274,6 +275,7 @@ class Window(pyglet.window.Window):
         self.fireballs = Fireballs(self)
         self.spawners = Spawners(self)
         self.splashes = Splashes(self)
+        self.fishing = Fishing(self)
         self.orbs = Orbs(self)
         self.fluids = Fluids(self)
         self.fire = Fire(self)
@@ -825,6 +827,8 @@ class Window(pyglet.window.Window):
         self.fireballs.tick(dt)
         self.spawners.tick(dt)
         self.splashes.tick(dt)
+        self.fishing.tick(dt)
+        self.gui.casting = self.fishing.bobber is not None
         self._tick_dropped_items(dt)
         self.orbs.tick(dt)
         for smoke in self.explosions:
@@ -1476,6 +1480,9 @@ class Window(pyglet.window.Window):
                 if placement.toggle(self.model, block, self._facing()):
                     self.sound_door(block)
                     return
+            if self.held_stack and self.held_stack['id'] == items.FISHING_ROD:
+                self.fishing.use()
+                return
             if items.tool_kind(self.held_stack) == items.LIGHTER:
                 self._strike(block, previous)
                 return
@@ -1730,6 +1737,14 @@ class Window(pyglet.window.Window):
             self._use_up_held()
         if stack['id'] == items.MUSHROOM_STEW:
             self._give_item_stack(items.make_stack(items.BOWL, 1))
+
+    def _rod_tip(self):
+        """Return where the fishing line leaves the rod in the player's hand."""
+        x, y, z = self.eye_position
+        look = self.get_sight_vector()
+        angle = math.radians(self.rotation[0])
+        right = math.cos(angle), math.sin(angle)
+        return x + look[0] * 0.8 + right[0] * 0.6, y + look[1] * 0.8 - 0.03, z + look[2] * 0.8 + right[1] * 0.6
 
     def _eat_cake(self, cell):
         """Eat a slice of cake, if hungry. The sixth slice is the last."""
@@ -2812,6 +2827,9 @@ class Window(pyglet.window.Window):
             entities.draw_book(self.gui, cell, opened, self.position, self._light_at((x, y + 1, z)))
         for orb in self.orbs.all:
             entities.draw_orb(self.gui, orb, self.rotation)
+        if self.fishing.bobber is not None:
+            entities.draw_bobber(self.gui, self.fishing.bobber['pos'], self._rod_tip(), self.rotation,
+                                 self._light_at(self.fishing.bobber['pos']))
         for arrow in self.arrows.all:
             entities.draw_arrow(self.gui, arrow, self._light_at(arrow['pos']))
         for cell in self.spawners.waiting:

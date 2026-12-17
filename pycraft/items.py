@@ -23,6 +23,7 @@ HOE = "hoe"
 ARMOR = "armor"
 BOW_KIND = "bow"
 LIGHTER = "lighter"
+ROD = "rod"
 
 # Materials (level, speed, durability)
 MATERIALS = {
@@ -178,6 +179,7 @@ CHEST_MINECART = 1064
 CAKE = 1065
 MILK_BUCKET = 1066
 SIGN = 1067
+FISHING_ROD = 1068
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -320,6 +322,8 @@ ITEMS[BOW]["durability"] = 384
 FLINT_AND_STEEL = 1048
 _tool(FLINT_AND_STEEL, "Flint and Steel", LIGHTER, "iron")
 ITEMS[FLINT_AND_STEEL]["durability"] = 64
+_tool(FISHING_ROD, "Fishing Rod", ROD, "wood")
+ITEMS[FISHING_ROD]["durability"] = 65
 # Armor: the four pieces in the order they are worn, with the IDs of each
 # material following one another.
 PIECES = ("Helmet", "Chestplate", "Leggings", "Boots")
@@ -346,7 +350,7 @@ def defense(stack):
 
 def is_worn_by_use(stack):
     """Return whether digging and hitting wears out a stack."""
-    return is_tool(stack) and tool_kind(stack) not in (ARMOR, BOW_KIND, LIGHTER)
+    return is_tool(stack) and tool_kind(stack) not in (ARMOR, BOW_KIND, LIGHTER, ROD)
 
 
 def make_stack(item_id, count=1, kind=None):
