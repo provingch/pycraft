@@ -13,6 +13,8 @@ def setup():
     """Basic OpenGL configuration."""
     glClearColor(0.5, 0.69, 1.0, 1)
     glEnable(GL_CULL_FACE)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glAlphaFunc(GL_GREATER, 0.5)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
     setup_fog()
@@ -120,6 +122,27 @@ def set_3d(width, height, rotation, position, pad,
         bob_x = math.cos(bob_phase * 0.5) * 0.025 * bob_amount
         glRotatef(bob_x * 12, 0, 0, 1)
         glTranslatef(0, bob_y, 0)
+
+
+def draw_world(model):
+    """Draw opaque blocks; transparent texels (leaves, plants) are cut out."""
+    glColor3d(1, 1, 1)
+    glEnable(GL_ALPHA_TEST)
+    model.batch.draw()
+    glDisable(GL_ALPHA_TEST)
+
+
+def draw_translucent(model):
+    """Draw water blended over the rest of the scene."""
+    glColor3d(1, 1, 1)
+    glEnable(GL_BLEND)
+    glDepthMask(GL_FALSE)
+    # The surface must also be visible from underwater.
+    glDisable(GL_CULL_FACE)
+    model.translucent_batch.draw()
+    glEnable(GL_CULL_FACE)
+    glDepthMask(GL_TRUE)
+    glDisable(GL_BLEND)
 
 
 def draw_hand(bob_amount, bob_phase, held_kind=None):

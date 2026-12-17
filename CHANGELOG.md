@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Hostile mobs improved a bit: zombie/skeleton variants, basic gravity/wall collision, different speed/damage, and simple drops.
 
 ### Changed
+- Block textures now use the jar properly: biome colors from its colormaps, tinted grass sides, cut-out leaves/glass, crossed plants, a real torch, furnace/crafting table fronts and translucent water.
+- Only visible block faces are drawn, and shadows near open sky are softer.
 - Texture coordinates are resolved lazily to support fallback (4x4) and jar (8x8) atlases.
 - Menu now includes mode and save-and-quit actions.
 - Block breaking in survival now requires holding left click and respects tool rules; creative remains instant.
@@ -45,6 +47,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `--seed` now changes the generated terrain, not only the save folder.
 - Right-clicking an inventory slot no longer crashes or moves an extra item into the crafting grid/furnace.
 - Failed saves are reported in the terminal and HUD instead of being silently ignored.
+- Saved torches and other light sources light their surroundings again after loading.
+- Blocks missing from the 4x4 fallback atlas show stone instead of a random tile.
 
 ## [0.1.0] - 2026-12-15
 

@@ -5,7 +5,6 @@ import random
 import sys
 
 import pyglet
-from pyglet.gl import glColor3d
 from pyglet.window import key, mouse
 
 from . import blocks, items, renderer, storage
@@ -1587,11 +1586,11 @@ class Window(pyglet.window.Window):
             bob_phase=self.bob_phase,
             menu_open=self.menu.open,
         )
-        glColor3d(1, 1, 1)
-        self.model.batch.draw()
+        renderer.draw_world(self.model)
         if self.is_survival:
             self._draw_mobs()
             self._draw_dropped_items()
+        renderer.draw_translucent(self.model)
 
         vector = self.get_sight_vector()
         focused, _ = self.model.hit_test(self.position, vector)

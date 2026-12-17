@@ -10,7 +10,7 @@ from pyglet.graphics import TextureGroup
 
 from . import blocks
 from .config import SECTOR_SIZE, TICKS_PER_SEC, FACES, TEXTURE_PATH
-from .geometry import cube_vertices
+from .geometry import cross_vertices, cube_vertices, tex_coord, torch_vertices
 from .terrain import hash2, terrain_height
 from .utils import sectorize, nearby_sectors, xrange
 
@@ -20,6 +20,8 @@ class Model(object):
 
     def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None):
         self.batch = pyglet.graphics.Batch()
+        # Water is drawn last, blended over everything else.
+        self.translucent_batch = pyglet.graphics.Batch()
         if texture_group is not None:
             self.group = texture_group
         else:
@@ -107,14 +109,15 @@ class Model(object):
             else:
                 if self.world.get(position) != block_id:
                     # Place without tracking (it's already a delta).
-                    if position in self.world:
-                        self.remove_block(position, immediate=False, track=False)
-                    self.world[position] = block_id
-                    self.sectors.setdefault(sectorize(position), []).append(position)
+                    self.add_block(position, block_id, immediate=False, track=False)
 
     def ensure_world(self, sector, pad=4):
-        """Generate all sectors within ``pad`` sectors of ``sector``."""
-        for candidate in nearby_sectors(sector, pad):
+        """Generate all sectors within ``pad`` sectors of ``sector``.
+
+        One extra ring is generated so every visible sector knows its neighbors:
+        border faces stay hidden and trees can spill across sectors.
+        """
+        for candidate in nearby_sectors(sector, pad + 1):
             self.generate_sector(candidate)
 
     def _generate_column(self, x, z):
@@ -191,12 +194,18 @@ class Model(object):
         return block_id is not None and blocks.is_solid(block_id)
 
     def exposed(self, position):
-        """Return whether a block has at least one non-solid neighbor."""
-        x, y, z = position
-        for dx, dy, dz in FACES:
-            if not self.is_solid_at((x + dx, y + dy, z + dz)):
-                return True
-        return False
+        """Return whether at least one face of a block can be seen."""
+        block_id = self.world[position]
+        return any(self._face_visible(position, block_id, face) for face in FACES)
+
+    def _face_visible(self, position, block_id, face):
+        neighbor = self.world.get(
+            (position[0] + face[0], position[1] + face[1], position[2] + face[2]))
+        if neighbor is None:
+            return True
+        if blocks.is_opaque(neighbor):
+            return False
+        return neighbor != block_id or not blocks.hides_own_faces(block_id)
 
     # ------------------------------------------------------------------
     # Block mutations
@@ -212,7 +221,7 @@ class Model(object):
         self.sectors.setdefault(sectorize(position), []).append(position)
         x, y, z = position
         ch = self._column_height.get((x, z))
-        if ch is None or y > ch:
+        if ch is None or (y > ch and blocks.is_solid(block_id)):
             self._column_height[(x, z)] = y
         if blocks.luminous(block_id) > 0:
             self._luminous_sources.add(position)
@@ -252,7 +261,8 @@ class Model(object):
             self._invalidate_light_around(position)
         if track:
             self.deltas[position] = blocks.AIR
-        self.furnaces.pop(position, None)
+        if track:
+            self.furnaces.pop(position, None)
         if immediate:
             if position in self.shown:
                 self.hide_block(position)
@@ -302,7 +312,15 @@ class Model(object):
         h = self._column_height.get((x, z))
         if h is None:
             return 15
-        return 15 if y > h else 0
+        if y > h:
+            return 15
+        # Soften shadows near open sky instead of going straight to black.
+        for d in xrange(1, 5):
+            for dx, dz in ((d, 0), (-d, 0), (0, d), (0, -d), (d, d), (d, -d), (-d, d), (-d, -d)):
+                near = self._column_height.get((x + dx, z + dz))
+                if near is not None and y > near:
+                    return 14 - 2 * d
+        return 2
 
     def _block_light(self, position):
         # local sampling around luminous sources; cheap bounded check
@@ -384,22 +402,56 @@ class Model(object):
         if texture is None:
             return
         x, y, z = position
-        vertex_data = cube_vertices(x, y, z, 0.5)
-        texture_data = list(texture)
-        colors = []
-        for normal in FACES:
-            light = self.light_for_face(position, normal)
-            shade = self._face_shade(normal) * (0.25 + 0.75 * (light / 15.0))
-            c = int(max(0, min(255, shade * 255)))
-            colors.extend([c, c, c, 255] * 4)
-        self._shown[position] = self.batch.add(
-            24,
+        shape = blocks.shape(block_id)
+        if shape == 'cube':
+            vertices, tex, colors = self._cube_mesh(position, block_id, texture)
+            if not vertices:
+                return
+        else:
+            if shape == 'torch':
+                vertices = torch_vertices(x, y, z)
+                u0, v0, u1, _, _, v1 = tex_coord(*blocks.BLOCKS[block_id]['tex_spec'][0])[:6]
+                du, dv = (u1 - u0) / 16.0, (v1 - v0) / 16.0
+                # The stick's top is the 2x2 pixel square below its tip.
+                a, b, c, d = u0 + 7 * du, v0 + 8 * dv, u0 + 9 * du, v0 + 10 * dv
+                tex = list(texture[:8]) * 4 + [a, b, c, b, c, d, a, d]
+                c = 255
+            else:
+                vertices = cross_vertices(x, y, z)
+                tex = list(texture[:8]) * 4
+                c = int(255 * self._brightness(self.get_light(position)))
+            colors = [c, c, c, 255] * (len(vertices) // 3)
+        batch = self.translucent_batch if block_id == blocks.WATER else self.batch
+        self._shown[position] = batch.add(
+            len(vertices) // 3,
             GL_QUADS,
             self.group,
-            ("v3f/static", vertex_data),
-            ("t2f/static", texture_data),
+            ("v3f/static", vertices),
+            ("t2f/static", tex),
             ("c4B/static", colors),
         )
+
+    @staticmethod
+    def _brightness(light):
+        return 0.25 + 0.75 * (light / 15.0)
+
+    def _cube_mesh(self, position, block_id, texture):
+        """Return vertices, texture coordinates and colors of the visible faces."""
+        x, y, z = position
+        cube = cube_vertices(x, y, z, 0.5)
+        if block_id == blocks.WATER and self.world.get((x, y + 1, z)) != blocks.WATER:
+            # The water surface sits slightly below the block's top.
+            cube[1::3] = [y + 0.4 if vy > y else vy for vy in cube[1::3]]
+        vertices, tex, colors = [], [], []
+        for i, face in enumerate(FACES):
+            if not self._face_visible(position, block_id, face):
+                continue
+            vertices += cube[i * 12:i * 12 + 12]
+            tex += texture[i * 8:i * 8 + 8]
+            shade = self._face_shade(face) * self._brightness(self.light_for_face(position, face))
+            c = int(max(0, min(255, shade * 255)))
+            colors += [c, c, c, 255] * 4
+        return vertices, tex, colors
 
     def hide_block(self, position, immediate=True):
         """Remove a block's vertices from the batch (block stays in the world)."""

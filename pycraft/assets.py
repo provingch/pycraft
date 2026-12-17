@@ -15,17 +15,18 @@ from .config import ATLAS_GRID
 CONFIG_PATH = Path('.pycraft_config.json')
 
 # (col, row) in the atlas grid (bottom-left origin, same as tex_coord)
-# -> (candidate_names, tint_rgb_or_None)
+# -> (candidate_names, tint). The tint is None, an RGB tuple, or the name of a
+# biome colormap in the JAR ('grass' or 'foliage').
 # Candidate names support both modern and legacy Minecraft texture names.
 TEXTURE_SLOTS = {
     # Row 0-1: original slots (kept for compatibility)
     (0, 0): (['grass_block_side.png', 'grass_side.png'], None),
     (0, 1): (['dirt.png'], None),
-    (1, 0): (['grass_block_top.png', 'grass_top.png'], (119, 171, 47)),
+    (1, 0): (['grass_block_top.png', 'grass_top.png'], 'grass'),
     (1, 1): (['sand.png'], None),
     (2, 0): (['bricks.png', 'brick.png'], None),
     (2, 1): (['stone.png'], None),
-    (3, 0): (['oak_leaves.png', 'leaves_oak.png', 'leaves.png'], (102, 176, 50)),
+    (3, 0): (['oak_leaves.png', 'leaves_oak.png', 'leaves.png'], 'foliage'),
     (3, 1): (['cobblestone.png', 'stonebrick.png'], None),
     (4, 0): (['oak_log.png', 'log_oak.png', 'tree_side.png', 'log_oak_side.png'], None),
     (4, 1): (['oak_log_top.png', 'log_oak_top.png', 'tree_top.png'], None),
@@ -40,7 +41,7 @@ TEXTURE_SLOTS = {
     (0, 3): (['redstone_ore.png', 'oreRedstone.png'], None),
     (1, 2): (['glass.png'], None),
     (1, 3): (['oak_sapling.png', 'sapling_oak.png', 'sapling.png'], None),
-    (2, 2): (['water_still.png', 'water.png'], (64, 100, 255)),
+    (2, 2): (['water_still.png', 'water.png'], (63, 118, 228)),
     (2, 3): (['lava_still.png', 'lava.png'], None),
     (3, 2): (['obsidian.png'], None),
     (3, 3): (['snow.png'], None),
@@ -68,7 +69,7 @@ TEXTURE_SLOTS = {
     (6, 4): (['furnace_top.png', 'furnace_top.png'], None),
     (6, 5): (['bookshelf.png', 'bookshelf.png'], None),
     (7, 4): (['mossy_cobblestone.png', 'cobblestone_mossy.png', 'stoneMoss.png'], None),
-    (7, 5): (['spawner.png', 'mob_spawner.png'], None),
+    (7, 5): (['torch.png', 'torch_on.png'], None),
     # Row 6-7
     (0, 6): (['iron_block.png', 'blockIron.png'], None),
     (0, 7): (['gold_block.png', 'blockGold.png'], None),
@@ -228,7 +229,11 @@ def _read_texture_rgba(zf, prefix, name):
     width = img_data.width
     height = img_data.height
     pitch = width * 4
-    raw = img_data.get_data('RGBA', pitch)
+    has_alpha = 'A' in img_data.format
+    raw = bytearray(img_data.get_data('RGBA', pitch))
+    if not has_alpha:
+        # pyglet fills the missing channel with color data instead of 255.
+        raw[3::4] = b'\xff' * (width * height)
     # If animated (taller than wide), keep only the first frame.
     if height > width:
         frame = width
@@ -240,27 +245,45 @@ def _read_texture_rgba(zf, prefix, name):
     return width, height, bytearray(raw)
 
 
+# Plains biome colors, used if the JAR has no colormap.
+DEFAULT_BIOME_COLORS = {'grass': (145, 189, 89), 'foliage': (119, 171, 47)}
+
+# Plains climate, used to look up the colormaps.
+_TEMPERATURE = 0.8
+_RAINFALL = 0.4
+
+
+def _biome_color(zf, name):
+    """Return the plains color stored in the JAR's grass/foliage colormap."""
+    try:
+        width, height, pixels = _read_texture_rgba(
+            zf, 'assets/minecraft/textures/colormap/', name + '.png')
+    except Exception:
+        return DEFAULT_BIOME_COLORS[name]
+    x = int((1.0 - _TEMPERATURE) * (width - 1))
+    y = int((1.0 - _TEMPERATURE * _RAINFALL) * (height - 1))
+    # Rows are stored bottom-to-top; the colormap is addressed from the top.
+    i = ((height - 1 - y) * width + x) * 4
+    return tuple(pixels[i:i + 3])
+
+
 def _apply_tint(rgba, tint):
+    """Multiply the RGB channels by ``tint``, keeping alpha."""
     out = bytearray(rgba)
     if tint is None:
-        # Ensure opaque for this engine (no alpha blending).
-        for i in range(3, len(out), 4):
-            out[i] = 255
         return out
-    tr, tg, tb = tint
     for i in range(0, len(out), 4):
-        a = out[i + 3]
-        if a == 0:
-            # Transparent pixel in a tinted texture: fill with solid tint color.
-            out[i] = tr
-            out[i + 1] = tg
-            out[i + 2] = tb
-            out[i + 3] = 255
-        else:
-            out[i] = out[i] * tr // 255
-            out[i + 1] = out[i + 1] * tg // 255
-            out[i + 2] = out[i + 2] * tb // 255
-            out[i + 3] = 255
+        for c in range(3):
+            out[i + c] = out[i + c] * tint[c] // 255
+    return out
+
+
+def _composite(base, overlay):
+    """Draw ``overlay`` over ``base`` where the overlay is opaque."""
+    out = bytearray(base)
+    for i in range(0, len(out), 4):
+        if overlay[i + 3] > 127:
+            out[i:i + 4] = overlay[i:i + 4]
     return out
 
 
@@ -284,8 +307,8 @@ def build_atlas_image_data(jar_path, grid=None):
 
     with zipfile.ZipFile(jar_path) as zf:
         prefix = _texture_prefix(zf)
-        sample_w, sample_h, _ = _read_texture_rgba(zf, prefix, 'dirt.png')
-        tile = sample_w
+        tile, _, _ = _read_texture_rgba(zf, prefix, 'dirt.png')
+        biome = {name: _biome_color(zf, name) for name in DEFAULT_BIOME_COLORS}
         atlas_w = grid * tile
         atlas_h = grid * tile
         atlas = bytearray(atlas_w * atlas_h * 4)
@@ -304,7 +327,9 @@ def build_atlas_image_data(jar_path, grid=None):
                 tw = th = tile
             if tw != tile or th != tile:
                 pixels = _resize_nearest(pixels, tw, th, tile, tile)
-            pixels = _apply_tint(pixels, tint)
+            pixels = _apply_tint(pixels, biome.get(tint, tint))
+            if names[0] == 'grass_block_side.png':
+                pixels = _tint_grass_side(zf, prefix, pixels, tile, biome['grass'])
             for y in range(tile):
                 src_start = y * tile * 4
                 src_end = src_start + tile * 4
@@ -314,6 +339,18 @@ def build_atlas_image_data(jar_path, grid=None):
                 atlas[dst_start:dst_start + tile * 4] = pixels[src_start:src_end]
 
     return pyglet.image.ImageData(atlas_w, atlas_h, 'RGBA', bytes(atlas), pitch=atlas_w * 4)
+
+
+def _tint_grass_side(zf, prefix, pixels, tile, color):
+    """Match the grass fringe on the side texture to the biome color."""
+    try:
+        w, h, overlay = _read_texture_any(
+            zf, prefix, ['grass_block_side_overlay.png', 'grass_side_overlay.png'])
+    except Exception:
+        return pixels
+    if (w, h) != (tile, tile):
+        overlay = _resize_nearest(overlay, w, h, tile, tile)
+    return _composite(pixels, _apply_tint(overlay, color))
 
 
 def _resize_nearest(pixels, sw, sh, tw, th):

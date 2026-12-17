@@ -37,16 +37,43 @@ def tex_coord(x, y, n=None):
     """Return the bounding vertices of one textured square in the atlas."""
     if n is None:
         n = _atlas_grid
+    if x >= n or y >= n:
+        # The 4x4 fallback atlas lacks most blocks: show stone, not a random tile.
+        x, y = 2, 1
     m = 1.0 / n
     dx = x * m
     dy = y * m
     return dx, dy, dx + m, dy, dx + m, dy + m, dx, dy + m
 
 
-def tex_coords(top, bottom, side, n=None):
-    """Return texture coordinates for top, bottom and four side faces."""
+def cross_vertices(x, y, z):
+    """Two crossed vertical planes (both sides), used for plants."""
+    n = 0.45
+    quads = []
+    for ax, az, bx, bz in ((-n, -n, n, n), (n, n, -n, -n), (-n, n, n, -n), (n, -n, -n, n)):
+        quads += [
+            x + ax, y - 0.5, z + az, x + bx, y - 0.5, z + bz,
+            x + bx, y + 0.5, z + bz, x + ax, y + 0.5, z + az,
+        ]
+    return quads
+
+
+def torch_vertices(x, y, z):
+    """Four full-height planes around a 2-pixel-wide stick, plus its top."""
+    n, t = 0.5, 1.0 / 16
+    top = y - 0.5 + 10.0 / 16
+    return [
+        x - t, y - n, z - n, x - t, y - n, z + n, x - t, y + n, z + n, x - t, y + n, z - n,
+        x + t, y - n, z + n, x + t, y - n, z - n, x + t, y + n, z - n, x + t, y + n, z + n,
+        x - n, y - n, z + t, x + n, y - n, z + t, x + n, y + n, z + t, x - n, y + n, z + t,
+        x + n, y - n, z - t, x - n, y - n, z - t, x - n, y + n, z - t, x + n, y + n, z - t,
+        x - t, top, z - t, x - t, top, z + t, x + t, top, z + t, x + t, top, z - t,
+    ]
+
+
+def tex_coords(top, bottom, side, front=None, n=None):
+    """Return texture coordinates for top, bottom, left, right, front and back."""
     result = []
-    result.extend(tex_coord(*top, n=n))
-    result.extend(tex_coord(*bottom, n=n))
-    result.extend(tex_coord(*side, n=n) * 4)
+    for tile in (top, bottom, side, side, front or side, side):
+        result.extend(tex_coord(*tile, n=n))
     return result

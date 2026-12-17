@@ -3,7 +3,7 @@
 The world stores block IDs (integers) instead of raw texture coordinates.
 Add new blocks by calling ``register_block`` or by extending ``BLOCKS``.
 
-Texture specs are (top, bottom, side) atlas coordinates and are resolved lazily
+Texture specs are (top, bottom, side[, front]) atlas coordinates and are resolved lazily
 so the atlas grid can be switched (fallback 4x4 vs jar 8x8).
 """
 
@@ -69,7 +69,7 @@ BLOCKS = {}
 
 def _def(block_id, name, tex_spec, solid=True, breakable=True, transparent=False,
          hardness=1.0, drop=None, gravity=False, luminous=0, item=False,
-         preferred_tool=None, min_tool_level=0, min_tool_kind=None):
+         preferred_tool=None, min_tool_level=0, min_tool_kind=None, shape="cube"):
     BLOCKS[block_id] = {
         "name": name,
         "tex_spec": tex_spec,
@@ -85,6 +85,7 @@ def _def(block_id, name, tex_spec, solid=True, breakable=True, transparent=False
         "preferred_tool": preferred_tool,
         "min_tool_level": min_tool_level,
         "min_tool_kind": min_tool_kind,
+        "shape": shape,
     }
 
 
@@ -116,8 +117,8 @@ _def(NETHERRACK, "Netherrack", ((7, 3), (7, 3), (7, 3)), hardness=0.4)
 _def(SOUL_SAND, "Soul Sand", ((0, 4), (0, 4), (0, 4)), hardness=0.5)
 _def(GLOWSTONE, "Glowstone", ((0, 5), (0, 5), (0, 5)), hardness=0.3, luminous=15)
 _def(WHITE_WOOL, "White Wool", ((1, 4), (1, 4), (1, 4)), hardness=0.8)
-_def(CRAFTING_TABLE, "Crafting Table", ((3, 5), (5, 0), (4, 5)), hardness=2.5)
-_def(FURNACE, "Furnace", ((6, 4), (6, 4), (5, 4)), hardness=3.5)
+_def(CRAFTING_TABLE, "Crafting Table", ((3, 5), (5, 0), (4, 4), (4, 5)), hardness=2.5)
+_def(FURNACE, "Furnace", ((6, 4), (6, 4), (5, 4), (5, 5)), hardness=3.5)
 _def(BOOKSHELF, "Bookshelf", ((5, 0), (5, 0), (6, 5)), hardness=1.5)
 _def(MOSSY_COBBLESTONE, "Mossy Cobblestone", ((7, 4), (7, 4), (7, 4)), hardness=2.0)
 _def(IRON_BLOCK, "Iron Block", ((0, 6), (0, 6), (0, 6)), hardness=5.0)
@@ -131,15 +132,16 @@ _def(MELON, "Melon", ((5, 7), (5, 7), (5, 6)), hardness=1.0)
 _def(END_STONE, "End Stone", ((6, 6), (6, 6), (6, 6)), hardness=3.0)
 _def(NETHER_BRICKS, "Nether Bricks", ((6, 7), (6, 7), (6, 7)), hardness=2.0)
 _def(MYCELIUM, "Mycelium", ((7, 6), (0, 1), (7, 7)), hardness=0.6, drop=DIRT)
-_def(BROWN_MUSHROOM, "Brown Mushroom", ((1, 5), (1, 5), (1, 5)), solid=False, hardness=0.0, transparent=True)
-_def(RED_MUSHROOM, "Red Mushroom", ((2, 4), (2, 4), (2, 4)), solid=False, hardness=0.0, transparent=True)
-_def(POPPY, "Poppy", ((2, 5), (2, 5), (2, 5)), solid=False, hardness=0.0, transparent=True)
-_def(DANDELION, "Dandelion", ((3, 4), (3, 4), (3, 4)), solid=False, hardness=0.0, transparent=True)
-_def(OAK_SAPLING, "Oak Sapling", ((1, 3), (1, 3), (1, 3)), solid=False, hardness=0.0, transparent=True)
+_def(BROWN_MUSHROOM, "Brown Mushroom", ((1, 5), (1, 5), (1, 5)), solid=False, hardness=0.0, transparent=True, shape="cross")
+_def(RED_MUSHROOM, "Red Mushroom", ((2, 4), (2, 4), (2, 4)), solid=False, hardness=0.0, transparent=True, shape="cross")
+_def(POPPY, "Poppy", ((2, 5), (2, 5), (2, 5)), solid=False, hardness=0.0, transparent=True, shape="cross")
+_def(DANDELION, "Dandelion", ((3, 4), (3, 4), (3, 4)), solid=False, hardness=0.0, transparent=True, shape="cross")
+_def(OAK_SAPLING, "Oak Sapling", ((1, 3), (1, 3), (1, 3)), solid=False, hardness=0.0, transparent=True, shape="cross")
 _def(WATER, "Water", ((2, 2), (2, 2), (2, 2)), solid=False, breakable=False, transparent=True, hardness=-1, drop=None)
 _def(LAVA, "Lava", ((2, 3), (2, 3), (2, 3)), solid=False, breakable=False, transparent=True, hardness=-1, drop=None, luminous=15)
 _def(SPONGE, "Sponge", ((1, 1), (1, 1), (1, 1)), hardness=0.6)  # placeholder texture
-_def(TORCH, "Torch", ((0, 5), (0, 5), (0, 5)), solid=False, transparent=True, hardness=0.0, luminous=14)
+_def(TORCH, "Torch", ((7, 5), (7, 5), (7, 5)), solid=False, transparent=True, hardness=0.0, luminous=14,
+     shape="torch")
 
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {
@@ -203,8 +205,7 @@ def texture(block_id):
     spec = block.get("tex_spec")
     if spec is None:
         return None
-    top, bottom, side = spec
-    return tex_coords(top, bottom, side)
+    return tex_coords(*spec)
 
 
 def name(block_id):
@@ -227,6 +228,23 @@ def is_breakable(block_id):
 def is_transparent(block_id):
     block = BLOCKS.get(block_id)
     return (not block) or block.get("transparent", False)
+
+
+def shape(block_id):
+    """Return 'cube', 'cross' (plants) or 'torch'."""
+    block = BLOCKS.get(block_id)
+    return "cube" if not block else block.get("shape", "cube")
+
+
+def is_opaque(block_id):
+    """Return whether a block completely hides the faces behind it."""
+    block = BLOCKS.get(block_id)
+    return bool(block) and block.get("solid", False) and not block.get("transparent", False)
+
+
+def hides_own_faces(block_id):
+    """Return whether faces between two blocks of this type are skipped."""
+    return block_id in (WATER, LAVA, GLASS, ICE)
 
 
 def hardness(block_id):
