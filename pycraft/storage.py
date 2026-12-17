@@ -77,7 +77,7 @@ def _read(path):
     return data if isinstance(data, dict) else None
 
 
-def save_world(world_id, name, seed, model, player_state, mobs, fluids, redstone, tnt):
+def save_world(world_id, name, seed, model, player_state, mobs, fluids, redstone, tnt, items=(), orbs=()):
     """Save world deltas and player state to disk."""
     path = _world_dir(world_id)
     path.mkdir(parents=True, exist_ok=True)
@@ -102,6 +102,8 @@ def save_world(world_id, name, seed, model, player_state, mobs, fluids, redstone
         "fluids": fluids,
         "redstone": redstone,
         "tnt": tnt,
+        "items": list(items),
+        "orbs": list(orbs),
         "furnaces": furnaces,
         "chests": [
             {"pos": list(pos), "slots": slots}

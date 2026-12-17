@@ -426,6 +426,33 @@ class PauseScreen(Screen):
         self.window.open_screen(None)
 
 
+class DeathScreen(Screen):
+    def __init__(self, window, score):
+        super(DeathScreen, self).__init__(window)
+        self.score, self.opened = score, time.time()
+
+    def layout(self):
+        x, top = self.center(), int(self.gui.height) // 4 + 72
+        self.buttons = [
+            Button(x, top, 200, 'Respawn', self.window.respawn, False),
+            Button(x, top + 24, 200, 'Title Screen', self.window.quit_to_title, False),
+        ]
+
+    def draw_background(self):
+        self.gui.rect(0, 0, self.gui.width, self.gui.height, (128, 48, 48, 160), (80, 0, 0, 96))
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        for button in self.buttons:
+            # Wait a little, so that a click meant for the fight does nothing.
+            button.enabled = time.time() - self.opened > 1.0
+        gui.text('You died!', gui.width / 2, gui.height - 76, align='center', scale=2)
+        text = 'Score: '
+        left = gui.width / 2 - gui.text_width(text + str(self.score)) / 2
+        self.label(text, left, 100)
+        self.label(str(self.score), left + gui.text_width(text), 100, (255, 255, 85, 255))
+
+
 class ConfirmScreen(Screen):
     def __init__(self, window, message, detail, yes_text, yes, no_text, no):
         super(ConfirmScreen, self).__init__(window)

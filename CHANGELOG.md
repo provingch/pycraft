@@ -60,6 +60,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Saplings grow into trees, cane and cactus get taller, and grass spreads over dirt.
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
+- Experience from monsters, animals, ores and furnaces, with orbs, levels and a bar.
+- Death screen. Everything you carry stays where you died, with part of your experience.
+- Items and experience on the ground are saved with the world.
 - Bows and arrows: hold the right button to draw, and pick up the arrows that miss.
 - Leather, golden, chainmail, iron and diamond armor, with its slots, bar and wear. Chainmail can't be crafted.
 - Sound for steps, blocks, mobs, doors, chests, redstone, water, explosions and menus, made by the game, with a volume option.

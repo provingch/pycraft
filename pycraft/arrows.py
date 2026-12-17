@@ -108,5 +108,5 @@ class Arrows(object):
         if who is None:
             self.game.damage_player(damage, source=behind)
         else:
-            self.game.mobs.hurt(who, damage, behind)
+            self.game.mobs.hurt(who, damage, behind, by_player=arrow['shooter'] is None)
         self.game.sounds.play('arrow_hit', arrow['pos'])

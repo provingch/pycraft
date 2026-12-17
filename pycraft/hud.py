@@ -11,13 +11,16 @@ class HUD(object):
     def __init__(self, gui):
         self.gui = gui
 
-    def draw(self, inventory, selected, health=None, hunger=None, item_name=None, air=None, armor=0):
+    def draw(self, inventory, selected, health=None, hunger=None, item_name=None, air=None, armor=0,
+             level=0, progress=0.0):
         """Draw the crosshair and the bars. Creative passes no health/hunger."""
         self._draw_crosshair()
         self._draw_hotbar(inventory, selected)
         if health is not None:
             self._draw_bar('heart/container', 'heart/full', 'heart/half', health, (220, 30, 30, 255), False)
             self._draw_bar('food_empty', 'food_full', 'food_half', hunger, (190, 120, 50, 255), True)
+        if health is not None:
+            self._draw_experience(level, progress)
         if health is not None and armor:
             self._draw_bar('armor_empty', 'armor_full', 'armor_half', armor, (200, 200, 210, 255), False, 40)
         if air is not None:
@@ -61,6 +64,22 @@ class HUD(object):
                 gui.rect(x, y, 7, 7, (40, 40, 40, 255))
                 if points >= 1:
                     gui.rect(x, y, 7 if points >= 2 else 3.5, 7, color)
+
+    def _draw_experience(self, level, progress):
+        gui = self.gui
+        x, width = gui.width / 2 - 91, int(progress * 183)
+        bar = 'gui/sprites/hud/experience_bar_'
+        if gui.sprite(bar + 'background', x, 24):
+            if width > 0:
+                gui.sprite(bar + 'progress', x, 24, min(width, 182), 5, (0, 0, min(width, 182), 5))
+        else:
+            gui.rect(x, 24, 182, 5, (20, 20, 20, 255))
+            gui.rect(x, 24, min(width, 182), 5, (128, 255, 32, 255))
+        if level:
+            text, x = str(level), gui.width / 2 - gui.text_width(str(level)) / 2
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                gui.text(text, x + dx, 27 + dy, (0, 0, 0, 255), shadow=False)
+            gui.text(text, x, 27, (128, 255, 32, 255), shadow=False)
 
     def draw_mining_bar(self, progress):
         """Progress bar used when the JAR's crack textures are missing."""

@@ -46,12 +46,13 @@ from .config import (
     WALKING_SPEED,
 )
 from .arrows import FULL_SPEED, Arrows, draw_power
+from .experience import MOST_KEPT, ORE_POINTS, SMELTING_POINTS, Orbs, add_points, points_to_next, whole
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
+from .menu import ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
 from .generator import GENERATOR
 from .mobs import Mobs
 from .model import Model
@@ -179,6 +180,9 @@ class Window(pyglet.window.Window):
         self.starve_timer = 0.0
         self.mobs = Mobs(self)
         self.arrows = Arrows(self)
+        self.orbs = Orbs(self)
+        # Experience: level, points towards the next one, and all the points of this life.
+        self.level = self.points = self.score = 0
         self.fluids = Fluids(self)
         self.farming = Farming(self)
         self.redstone = Redstone(self)
@@ -310,10 +314,19 @@ class Window(pyglet.window.Window):
             self.fluids.load(save_data.get('fluids', []))
             self.redstone.load(save_data.get('redstone', []))
             self.lit_tnt = save_data.get('tnt', [])
+            self.orbs.load(save_data.get('orbs', []))
+            for saved in save_data.get('items', []):
+                stack = self._load_stack(saved['stack'])
+                if stack:
+                    self.drop_stack(saved['pos'], stack)
+                    self.dropped_items[-1].update(age=float(saved['age']), velocity=[0.0, 0.0, 0.0])
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
             self.toggle_mode()
+        if not self.alive:
+            # The game was closed without respawning.
+            self._respawn()
         if not save_data:
             self.save_game()
         self.open_screen(None)
@@ -483,6 +496,9 @@ class Window(pyglet.window.Window):
             "flying": self.flying,
             "health": self.health,
             "hunger": self.hunger,
+            "level": self.level,
+            "points": self.points,
+            "score": self.score,
             "inventory": self.inventory,
             "armor": self.armor,
             "selected_slot": self.selected_slot,
@@ -506,6 +522,8 @@ class Window(pyglet.window.Window):
         self.flying = bool(player.get("flying", False)) and self.is_creative
         self.health = int(player.get("health", self.max_health))
         self.hunger = int(player.get("hunger", self.max_hunger))
+        for name in ("level", "points", "score"):
+            setattr(self, name, max(0, int(player.get(name, 0))))
         tod = player.get("time_of_day")
         if isinstance(tod, (int, float)):
             self.time_of_day = float(tod) % 1.0
@@ -547,7 +565,9 @@ class Window(pyglet.window.Window):
             self._tick_falling(0.1)
         try:
             storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state(),
-                               self.mobs.state(), self.fluids.state(), self.redstone.state(), self.lit_tnt)
+                               self.mobs.state(), self.fluids.state(), self.redstone.state(), self.lit_tnt,
+                               [{'pos': [round(c, 3) for c in item['pos']], 'age': round(item['age'], 1),
+                                 'stack': item['stack']} for item in self.dropped_items], self.orbs.state())
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -649,16 +669,18 @@ class Window(pyglet.window.Window):
         self.mobs.tick(dt)
         self.arrows.tick(dt)
         self._tick_dropped_items(dt)
+        self.orbs.tick(dt)
         for smoke in self.explosions:
             smoke['age'] += dt
         self.explosions = [s for s in self.explosions if s['age'] < entities.EXPLOSION_SECONDS]
 
         # Survival basics.
-        if self.is_survival:
+        if self.is_survival and self.alive:
             self.hurt_cooldown = max(0.0, self.hurt_cooldown - dt)
             self.attack_cooldown = max(0.0, self.attack_cooldown - dt)
             if self.position[1] < -10:
-                self._respawn()
+                self._die()
+                return
             self._tick_breath(dt)
             # Hunger drain
             if moving:
@@ -675,7 +697,7 @@ class Window(pyglet.window.Window):
                     self.starve_timer = 0.0
                     if self.health > 1:
                         self.damage_player(1, ignore_cooldown=True, armor=False)
-            elif self.hunger >= 18 and self.health < self.max_health:
+            elif self.hunger >= 18 and 0 < self.health < self.max_health:
                 self.regen_timer += dt
                 if self.regen_timer >= 4.0:
                     self.regen_timer = 0.0
@@ -962,7 +984,7 @@ class Window(pyglet.window.Window):
 
         Armor doesn't help with falls, hunger or drowning.
         """
-        if self.is_creative or amount <= 0:
+        if self.is_creative or amount <= 0 or not self.alive:
             return
         if not ignore_cooldown and self.hurt_cooldown > 0:
             return
@@ -984,7 +1006,41 @@ class Window(pyglet.window.Window):
                 self.dy, self.on_ground = 4.0, False
         self.sleeping = None
         if self.health <= 0:
-            self._respawn()
+            self._die()
+
+    @property
+    def alive(self):
+        return self.health > 0
+
+    def _die(self):
+        """Leave everything behind and ask whether to go on."""
+        self.health = 0
+        if self.inventory_ui.open:
+            # What was being moved goes back to the inventory, to fall with the rest.
+            self._toggle_inventory()
+        for stack in self.inventory + self.armor:
+            if stack and stack.get('count', 1) > 0:
+                self.drop_stack(self.position, stack)
+                angle, speed = random.uniform(0, 2 * math.pi), random.uniform(0, 5)
+                self.dropped_items[-1].update(
+                    velocity=[math.cos(angle) * speed, 4.0, math.sin(angle) * speed], delay=THROW_DELAY)
+        self.inventory, self.armor = [], [None] * 4
+        self.orbs.drop(self.position, min(MOST_KEPT, self.level * 7))
+        self.open_screen(DeathScreen(self, self.score))
+        self.level = self.points = self.score = 0
+
+    def gain_points(self, points):
+        """Add experience points."""
+        before = self.level
+        self.level, self.points = add_points(self.level, self.points, points)
+        self.score += points
+        self.sounds.play('orb', vary=0.3)
+        if self.level // 5 > before // 5:
+            self.sounds.play('level_up')
+
+    def respawn(self):
+        self.open_screen(None)
+        self._respawn()
 
     def _respawn(self):
         self.health = self.max_health
@@ -1000,9 +1056,6 @@ class Window(pyglet.window.Window):
         self.velocity = [0.0, 0.0, 0.0]
         self.fall_start_y = None
         self.mobs.remove_monsters()
-        if self.inventory_ui.open:
-            # Keep what was being moved.
-            self._toggle_inventory()
 
     # ------------------------------------------------------------------
     # Beds
@@ -1096,7 +1149,8 @@ class Window(pyglet.window.Window):
             damage += (damage + 1) // 2
             self.puff(mob['pos'], 1.2, size=0.12, count=8)
         self.sounds.play('critical' if critical else 'hit', mob['pos'])
-        self.mobs.hurt(mob, damage, self.position, push=1.5 if self.sprinting else 1.0)
+        self.mobs.hurt(mob, damage, self.position, push=1.5 if self.sprinting else 1.0,
+                       by_player=True)
         self.sprinting = False
 
     def puff(self, position, height, size=0.25, count=5):
@@ -1392,6 +1446,8 @@ class Window(pyglet.window.Window):
             return
         self.sounds.block('break', block_id, position)
         self.remove_block(position, harvest=True)
+        if self.is_survival and block_id in ORE_POINTS:
+            self.orbs.drop(position, random.randint(*ORE_POINTS[block_id]))
         if items.is_worn_by_use(self.held_stack):
             self._wear_held()
 
@@ -1591,12 +1647,14 @@ class Window(pyglet.window.Window):
     def _tick_dropped_items(self, dt):
         px, py, pz = self.position
         for item in list(self.dropped_items):
+            if not self.model.is_loaded(normalize(item['pos'])):
+                continue
             item['age'] += dt
             item['bob'] += dt * 3
             x, y, z = item['pos']
             dx, dy, dz = px - x, py - y, pz - z
             dist = math.sqrt(dx*dx + dy*dy + dz*dz)
-            near = dist < 3.0 and item['age'] > item['delay'] and self._room_for(item['stack']) > 0
+            near = self.alive and dist < 3.0 and item['age'] > item['delay'] and self._room_for(item['stack']) > 0
             if near and dist < 1.6:
                 item['stack']['count'] = self._give_item_stack(item['stack'])
                 self.sounds.play('pop', vary=0.25)
@@ -1607,13 +1665,13 @@ class Window(pyglet.window.Window):
             else:
                 self._move_item(item, dt)
             # expire after 5 minutes
-            if item['age'] > 300 or item['stack']['count'] <= 0:
+            if item['age'] > 300 or item['pos'][1] < -10 or item['stack']['count'] <= 0:
                 self.dropped_items.remove(item)
 
     def _move_item(self, item, dt):
         """Let an item fly, fall and be carried by water."""
         item['rest'] -= dt
-        if item['rest'] > 0 or not self.model.is_loaded(normalize(item['pos'])):
+        if item['rest'] > 0:
             return
         velocity = item['velocity']
         liquid = blocks.is_liquid(self.model.world.get(normalize(item['pos'])))
@@ -1973,7 +2031,10 @@ class Window(pyglet.window.Window):
         if not stack:
             return
         if kind != 'inv':
+            before = stack['count']
             self._pour(stack, bag, range(INVENTORY_SLOTS))
+            if kind == 'furnace' and index == 'output':
+                self._reward_smelting(stack['id'], before - stack['count'])
         elif self.active_chest is not None:
             for cell in self.active_chest:
                 chest = self.model.get_chest(cell)
@@ -2047,10 +2108,17 @@ class Window(pyglet.window.Window):
         output = furnace.get('output')
         if not output:
             return
+        before, item_id = output['count'], output['id']
         if self.cursor_stack is None:
             self.cursor_stack, furnace['output'] = output, None
         elif self._can_stack(self.cursor_stack, output) and self._stack_add(self.cursor_stack, output) <= 0:
             furnace['output'] = None
+        self._reward_smelting(item_id, before - (furnace['output'] or {'count': 0})['count'])
+
+    def _reward_smelting(self, item_id, count):
+        """Give the experience for taking things out of a furnace."""
+        if self.is_survival:
+            self.orbs.drop(self.position, whole(SMELTING_POINTS.get(item_id, 0) * count))
 
     def _click_slot(self, slots, key, button):
         """Move items between the cursor and ``slots[key]``.
@@ -2207,6 +2275,8 @@ class Window(pyglet.window.Window):
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
         self._draw_dropped_items()
+        for orb in self.orbs.all:
+            entities.draw_orb(self.gui, orb, self.rotation)
         for arrow in self.arrows.all:
             entities.draw_arrow(self.gui, arrow, self._light_at(arrow['pos']))
         for block in self.falling_blocks:
@@ -2247,6 +2317,8 @@ class Window(pyglet.window.Window):
             hunger=self.hunger if self.is_survival else None,
             air=self.air / MAX_AIR * 20 if self.is_survival and self.air < MAX_AIR else None,
             armor=self.defense,
+            level=self.level,
+            progress=float(self.points) / points_to_next(self.level),
             item_name=items.stack_name(held) if held and self.item_name_timer > 0 else None,
         )
         if self.mining_pos is not None and self._crack_texture() is None:

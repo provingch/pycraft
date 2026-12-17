@@ -256,6 +256,9 @@ RECIPES = {
     'swim': (lambda r: _splash(r, 0.35), 0.2),
     'fill': (lambda r: _mix(0.5, *[(0.06 * n, _drop(r)) for n in range(6)]), 0.4),
     'pop': (lambda r: _tone(0.09, [420, 1100]) * _fade(0.09, 0.03), 0.22),
+    'orb': (lambda r: _tone(0.22, [1150, 1180]) * _fade(0.22, 0.05), 0.12),
+    'level_up': (lambda r: _mix(1.1, *[(0.11 * n, _tone(0.6, [p]) * _fade(0.6, 0.16))
+                                       for n, p in enumerate((523, 659, 784, 1047))]) * 0.5, 0.4),
     'click': (lambda r: _click(r, 900), 0.4),
     'switch_on': (lambda r: _click(r, 620), 0.4),
     'switch_off': (lambda r: _click(r, 480), 0.4),

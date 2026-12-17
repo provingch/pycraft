@@ -4,6 +4,7 @@ Textures come from the Minecraft JAR through ``Gui``. Without it, the same
 boxes are drawn in flat colors.
 """
 
+import bisect
 import math
 import time
 
@@ -14,6 +15,8 @@ from . import blocks, items, models, renderer, shapes
 from .geometry import tex_coord
 
 PIXEL = 1.0 / 16
+# Points from which an orb uses each of the bigger pictures.
+ORB_STEPS = (3, 7, 17, 37, 73, 149, 307, 617, 1237, 2477)
 EXPLOSION_SECONDS = 0.6
 SKIN_COLOR = (0.86, 0.65, 0.45)
 FACE_SHADES = (1.0, 0.55, 0.8, 0.8, 0.9, 0.7)
@@ -249,6 +252,29 @@ def draw_explosion(gui, explosion, rotation):
             size *= 1 - explosion['age'] / EXPLOSION_SECONDS
         _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs, (shade,) * 3)
         glPopMatrix()
+    _end(texture)
+
+
+def draw_orb(gui, orb, rotation):
+    """Draw an experience orb facing the camera. It glows between green and yellow."""
+    texture = gui.texture('entity/experience/experience_orb')
+    uvs = None
+    if texture is not None:
+        # Bigger orbs carry more.
+        kind = bisect.bisect_right(ORB_STEPS, orb['value'])
+        su, sv = texture.tex_coords[6] / 4, texture.tex_coords[7] / 4
+        uvs = [(kind % 4 * su, (3 - kind // 4) * sv, (kind % 4 + 1) * su, (4 - kind // 4) * sv)]
+    x, y, z = orb['pos']
+    size = 0.16 if texture is not None else 0.06 + 0.01 * len(bin(orb['value']))
+    _begin(texture)
+    glPushMatrix()
+    glTranslatef(x, y + 0.1, z)
+    glRotatef(-rotation[0], 0, 1, 0)
+    glRotatef(rotation[1], 1, 0, 0)
+    # The first face of a box is the brightest.
+    _draw_faces([(-size, -size, 0, size, -size, 0, size, size, 0, -size, size, 0)], uvs,
+                ((math.sin(orb['age'] * 10) + 1) / 2, 1.0, 0.2))
+    glPopMatrix()
     _end(texture)
 
 

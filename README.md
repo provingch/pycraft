@@ -32,6 +32,7 @@
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
   open doors and light TNT.
 - **Bow:** hold the right button to draw it. Skeletons shoot back.
+- **Experience:** levels from fighting, mining and smelting. If you die, go back for your things: they last five minutes.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
@@ -132,6 +133,7 @@ pycraft/
   redstone.py      Wires, switches, torches and repeaters
   mobs.py          Animals and monsters: spawning, movement, drops
   arrows.py        Arrows in the air and stuck in blocks
+  experience.py    Levels and experience orbs
   sounds.py        Makes every sound from noise and tones, and plays them
   explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob

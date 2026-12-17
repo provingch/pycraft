@@ -56,6 +56,9 @@ class Kind(object):
         self.weight = weight
 
 
+# Seconds after a hit in which a dying mob still gives its experience to the player.
+CLAIM_SECONDS = 5.0
+
 KINDS = {
     'zombie': Kind(20, 1.3, 0.3, 1.8, [(items.ROTTEN_FLESH, 0, 2)], hostile=True, damage=2, burns=True, weight=35),
     'skeleton': Kind(16, 1.1, 0.3, 1.8, [(items.BONE, 0, 2), (items.ARROW, 0, 2)],
@@ -255,6 +258,7 @@ class Mobs(object):
                 self._walk(mob, None, 0.0, dt)
 
         for mob in list(self.all):
+            mob['claimed'] = max(0.0, mob.get('claimed', 0.0) - dt)
             kind = KINDS[mob['kind']]
             away = self._away(mob)
             loaded = self.game.model.is_loaded(normalize(mob['pos']))
@@ -519,11 +523,15 @@ class Mobs(object):
         self.dying.append(mob)
         self._sound(mob, '_death')
         mob['dying'] = 0.0
+        if mob.get('claimed', 0.0) > 0:
+            self.game.orbs.drop(mob['pos'], 5 if KINDS[mob['kind']].hostile else random.randint(1, 3))
         mob['swell'] = 0.0
 
-    def hurt(self, mob, damage, source, push=1.0):
+    def hurt(self, mob, damage, source, push=1.0, by_player=False):
         """Damage a mob and throw it back, away from ``source``."""
         mob['health'] -= damage
+        if by_player:
+            mob['claimed'] = CLAIM_SECONDS
         mob['hurt'] = 0.3
         mob['panic'] = 0.0 if KINDS[mob['kind']].hostile else 4.0
         mob['angry'] = True
