@@ -6,11 +6,13 @@ from . import blocks
 from .chunks import SHAPE
 from .config import SEA_LEVEL, WORLD_HEIGHT
 from .terrain import (
-    BIRCH_FOREST, DESERT, SNOWY, bedrock_mask, biomes, hashes, heights, noise, ores,
+    BIRCH_FOREST, DESERT, LAVA_LEVEL, SNOWY, bedrock_mask, biomes, carved, hashes, heights, noise,
+    noise3_grid, ores,
 )
 
 # Current terrain rules. Version 1 had no biomes or plants.
-GENERATOR = 2
+# Version 2 had no caves.
+GENERATOR = 3
 
 # Trees this far outside a chunk are considered: 2 blocks of leaves, plus 2 for
 # the leaves that can stop those trees from growing.
@@ -55,7 +57,9 @@ def generate(cx, cz, generator):
     inner = (slice(MARGIN, -MARGIN),) * 2
     world = _terrain(xs[inner], zs[inner], all_heights[inner])
     if generator >= 2:
-        _decorate(world, xs, zs, all_heights)
+        _decorate(world, xs, zs, all_heights, caves=generator >= 3)
+        if generator >= 3:
+            _carve(world, xs[inner], zs[inner], all_heights[inner])
     else:
         n = hashes(xs, zs)
         _grow(world, [
@@ -104,13 +108,32 @@ def _grow(world, trees):
             world[y, lz, lx] = block_id
 
 
-def _decorate(world, xs, zs, all_heights):
+def _carve(world, xs, zs, height):
+    """Dig caves and ravines, with lava at the bottom."""
+    ys = np.arange(int(height.max()) + 1)[:, None, None]
+    open_cells = carved(xs, ys, zs, height, noise3_grid)
+    part = world[:len(ys)]
+    part[open_cells] = np.where(ys <= LAVA_LEVEL, blocks.LAVA, blocks.AIR)[np.nonzero(open_cells)[0], 0, 0]
+    # Plants don't float over cave entrances.
+    for z, x in zip(*np.nonzero(open_cells[height, np.arange(16)[:, None], np.arange(16)])):
+        y = height[z, x] + 1
+        while world[y, z, x] and world[y, z, x] not in blocks.LEAF_BLOCKS:
+            world[y, z, x] = blocks.AIR
+            y += 1
+
+
+def _decorate(world, xs, zs, all_heights, caves):
     """Add biome surface, trees and plants."""
     n = hashes(xs, zs)
     biome = biomes(xs, zs)
     grown = {}
     covered = {}
     spots = (all_heights > SEA_LEVEL) & (biome != DESERT) & (n % 97 == 0)
+    if caves:
+        # No trees where the ground is missing.
+        at = np.nonzero(spots)
+        if at[0].size:
+            spots[at] = ~carved(xs[at], all_heights[at], zs[at], all_heights[at])
     for x, z, h, value in _tree_spots(spots, all_heights, n):
         roll = value // 97
         kind = biome[z + MARGIN, x + MARGIN]

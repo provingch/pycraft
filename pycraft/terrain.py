@@ -108,6 +108,68 @@ def biomes(x, z):
                      [DESERT, SNOWY, BIRCH_FOREST], PLAINS)
 
 
+def _lattice(coordinates, salt):
+    """Return the random lattice around some points, and where they fall in it."""
+    cells, parts = [], []
+    for c in coordinates:
+        floor = np.floor(c)
+        part = c - floor
+        # Smoothed, so tunnels don't bend sharply at the lattice.
+        parts.append(part * part * (3 - 2 * part))
+        cells.append(floor.astype(np.int64))
+    starts = [int(c.min()) for c in cells]
+    axes = [np.arange(s, int(c.max()) + 2) for c, s in zip(cells, starts)]
+    values = (hashes(axes[0][:, None, None], axes[1][:, None], axes[2], salt) & 0xFFFF) / 0xFFFF
+    return values, [c - s for c, s in zip(cells, starts)], parts
+
+
+def noise3(x, y, z, salt):
+    """Smooth 3D value noise in [0, 1] for lists of points."""
+    values, (x, y, z), (px, py, pz) = _lattice((x, y, z), salt)
+
+    def along_z(i, j):
+        near = values[i, j, z]
+        return near + (values[i, j, z + 1] - near) * pz
+
+    def along_y(i):
+        near = along_z(i, y)
+        return near + (along_z(i, y + 1) - near) * py
+
+    near = along_y(x)
+    return near + (along_y(x + 1) - near) * px
+
+
+def noise3_grid(x, y, z, salt):
+    """Same as ``noise3`` for a block of cells indexed by [y, z, x]."""
+    # One axis at a time, so that only the last step handles every cell.
+    values, (x, y, z), (px, py, pz) = _lattice((x[0], y[:, 0, 0], z[:, 0]), salt)
+    near = values[:, :, z]
+    values = near + (values[:, :, z + 1] - near) * pz
+    near = values[:, y]
+    values = (near + (values[:, y + 1] - near) * py[:, None]).transpose(1, 2, 0)
+    near = values[:, :, x]
+    return near + (values[:, :, x + 1] - near) * px
+
+
+# Caves at or below this height are full of lava.
+LAVA_LEVEL = 10
+
+
+def carved(x, y, z, height, noise3=noise3):
+    """Return which cells are caves or ravines, given the ground height there."""
+    # Tunnels follow the lines where two noises cross their middle value.
+    first = np.abs(noise3(x / 22.0, y / 14.0, z / 22.0, 201) - 0.5)
+    second = np.abs(noise3(x / 22.0, y / 14.0, z / 22.0, 202) - 0.5)
+    caves = first * first + second * second < 0.0042
+    # Ravines are long, deep and narrower at the bottom.
+    depth = np.clip((y - 18) / 40.0, 0.0, 1.0)
+    path = np.abs(noise(x * 0.012 + 70, z * 0.012 - 70) - 0.5)
+    ravines = (path < 0.004 + 0.016 * depth) & (y > 18) & (noise(x * 0.006 - 33, z * 0.006 + 33) > 0.7)
+    # Near water they stay below ground, so that nothing floods.
+    roof = np.where(height >= SEA_LEVEL + 3, height, height - 5)
+    return (caves | ravines) & (y > 4) & (y <= roof)
+
+
 def bedrock_mask(x, y, z):
     """Minecraft-like bedrock: solid at 0, scattered at 1-4."""
     # Higher chance closer to the bottom.
@@ -132,3 +194,9 @@ def ores(x, y, z, stone_y):
         blocks.DIAMOND_ORE, blocks.REDSTONE_ORE, blocks.LAPIS_ORE, blocks.GOLD_ORE,
         blocks.IRON_ORE, blocks.COAL_ORE, blocks.GRAVEL, blocks.DIRT,
     ], blocks.AIR)
+
+
+def has_cave_entrance(x, z):
+    """Return whether the ground of a column is missing because of a cave."""
+    height = np.array([terrain_height(x, z)])
+    return bool(carved(np.array([x]), height, np.array([z]), height)[0])

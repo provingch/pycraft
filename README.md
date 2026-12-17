@@ -3,7 +3,7 @@
 A voxel/Minecraft-like game built with Python, pyglet 1.x and numpy.
 
 Features:
-- Infinite procedural terrain with biomes, ores, water and trees
+- Infinite procedural terrain with biomes, caves, ravines, ores, water and trees
 - Creative and survival modes, crafting, furnaces, chests, tools and hostile mobs
 - Doors, stairs, slabs, fences, ladders and beds that keep their orientation
 - Minecraft 1.0-style title screen, world list, options and inventory
@@ -59,7 +59,7 @@ pycraft/
   geometry.py      Cube vertices and texture coordinates
   utils.py         Normalize, sectorize, nearby sectors
   terrain.py       Deterministic height/noise generation
-  generator.py     Chunk contents: terrain, ores, trees and plants
+  generator.py     Chunk contents: terrain, ores, caves, trees and plants
   chunks.py        Compact block and light storage
   shapes.py        Geometry of each block: faces, collisions, aiming
   physics.py       Movement and collisions of the player and mobs

@@ -55,6 +55,9 @@ class Model(object):
         # What load_around() is working on.
         self._target = None
         self._pending = []
+        # A chunk with terrain but no light yet, and the next section to mesh of another.
+        self._unlit = None
+        self._meshing = (None, 0)
         # (chunk x, chunk z, section) whose mesh is out of date.
         self._urgent = set()
         self._dirty = set()
@@ -87,7 +90,7 @@ class Model(object):
         while self._pending:
             if budget is not None and time.perf_counter() - start >= budget:
                 return False
-            # Each step is short: one chunk of terrain or one chunk of meshes.
+            # Each step is short: the terrain or light of a chunk, or one mesh.
             if self._load_step(self._pending[-1]):
                 self._pending.pop()
         return True
@@ -100,6 +103,10 @@ class Model(object):
             return (key[0] - cx) ** 2 + (key[1] - cz) ** 2
 
         wanted = {(x, z) for x, _, z in nearby_sectors(sector, radius)}
+        if self._meshing[0] is not None:
+            # Start over, as it may not be needed anymore.
+            self.meshes.remove_chunk(self._meshing[0])
+            self._meshing = (None, 0)
         for key in self.meshes.chunks() - wanted:
             self.meshes.remove_chunk(key)
         keep = radius + KEEP_MARGIN
@@ -113,28 +120,42 @@ class Model(object):
         x, z = key
         # Faces, corner shadows and light at the border depend on the neighbors.
         for dx, dz in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-            if (x + dx, z + dz) not in self.world.chunks:
-                self.load_chunk((x + dx, z + dz))
+            beside = (x + dx, z + dz)
+            if beside not in self.world.chunks:
+                if self._unlit is None or (self._unlit.x, self._unlit.z) != beside:
+                    self._unlit = self._new_chunk(beside)
+                else:
+                    self.load_chunk(beside)
                 return False
-        chunk = self.world.chunks[key]
-        self.meshes.add_chunk(key)
-        for section in xrange(WORLD_HEIGHT // 16):
-            self.meshes.store(key + (section,), *self.mesher.build(chunk, section))
-        return True
+        if self._meshing[0] != key:
+            self.meshes.add_chunk(key)
+            self._meshing = (key, 0)
+        section = self._meshing[1]
+        self.meshes.store(key + (section,), *self.mesher.build(self.world.chunks[key], section))
+        done = section + 1 == WORLD_HEIGHT // 16
+        self._meshing = (None, 0) if done else (key, section + 1)
+        return done
 
     def load_chunk(self, key):
         """Generate and light a chunk if it is not loaded."""
         if key in self.world.chunks:
             return
+        chunk = self._unlit
+        if chunk is None or (chunk.x, chunk.z) != key:
+            chunk = self._new_chunk(key)
+        self._unlit = None
+        self.world.add(chunk)
+        self.light.light_chunk(chunk)
+
+    def _new_chunk(self, key):
+        """Return the generated blocks of a chunk with the player's changes."""
         array = generate(key[0], key[1], self.generator)
         meta = bytearray(SIZE)
         for (x, y, z), value in self._chunk_deltas.get(key, {}).items():
             if 0 <= y < WORLD_HEIGHT:
                 array[y, z & 15, x & 15] = value & 255
                 meta[y << 8 | (z & 15) << 4 | x & 15] = value >> 8
-        chunk = Chunk(key[0], key[1], array, self.light.column_heights(array), meta)
-        self.world.add(chunk)
-        self.light.light_chunk(chunk)
+        return Chunk(key[0], key[1], array, self.light.column_heights(array), meta)
 
     def is_loaded(self, position):
         """Return whether the chunk containing a block position is loaded."""

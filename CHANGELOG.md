@@ -50,10 +50,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Slabs, stairs, fences, gates, iron bars, glass panes, oak doors, trapdoors and ladders, with their recipes. Half-block steps are climbed without jumping.
 - Chests with 27 slots, or 54 when two are joined, saved with the world.
 - Beds: sleeping at night, with no monsters nearby, skips to the morning and sets where the player respawns.
+- Caves, ravines and deep lava in new worlds; existing worlds keep their terrain.
 
 ### Changed
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.
 - Breaking a chest or furnace drops its contents, tools keep their wear when moved or picked up, and what doesn't fit in the inventory stays on the ground.
+- Monsters appear wherever it is dark, also in caves by day.
 - Gold ore needs an iron pickaxe.
 - Chunks load a few milliseconds per tick, nearest first, instead of freezing the game when crossing a border; distant chunks are unloaded.
 - Only the 16x16x16 sections inside the camera's view are drawn, and terrain, light and meshes are much faster to build (numpy is now required).

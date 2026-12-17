@@ -37,7 +37,7 @@ from .inventory_ui import InventoryUI
 from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
 from .generator import GENERATOR
 from .model import Model
-from .terrain import set_seed, terrain_height
+from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
 # Mouse sensitivity choices, in percent.
@@ -245,7 +245,7 @@ class Window(pyglet.window.Window):
         for radius in xrange(0, 400, 8):
             for x, z in ((radius, 0), (0, radius), (-radius, 0), (0, -radius)):
                 height = terrain_height(x, z)
-                if height > SEA_LEVEL:
+                if height > SEA_LEVEL and not (self.model.generator >= 3 and has_cave_entrance(x, z)):
                     return (x, height + 3, z)
         return (0, SEA_LEVEL + 3, 0)
 
@@ -1477,28 +1477,32 @@ class Window(pyglet.window.Window):
         feet = normalize((x, y + 0.5, z))
         return self.model.open_sky(feet) and self.model.world.get(feet) != blocks.WATER
 
+    def _spawn_light(self, cell):
+        """Return the light level of a cell, with less sunlight at night."""
+        night = 11 * (1 - sky.daylight(self.time_of_day))
+        return max(self.model.light.block_at(cell), self.model.light.sky_at(cell) - night)
+
     def _find_spawn_position(self):
         px, py, pz = self.position
         for _ in range(20):
             x = int(round(px)) + random.randint(-12, 12)
             z = int(round(pz)) + random.randint(-12, 12)
-            # find surface
-            y = None
-            for yy in range(120, 0, -1):
-                boxes = shapes.collision_at(self.model.world, (x, yy, z))
+            # The first floor below a random height, on the surface or in a cave.
+            start = int(round(py)) + random.randint(-8, 8)
+            if not self.model.is_loaded((x, start, z)) or shapes.collision_at(self.model.world, (x, start, z)):
+                continue
+            for y in range(start, start - 9, -1):
+                boxes = shapes.collision_at(self.model.world, (x, y - 1, z))
                 if boxes:
-                    y = yy + 1
-                    top = yy - 0.5 + max(box[4] for box in boxes)
                     break
-            if y is None:
+            else:
                 continue
-            if abs(y - py) > 8:
-                continue
-            spawn = (float(x), top, float(z))
+            spawn = (float(x), y - 1.5 + max(box[4] for box in boxes), float(z))
             if not physics.is_free(self.model.world, *physics.body(spawn, MOB_HALF_WIDTH, 0.0, MOB_HEIGHT)):
                 continue
             dist = math.sqrt((spawn[0]-px)**2 + (spawn[2]-pz)**2)
-            if 4 <= dist <= 16 and self.model.light.block_at((x, y, z)) < 8:
+            if 4 <= dist <= 16 and self._spawn_light((x, y, z)) < 8 and not (
+                    blocks.is_liquid(self.model.world.get((x, y, z)) or 0)):
                 return spawn
         return None
 
@@ -1537,14 +1541,15 @@ class Window(pyglet.window.Window):
         self.spawn_timer += dt
         if self.spawn_timer >= 12.0:
             self.spawn_timer = 0.0
-            if self._is_dark_enough_to_spawn() and len(self.hostile_mobs) < 6:
+            if len(self.hostile_mobs) < 6:
                 pos = self._find_spawn_position()
                 if pos:
                     self._spawn_mob(pos)
         # Move and attack.
         px, py, pz = self.position
         for mob in list(self.hostile_mobs):
-            if not self.model.is_loaded(normalize(mob['pos'])):
+            away = [abs(a - b) for a, b in zip(mob['pos'], self.position)]
+            if max(away[0], away[2]) > 40 or away[1] > 24 or not self.model.is_loaded(normalize(mob['pos'])):
                 self.hostile_mobs.remove(mob)
                 continue
             mob['burning'] = self._in_sunlight(mob)
@@ -1563,7 +1568,8 @@ class Window(pyglet.window.Window):
                 mob['yaw'] = math.degrees(math.atan2(dx, dz))
             self._move_mob(mob, dx / max(dist, 0.1) * step, dz / max(dist, 0.1) * step, dt)
             mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
-            if dist < 1.5 and mob['attack_cooldown'] <= 0:
+            # Not through the roof of a cave.
+            if dist < 1.5 and abs(py - PLAYER_FEET - mob['pos'][1]) < 1.8 and mob['attack_cooldown'] <= 0:
                 mob['attack_cooldown'] = 1.0
                 self._apply_damage(mob.get('damage', 2))
 
