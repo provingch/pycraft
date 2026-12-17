@@ -12,7 +12,7 @@ from pyglet.gl import glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslat
 from pyglet.window import key, mouse
 
 from . import storage
-from .config import MODE_CREATIVE, MODE_SURVIVAL
+from .config import MODE_CREATIVE, MODE_SURVIVAL, NETHER
 from .geometry import tex_coord
 from .gui import GRAY, WHITE, YELLOW
 
@@ -478,16 +478,35 @@ class ConfirmScreen(Screen):
 class LoadingScreen(Screen):
     """Shown while a world loads; the window starts loading after drawing it."""
 
+    title_text, detail = 'Loading level', 'Building terrain'
+
     def __init__(self, window, world):
         super(LoadingScreen, self).__init__(window)
         self.world = world
         self.drawn = False
+
+    def load(self):
+        self.window._load_world(self.world)
 
     def draw_background(self):
         self.gui.dirt_background()
 
     def draw_content(self, x, y):
         gui = self.gui
-        gui.text('Loading level', gui.width / 2, gui.height / 2 + 8, align='center')
-        gui.text('Building terrain', gui.width / 2, gui.height / 2 - 12, GRAY, 'center')
+        gui.text(self.title_text, gui.width / 2, gui.height / 2 + 8, align='center')
+        gui.text(self.detail, gui.width / 2, gui.height / 2 - 12, GRAY, 'center')
         self.drawn = True
+
+
+class TravelScreen(LoadingScreen):
+    """Shown while the player goes to another dimension."""
+
+    title_text = ''
+
+    def __init__(self, window, dimension):
+        super(TravelScreen, self).__init__(window, None)
+        self.dimension = dimension
+        self.detail = 'Entering the Nether' if dimension == NETHER else 'Leaving the Nether'
+
+    def load(self):
+        self.window._cross(self.dimension)

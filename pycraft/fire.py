@@ -106,6 +106,8 @@ class Fire(object):
 
     def light(self, cell, age=0):
         """Set a cell on fire. Return whether it could be done."""
+        if self.game.portals.light(cell):
+            return True
         world = self.game.model.world
         block_id = world.get(cell)
         if (block_id and block_id != blocks.SNOW_LAYER) or not self.can_stay(cell):
@@ -190,7 +192,7 @@ class Fire(object):
     # ------------------------------------------------------------------
 
     def touching(self, low, high):
-        """Return which of fire, lava and water a body is in."""
+        """Return which of fire, lava, water and portals a body is in."""
         world = self.game.model.world
         ranges = [range(int(math.floor(a + 0.501)), int(math.floor(b + 0.499)) + 1) for a, b in zip(low, high)]
         return {world.get((x, y, z)) for x in ranges[0] for y in ranges[1] for z in ranges[2]} & _FELT
@@ -200,4 +202,4 @@ class Fire(object):
         return self.game.model.world.get(normalize(position)) in HEAT
 
 
-_FELT = frozenset((blocks.FIRE, blocks.LAVA, blocks.WATER))
+_FELT = frozenset((blocks.FIRE, blocks.LAVA, blocks.WATER, blocks.NETHER_PORTAL))

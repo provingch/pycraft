@@ -175,8 +175,9 @@ EXTRA_TEXTURES.update({
 })
 EXTRA_TEXTURES.update((name, (['obsidian'], None)) for name in (
     'enchanting_table_top', 'enchanting_table_side', 'enchanting_table_bottom'))
-# Fire moves: these are only its first frame. See ``Flames``.
+# Fire and portals move: these are only their first frames. See ``MovingTiles``.
 EXTRA_TEXTURES.update({'fire_0': (['fire_layer_0'], None), 'fire_1': (['fire_layer_1'], None)})
+EXTRA_TEXTURES['nether_portal'] = (['portal'], None)
 # Redstone dust without power, weak, medium and strong.
 for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 10))):
     EXTRA_TEXTURES['redstone_dot_%d' % _level] = (['redstone_dust_dot', 'redstone_dust_cross'], _tint)
@@ -503,8 +504,8 @@ def _resize_nearest(pixels, sw, sh, tw, th):
     return out
 
 
-class Flames(object):
-    """Moves the fire of the atlas, whose picture has many frames."""
+class MovingTiles(object):
+    """Moves the fire and portals of the atlas, whose pictures have many frames."""
 
     FRAMES_PER_SECOND = 20
 
@@ -515,7 +516,7 @@ class Flames(object):
         size = texture.width // ATLAS_GRID
         try:
             with zipfile.ZipFile(jar_path) as zf:
-                for name in ('fire_0', 'fire_1'):
+                for name in ('fire_0', 'fire_1', 'nether_portal'):
                     width, height, pixels = _read_texture_rgba(zf, _texture_prefix(zf), name + '.png', animated=False)
                     frames = []
                     for start in range(height - width, -1, -width):
@@ -524,7 +525,7 @@ class Flames(object):
                     col, row = slot(name)
                     self.tiles.append((col * size, row * size, size, frames))
         except Exception:
-            # Old versions have other fires: theirs stay still.
+            # Old versions have other pictures: theirs stay still.
             self.tiles = []
 
     def update(self, now):

@@ -6,9 +6,9 @@ import time
 from pyglet import image
 from pyglet.graphics import TextureGroup
 
-from . import blocks, shapes
+from . import blocks, nether, shapes
 from .chunks import SIZE, BlockStore, Chunk
-from .config import CHEST_SLOTS, FACES, TEXTURE_PATH, WORLD_HEIGHT
+from .config import CHEST_SLOTS, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, generate
 from .lighting import LightMap
 from .mesher import Mesher
@@ -24,7 +24,7 @@ class Model(object):
     """Stores block IDs and keeps the chunks around the player ready to draw."""
 
     def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None,
-                 generator=GENERATOR):
+                 generator=GENERATOR, dimension=OVERWORLD):
         if texture_group is not None:
             self.group = texture_group
         else:
@@ -32,10 +32,11 @@ class Model(object):
         self._set_nearest_filter()
         # Version of the terrain rules, so old worlds keep their shape.
         self.generator = generator
+        self.dimension = dimension
 
         # Loaded blocks, readable like a {position: block ID} dict.
         self.world = BlockStore()
-        self.light = LightMap(self.world)
+        self.light = LightMap(self.world, sky=dimension != NETHER)
         self.mesher = Mesher(self.world)
         self.meshes = MeshCache()
 
@@ -152,8 +153,12 @@ class Model(object):
 
     def _new_chunk(self, key):
         """Return the generated blocks of a chunk with the player's changes."""
-        array = generate(key[0], key[1], self.generator)
-        meta = bytearray(SIZE)
+        if self.dimension == NETHER:
+            array = nether.generate(*key)
+            meta = bytearray(nether.falls(array).tobytes())
+        else:
+            array = generate(key[0], key[1], self.generator)
+            meta = bytearray(SIZE)
         for (x, y, z), value in self._chunk_deltas.get(key, {}).items():
             if 0 <= y < WORLD_HEIGHT:
                 array[y, z & 15, x & 15] = value & 255
@@ -186,8 +191,8 @@ class Model(object):
         while distance <= max_distance:
             key = tuple(cell)
             block_id, meta = self.world.state(key)
-            if block_id == blocks.FIRE:
-                # Aim at what burns.
+            if block_id in (blocks.FIRE, blocks.NETHER_PORTAL):
+                # Aim at what is behind.
                 pass
             elif blocks.is_liquid(block_id):
                 if sources and not meta:

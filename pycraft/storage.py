@@ -8,7 +8,7 @@ import re
 import zlib
 from pathlib import Path
 
-from .config import CHEST_SLOTS, MODE_CREATIVE, SAVE_DIR
+from .config import CHEST_SLOTS, MODE_CREATIVE, NETHER, OVERWORLD, SAVE_DIR
 
 
 SAVE_VERSION = 1
@@ -77,39 +77,36 @@ def _read(path):
     return data if isinstance(data, dict) else None
 
 
-def save_world(world_id, name, seed, model, player_state, mobs, fluids, redstone, tnt, items=(), orbs=()):
-    """Save world deltas and player state to disk."""
+# What is kept of each dimension just as it is.
+_PLAIN = ('generator', 'mobs', 'fluids', 'redstone', 'tnt', 'items', 'orbs')
+
+
+def _pack(world):
+    """Turn the state of a dimension into something that JSON can hold."""
+    return dict(
+        {key: world[key] for key in _PLAIN if key in world},
+        deltas=[
+            # The state is only written when it matters.
+            [pos[0], pos[1], pos[2], value & 255] + ([value >> 8] if value >> 8 else [])
+            for pos, value in world['deltas'].items()
+        ],
+        furnaces=[{"pos": list(pos), "state": state} for pos, state in world['furnaces'].items()],
+        chests=[{"pos": list(pos), "slots": slots} for pos, slots in world['chests'].items() if any(slots)])
+
+
+def save_world(world_id, name, seed, player_state, dimensions):
+    """Save the player and the state of each dimension to disk."""
     path = _world_dir(world_id)
     path.mkdir(parents=True, exist_ok=True)
-    furnaces = []
-    for pos, state in getattr(model, 'furnaces', {}).items():
-        furnaces.append({
-            "pos": [pos[0], pos[1], pos[2]],
-            "state": state,
-        })
     data = {
         "version": SAVE_VERSION,
         "name": name,
         "seed": int(seed),
-        "generator": model.generator,
         "player": player_state,
-        "deltas": [
-            # The state is only written when it matters.
-            [pos[0], pos[1], pos[2], value & 255] + ([value >> 8] if value >> 8 else [])
-            for pos, value in model.deltas.items()
-        ],
-        "mobs": mobs,
-        "fluids": fluids,
-        "redstone": redstone,
-        "tnt": tnt,
-        "items": list(items),
-        "orbs": list(orbs),
-        "furnaces": furnaces,
-        "chests": [
-            {"pos": list(pos), "slots": slots}
-            for pos, slots in model.chests.items() if any(slots)
-        ],
     }
+    # The open world goes at the top level, as when there was nothing else.
+    data.update(_pack(dimensions[OVERWORLD]))
+    data.update((key, _pack(world)) for key, world in dimensions.items() if key != OVERWORLD)
     tmp = path / (SAVE_FILE + '.tmp')
     target = path / SAVE_FILE
     with gzip.open(tmp, "wt", encoding="utf-8") as fh:
@@ -127,6 +124,13 @@ def load_world(world_id):
     if data is None:
         # Never start a fresh world over a damaged save.
         raise ValueError('%s is damaged' % target)
+    if isinstance(data.get(NETHER), dict):
+        _unpack(data[NETHER])
+    return _unpack(data)
+
+
+def _unpack(data):
+    """Undo ``_pack``, also for old saves where some things are missing."""
     deltas = {}
     for item in data.get("deltas", []):
         if isinstance(item, list) and len(item) in (4, 5):

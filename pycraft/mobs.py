@@ -6,7 +6,7 @@ import random
 from . import blocks, items, physics, shapes, sky
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .fire import BURNING, HEAT
-from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, PLAYER_FEET, TERMINAL_VELOCITY
+from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, OVERWORLD, PLAYER_FEET, TERMINAL_VELOCITY
 from .utils import normalize
 
 # Mobs further than this stand still; monsters disappear.
@@ -238,18 +238,20 @@ class Mobs(object):
     def tick(self, dt):
         if not self.game.is_survival:
             self.remove_monsters()
-        else:
+        elif self.game.model.dimension == OVERWORLD:
             self.spawn_timer += dt
             if self.spawn_timer >= 12.0:
                 self.spawn_timer = 0.0
                 if len(self.monsters()) < MAX_MONSTERS:
                     self._spawn_monster()
+        # What lives in the Nether is still to come.
+        wild = self.game.model.dimension == OVERWORLD
         self.populate_timer += dt
-        if self.populate_timer >= 0.1:
+        if wild and self.populate_timer >= 0.1:
             self.populate_timer = 0.0
             self._populate()
         self.animal_timer += dt
-        if self.animal_timer >= 60.0:
+        if wild and self.animal_timer >= 60.0:
             self.animal_timer = 0.0
             self._bring_animals()
 

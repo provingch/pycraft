@@ -9,6 +9,7 @@ import math
 import time
 
 from . import blocks
+from .config import NETHER
 
 FALLING = 8
 # Seconds between steps, and how much weaker each step is.
@@ -18,6 +19,9 @@ WEAKENS = {blocks.WATER: 1, blocks.LAVA: 2}
 SEARCH = 4
 # Seconds per tick that can be spent. The rest waits for the next one.
 BUDGET = 0.004
+
+# Lava runs faster and further in the Nether.
+HOT_DELAY, HOT_WEAKENS = 0.5, 1
 
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
@@ -30,7 +34,8 @@ def strength(meta):
 def is_open(block_id):
     """Return whether a liquid can take a cell, washing away what is there."""
     return not block_id or not (
-        blocks.is_solid(block_id) or blocks.is_liquid(block_id) or block_id == blocks.SUGAR_CANE)
+        blocks.is_solid(block_id) or blocks.is_liquid(block_id) or block_id in (
+            blocks.SUGAR_CANE, blocks.NETHER_PORTAL))
 
 
 class Fluids(object):
@@ -50,12 +55,18 @@ class Fluids(object):
         for cell in cells:
             self.waiting[tuple(int(c) for c in cell)] = self.clock + 1.0
 
+    def _weakens(self, kind):
+        """Return how much weaker a liquid is with each step."""
+        hot = kind == blocks.LAVA and self.game.model.dimension == NETHER
+        return HOT_WEAKENS if hot else WEAKENS[kind]
+
     def wake(self, cells):
         """Look soon at the liquids among some cells."""
         world = self.game.model.world
         for cell in cells:
-            delay = DELAY.get(world.get(cell))
-            if delay is not None:
+            kind = world.get(cell)
+            if kind in DELAY:
+                delay = HOT_DELAY if kind == blocks.LAVA and self.game.model.dimension == NETHER else DELAY[kind]
                 self.waiting.setdefault(cell, self.clock + delay)
 
     def tick(self, dt):
@@ -102,7 +113,7 @@ class Fluids(object):
         elif kind == blocks.LAVA and under == blocks.WATER:
             self._put(below, blocks.STONE, 0)
         elif under != kind or not meta:
-            level = strength(meta) + WEAKENS[kind]
+            level = strength(meta) + self._weakens(kind)
             if level < FALLING:
                 for dx, dz in self._ways(cell, kind):
                     self._put((x + dx, y, z + dz), kind, level)
@@ -128,7 +139,7 @@ class Fluids(object):
             under, meta = self._look((x, y - 1, z))
             if blocks.is_solid(under) or (under == kind and not meta):
                 return 0
-        level = min(map(strength, found), default=FALLING) + WEAKENS[kind]
+        level = min(map(strength, found), default=FALLING) + self._weakens(kind)
         return level if level < FALLING else None
 
     def _ways(self, cell, kind):

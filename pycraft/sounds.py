@@ -262,6 +262,9 @@ RECIPES = {
     'enchant': (lambda r: _mix(1.4, *[(0.09 * n, _tone(0.7, [p, p * 1.02]) * _fade(0.7, 0.2, 0.04))
                                       for n, p in enumerate((1568, 1175, 1760, 1319, 2093))]) * 0.4, 0.4),
     'ignite': (lambda r: _mix(0.4, (0, _click(r, 1500)), (0.04, _hiss(r, 0.3) * _fade(0.3, 0.08) * 0.6)), 0.5),
+    'portal': (lambda r: _tone(2.5, [90, 140, 110, 210, 170, 330], 1.4) * _fade(2.5, 2.0, 0.6) * 0.6
+               + 0.4 * _noise(r, 2.5, (600, 300, 1)) * _fade(2.5, 2.0, 0.8), 0.4),
+    'travel': (lambda r: _tone(2.0, [400, 120, 60, 45], 1.4) * _fade(2.0, 0.8, 0.05), 0.5),
     'click': (lambda r: _click(r, 900), 0.4),
     'switch_on': (lambda r: _click(r, 620), 0.4),
     'switch_off': (lambda r: _click(r, 480), 0.4),

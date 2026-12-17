@@ -168,6 +168,8 @@ def parts(block_id, meta, links):
         return [_px(1, 0, 1, 15, 0.5 if meta else 1, 15)]
     if shape == 'repeater':
         return [_px(0, 0, 0, 16, 2, 16)]
+    if shape == 'portal':
+        return [rotate(_px(0, 0, 6, 16, 16, 10), meta)]
     return []
 
 
@@ -331,7 +333,8 @@ def faces(block_id, meta=0, links=0):
         return None
     result = []
     for i, box in enumerate(boxes):
-        skip = ()
+        # Only the two big sides of a portal are seen.
+        skip = () if shape != 'portal' else (0, 1, 4, 5) if meta & 1 else (0, 1, 2, 3)
         if shape == 'stairs' and i == 1:
             skip = (1,)
         result += _box_faces(box, spec, skip)
@@ -468,6 +471,9 @@ def collision(block_id, meta=0, links=0):
             rotate(_px(6, 0, 0, 10, 24, 6), turn) for turn in _linked(links)])
     if shape == 'gate':
         return () if meta & OPEN else (rotate(_px(0, 0, 6, 16, 24, 10), meta),)
+    if block_id == blocks.SOUL_SAND:
+        # Feet sink a little.
+        return (_px(0, 0, 0, 16, 14, 16),)
     boxes = parts(block_id, meta, links)
     if boxes and blocks.is_solid(block_id):
         return tuple(boxes)

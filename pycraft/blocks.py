@@ -138,6 +138,7 @@ REPEATER = 203
 IRON_DOOR = 204
 ENCHANTING_TABLE = 205
 FIRE = 206
+NETHER_PORTAL = 207
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -322,8 +323,11 @@ _def(ENCHANTING_TABLE, "Enchanting Table",
      transparent=True, hardness=5.0, shape="table")
 _def(FIRE, "Fire", (slot("fire_0"),) * 3, solid=False, breakable=False, transparent=True, hardness=0.0, luminous=15,
      drop=None, shape="fire")
+_def(NETHER_PORTAL, "Nether Portal", (slot("nether_portal"),) * 3, solid=False, breakable=False, transparent=True,
+     hardness=-1, luminous=11, drop=None, shape="portal")
 # Placed by tools, seeds and other items, or only seen in the world.
-NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE))
+NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE,
+                       NETHER_PORTAL))
 # Blocks that give redstone power, and the cells that can notice: up to two
 # away, as power goes through blocks.
 POWER_BLOCKS = frozenset((REDSTONE_WIRE, REDSTONE_TORCH, REDSTONE_TORCH_OFF, LEVER, STONE_BUTTON, STONE_PLATE,

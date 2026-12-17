@@ -33,6 +33,7 @@
   open doors and light TNT.
 - **Bow:** hold the right button to draw it. Skeletons shoot back.
 - **Experience:** levels from fighting, mining and smelting. If you die, go back for your things: they last five minutes.
+- **Nether:** build a 4x5 obsidian frame (the corners are optional), light it with flint and steel and stand inside.
 - **Fire:** flint and steel lights it, and TNT. Keep it away from wood; hit it or use water to put it out.
 - **Enchanting:** put bookshelves around the table, two blocks away, to spend up to 30 levels.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
@@ -46,7 +47,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, enchanting, the Nether, music and multiplayer.
+Not there yet: pistons, the creatures and fortresses of the Nether, music and multiplayer.
 
 ## Quick start
 
@@ -138,6 +139,8 @@ pycraft/
   experience.py    Levels and experience orbs
   enchanting.py    Enchantments and what the table offers
   fire.py          How fire spreads and burns
+  nether.py        Terrain of the Nether
+  portals.py       Nether portals and the trips through them
   sounds.py        Makes every sound from noise and tones, and plays them
   explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob

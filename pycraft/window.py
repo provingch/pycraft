@@ -17,6 +17,7 @@ from .config import (
     CLIMB_SPEED,
     CURRENT_SPEED,
     DAY_LENGTH_SECONDS,
+    EYE_OFFSET,
     FACES,
     FLYING_SPEED,
     GRAVITY,
@@ -28,7 +29,8 @@ from .config import (
     MAX_AIR,
     MODE_CREATIVE,
     MODE_SURVIVAL,
-    EYE_OFFSET,
+    NETHER,
+    OVERWORLD,
     PLAYER_FEET,
     PLAYER_HALF_WIDTH,
     PLAYER_HEAD,
@@ -53,10 +55,12 @@ from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
+from .menu import ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, TitleScreen, TravelScreen, WorldScreen
 from .generator import GENERATOR
+from .nether import GENERATOR as NETHER_GENERATOR
 from .mobs import Mobs
 from .model import Model
+from .portals import Portals
 from .redstone import Redstone
 from .sounds import Sounds
 from .terrain import has_cave_entrance, set_seed, terrain_height
@@ -69,6 +73,9 @@ VOLUMES = [100, 75, 50, 25, 0]
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
+
+# How much of the speed is left on soul sand.
+SOUL_SAND_SPEED = 0.45
 
 # How far the player can hit.
 MOB_REACH = 4.0
@@ -109,7 +116,7 @@ class Window(pyglet.window.Window):
         if texture_group is None:
             texture_group = TextureGroup(pyglet.image.load(TEXTURE_PATH).get_texture())
         self.texture_group = texture_group
-        self.flames = assets.Flames(jar_path, texture_group.texture) if jar_path else None
+        self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture) if jar_path else None
         self.options = self._load_options()
         self.sounds = Sounds(self)
         self.gui = Gui(jar_path, texture_group.texture)
@@ -180,25 +187,15 @@ class Window(pyglet.window.Window):
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
         self.starve_timer = 0.0
-        self.mobs = Mobs(self)
-        self.arrows = Arrows(self)
-        self.orbs = Orbs(self)
+        self._reset_dimension()
+        # The state of the dimensions where the player is not.
+        self.elsewhere = {}
+        self.portals = Portals(self)
         # Experience: level, points towards the next one, and all the points of this life.
         self.level = self.points = self.score = 0
-        self.fluids = Fluids(self)
-        self.fire = Fire(self)
         # Seconds the player keeps burning, and until it hurts again.
         self.burning = self.burn_timer = 0.0
-        self.farming = Farming(self)
-        self.redstone = Redstone(self)
-        # Lit TNT: position, vertical speed and seconds left.
-        self.lit_tnt = []
         self.air = MAX_AIR
-        self.dropped_items = []
-        # Sand and gravel in the air: cell center, block ID and speed.
-        self.falling_blocks = []
-        # Smoke of recent explosions.
-        self.explosions = []
         # Head of the bed to respawn at.
         self.bed = None
         # Seconds since the player lay down, or None if awake.
@@ -231,14 +228,7 @@ class Window(pyglet.window.Window):
         self.active_table = None
         self.table_slot = [None]
         self.offers, self.offered = [], None
-        # Enchanting tables around, as cell -> how open the book is, and seconds until the next look.
-        self.books, self.books_timer = {}, 0.0
         self.cursor_stack = None
-
-        # Mining state (survival).
-        self.mining_pos = None
-        self.mining_progress = 0.0
-        self.mining_target_hardness = 0.0
 
         self.bob_phase = 0.0
         self.bob_amount = 0.0
@@ -260,6 +250,29 @@ class Window(pyglet.window.Window):
         # Liquid the player is in, and distance moved in it since the last stroke.
         self.swimming_in, self.stroke = None, 0.0
         self.hide_hud = False
+
+    def _reset_dimension(self):
+        """Forget everything that belongs to the dimension the player was in."""
+        self.mobs = Mobs(self)
+        self.arrows = Arrows(self)
+        self.orbs = Orbs(self)
+        self.fluids = Fluids(self)
+        self.fire = Fire(self)
+        self.farming = Farming(self)
+        self.redstone = Redstone(self)
+        # Lit TNT: position, vertical speed and seconds left.
+        self.lit_tnt = []
+        self.dropped_items = []
+        # Sand and gravel in the air: cell center, block ID and speed.
+        self.falling_blocks = []
+        # Smoke of recent explosions.
+        self.explosions = []
+        # Enchanting tables around, as cell -> how open the book is, and seconds until the next look.
+        self.books, self.books_timer = {}, 0.0
+        # Mining state (survival).
+        self.mining_pos = None
+        self.mining_progress = 0.0
+        self.mining_target_hardness = 0.0
         self.wants_screenshot = False
         # Arm swing progress, from 1 (just started) down to 0.
         self.swing = 0.0
@@ -313,25 +326,13 @@ class Window(pyglet.window.Window):
         set_seed(self.seed)
         self.save_error = None
         self._reset_player(world.get('mode') or MODE_CREATIVE)
-        self.model = Model(texture_group=self.texture_group,
-                           deltas=save_data.get('deltas') if save_data else None,
-                           # Saves from before biomes do not store a version.
-                           generator=save_data.get('generator', 1) if save_data else GENERATOR)
         if save_data:
             self.world_name = save_data.get('name') or self.world_name
-            self.model.furnaces = save_data['furnaces']
-            self.model.chests = save_data['chests']
-            self.mobs.load(save_data.get('mobs', {}))
-            self.fire.load(save_data['deltas'])
-            self.fluids.load(save_data.get('fluids', []))
-            self.redstone.load(save_data.get('redstone', []))
-            self.lit_tnt = save_data.get('tnt', [])
-            self.orbs.load(save_data.get('orbs', []))
-            for saved in save_data.get('items', []):
-                stack = self._load_stack(saved['stack'])
-                if stack:
-                    self.drop_stack(saved['pos'], stack)
-                    self.dropped_items[-1].update(age=float(saved['age']), velocity=[0.0, 0.0, 0.0])
+            self.elsewhere = {OVERWORLD: save_data}
+            if NETHER in save_data:
+                self.elsewhere[NETHER] = save_data[NETHER]
+        inside = ((save_data or {}).get('player') or {}).get('dimension') == NETHER
+        self._open_dimension(NETHER if inside else OVERWORLD)
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
@@ -341,6 +342,81 @@ class Window(pyglet.window.Window):
             self._respawn()
         if not save_data:
             self.save_game()
+        self.open_screen(None)
+
+    # ------------------------------------------------------------------
+    # Dimensions
+    # ------------------------------------------------------------------
+
+    def _dimension_state(self):
+        """Return everything to keep of the dimension the player is in."""
+        model = self.model
+        return {
+            'generator': model.generator,
+            'deltas': model.deltas,
+            'furnaces': model.furnaces,
+            'chests': model.chests,
+            'mobs': self.mobs.state(),
+            'fluids': self.fluids.state(),
+            'redstone': self.redstone.state(),
+            'tnt': self.lit_tnt,
+            'items': [{'pos': [round(c, 3) for c in item['pos']], 'age': round(item['age'], 1),
+                       'stack': item['stack']} for item in self.dropped_items],
+            'orbs': self.orbs.state(),
+        }
+
+    def _open_dimension(self, dimension):
+        """Start a dimension as it was left, or new."""
+        saved = self.elsewhere.pop(dimension, None)
+        # Saves from before biomes do not store a version.
+        newest = NETHER_GENERATOR if dimension == NETHER else GENERATOR
+        self.model = Model(texture_group=self.texture_group, dimension=dimension,
+                           deltas=saved['deltas'] if saved else None,
+                           generator=saved.get('generator', 1) if saved else newest)
+        # Load the surroundings before playing.
+        self.sector = None
+        if not saved:
+            return
+        self.model.furnaces = saved['furnaces']
+        self.model.chests = saved['chests']
+        self.mobs.load(saved.get('mobs', {}))
+        self.fire.load(saved['deltas'])
+        self.fluids.load(saved.get('fluids', []))
+        self.redstone.load(saved.get('redstone', []))
+        self.lit_tnt = saved.get('tnt', [])
+        self.orbs.load(saved.get('orbs', []))
+        for item in saved.get('items', []):
+            stack = self._load_stack(item['stack'])
+            if stack:
+                self.drop_stack(item['pos'], stack)
+                self.dropped_items[-1].update(age=float(item['age']), velocity=[0.0, 0.0, 0.0])
+
+    def _settle(self):
+        """Let blocks in the air land: they are not saved."""
+        while self.falling_blocks or self.model.disturbed:
+            self._tick_falling(0.1)
+
+    def _change_dimension(self, dimension):
+        self._settle()
+        self.elsewhere[self.model.dimension] = self._dimension_state()
+        self.model.close()
+        self._reset_dimension()
+        self._open_dimension(dimension)
+
+    def travel(self, dimension):
+        """Go through a portal, once the player has seen a notice."""
+        if self.inventory_ui.open:
+            self._toggle_inventory()
+        self.sounds.play('travel')
+        self.open_screen(TravelScreen(self, dimension))
+
+    def _cross(self, dimension):
+        self._change_dimension(dimension)
+        self.position = self.portals.arrive(self.position)
+        self.velocity = [0.0, 0.0, 0.0]
+        self.dy, self.fall_start_y = 0, None
+        self.eating = self.drawing = None
+        self.portals.spent = True
         self.open_screen(None)
 
     def _spawn_point(self):
@@ -516,6 +592,7 @@ class Window(pyglet.window.Window):
             "selected_slot": self.selected_slot,
             "time_of_day": self.time_of_day,
             "bed": self.bed,
+            "dimension": self.model.dimension,
         }
 
     def _load_player_state(self, save_data):
@@ -575,14 +652,10 @@ class Window(pyglet.window.Window):
         return None
 
     def save_game(self):
-        # Blocks in the air are not saved: let them land first.
-        while self.falling_blocks or self.model.disturbed:
-            self._tick_falling(0.1)
+        self._settle()
         try:
-            storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state(),
-                               self.mobs.state(), self.fluids.state(), self.redstone.state(), self.lit_tnt,
-                               [{'pos': [round(c, 3) for c in item['pos']], 'age': round(item['age'], 1),
-                                 'stack': item['stack']} for item in self.dropped_items], self.orbs.state())
+            storage.save_world(self.world_id, self.world_name, self.seed, self._player_state(),
+                               dict(self.elsewhere, **{self.model.dimension: self._dimension_state()}))
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -635,7 +708,7 @@ class Window(pyglet.window.Window):
         if self.menu_screen is not None:
             if isinstance(self.menu_screen, LoadingScreen):
                 if self.menu_screen.drawn:
-                    self._load_world(self.menu_screen.world)
+                    self.menu_screen.load()
             elif self.model is None:
                 self._update_panorama(dt)
             return
@@ -648,7 +721,7 @@ class Window(pyglet.window.Window):
         self.model.load_around(sector, self.render_distance, CHUNK_BUDGET)
         if self.sector is None or self.fog_distance != self.render_distance:
             self.fog_distance = self.render_distance
-            renderer.apply_fog_for_render_distance(self.render_distance)
+            self._apply_sky()
         self.model.update_meshes()
         self.sector = sector
 
@@ -657,7 +730,7 @@ class Window(pyglet.window.Window):
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
         self._tick_sleep(dt)
         self.message_timer = max(0.0, self.message_timer - dt)
-        renderer.apply_sky_for_time(self.time_of_day)
+        self._apply_sky()
         self.taps = {symbol: left - dt for symbol, left in self.taps.items() if left > dt}
         self._update_sprint()
         moving = any(self.strafe) and self.sleeping is None
@@ -723,6 +796,7 @@ class Window(pyglet.window.Window):
             else:
                 self.regen_timer = 0.0
             self._tick_burning(dt)
+        self.portals.tick(dt)
 
     def _update_sprint(self):
         if not self.keys_down.isdisjoint((key.LCTRL, key.RCTRL)):
@@ -813,6 +887,9 @@ class Window(pyglet.window.Window):
             if block_id == blocks.WATER and meta:
                 heard.add(block_id)
                 self.sounds.play('water', cell)
+            elif block_id == blocks.NETHER_PORTAL and random.random() < 0.15:
+                heard.add(block_id)
+                self.sounds.play('portal', cell, volume=0.4)
             elif block_id == blocks.FIRE:
                 heard.add(block_id)
                 self.sounds.play('fire', cell)
@@ -846,6 +923,9 @@ class Window(pyglet.window.Window):
         liquid = None if self.flying else self.fluids.depth(waist)[0]
         if liquid:
             speed *= 0.5 if liquid == blocks.WATER else 0.3
+        elif self.on_ground and not self.flying and self.model.world.get(
+                normalize((x, y - PLAYER_FEET - 0.1, z))) == blocks.SOUL_SAND:
+            speed *= SOUL_SAND_SPEED
         if liquid != self.swimming_in:
             if liquid == blocks.WATER and self.dy < -3:
                 self.sounds.play('splash', volume=min(1.0, -self.dy / 15))
@@ -1096,6 +1176,9 @@ class Window(pyglet.window.Window):
         self.regen_timer = 0.0
         self.starve_timer = 0.0
         self.sleeping = None
+        if self.model.dimension != OVERWORLD:
+            self._change_dimension(OVERWORLD)
+        self.portals = Portals(self)
         self.position = self._bed_spawn_point() or self._spawn_point()
         self.velocity = [0.0, 0.0, 0.0]
         self.fall_start_y = None
@@ -1110,6 +1193,11 @@ class Window(pyglet.window.Window):
 
     def _lie_down(self, position):
         """Sleep in the bed at ``position`` if the night and the monsters allow it."""
+        if self.model.dimension == NETHER:
+            # Nobody can sleep there.
+            self.remove_block(position, harvest=False)
+            self.explode(tuple(float(c) for c in position), 5.0, fire=True)
+            return
         if not self.is_night():
             self._show_message('You can only sleep at night')
             return
@@ -1347,8 +1435,16 @@ class Window(pyglet.window.Window):
             cells = placement.plan(world, items.BUCKETS[item_id], target, previous, self._facing())
             if cells is None:
                 return True
-            self.model.add_block(*cells[0])
             result = items.BUCKET
+            if item_id == items.WATER_BUCKET and self.model.dimension == NETHER:
+                # It boils away.
+                x, y, z = cells[0][0]
+                self.puff((x, y - 0.5, z), 1.0)
+                self.sounds.play('fizz')
+                if self.is_survival:
+                    self.inventory[self.selected_slot] = items.make_stack(result)
+                return True
+            self.model.add_block(*cells[0])
         else:
             return False
         self.sounds.play('fill')
@@ -1549,8 +1645,8 @@ class Window(pyglet.window.Window):
             if held is not None and tuple(p + d for p, d in zip(beside, held)) == position:
                 self.remove_block(beside, harvest=True)
 
-    def explode(self, center, power):
-        """Break blocks and hurt everyone around a point."""
+    def explode(self, center, power, fire=False):
+        """Break blocks and hurt everyone around a point. Maybe leave it burning."""
         self.sounds.play('explode', center)
         world = self.model.world
         cells = explosion.broken_cells(world, center, power, random)
@@ -1568,6 +1664,10 @@ class Window(pyglet.window.Window):
                 # Most of the blocks are lost, but never what chests hold.
                 self.remove_block(cell, harvest=random.random() < 0.3)
         self._merge_drops(dropped)
+        if fire:
+            for cell in cells:
+                if random.random() < 0.33 and shapes.collision_at(world, (cell[0], cell[1] - 1, cell[2])):
+                    self.fire.light(cell)
         for cell in (self.active_chest or []) + [self.active_furnace_pos, self.active_table]:
             if cell is not None and cell not in world and self.inventory_ui.open:
                 self._toggle_inventory()
@@ -1621,6 +1721,7 @@ class Window(pyglet.window.Window):
         cells, self.model.disturbed = self.model.disturbed, set()
         self.fluids.wake(cells)
         self.redstone.wake(cells)
+        self.portals.wake(cells)
         self.fire.wake([cell for cell in cells if world.get(cell) == blocks.FIRE])
         for x, y, z in cells:
             block_id = world.get((x, y, z))
@@ -1785,7 +1886,7 @@ class Window(pyglet.window.Window):
         """Return the brightness (0-1) at a float position."""
         cell, light = normalize(position), self.model.light
         return shader.brightness(light.block_at(cell), light.sky_at(cell),
-                                 sky.daylight(self.time_of_day))
+                                 self.daylight, renderer.ambient(self.model))
 
     def _draw_dropped_items(self):
         for item in self.dropped_items:
@@ -2412,9 +2513,21 @@ class Window(pyglet.window.Window):
             self.wants_screenshot = False
             self._take_screenshot()
 
+    @property
+    def daylight(self):
+        return 0.0 if self.model.dimension == NETHER else sky.daylight(self.time_of_day)
+
+    def _apply_sky(self):
+        """Set the color of the distance and how far one can see."""
+        if self.model.dimension == NETHER:
+            renderer.apply_nether_view(self.render_distance)
+        else:
+            renderer.apply_fog_for_render_distance(self.render_distance)
+            renderer.apply_sky_for_time(self.time_of_day)
+
     def _draw_game(self):
-        if self.flames is not None:
-            self.flames.update(time.time())
+        if self.moving_tiles is not None:
+            self.moving_tiles.update(time.time())
         bob_amount = self.bob_amount if self.options['view_bobbing'] else 0.0
         renderer.set_3d(
             self.width,
@@ -2426,11 +2539,11 @@ class Window(pyglet.window.Window):
             bob_phase=self.bob_phase,
             zoom=1 + self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0),
         )
-        daylight = sky.daylight(self.time_of_day)
+        daylight = self.daylight
         liquid = self.fluids.depth(self.eye_position)[0]
         if liquid:
             renderer.apply_liquid_view(liquid == blocks.LAVA, daylight)
-        else:
+        elif self.model.dimension == OVERWORLD:
             sky.draw(self.gui, self.time_of_day, self.eye_position)
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
@@ -2450,8 +2563,7 @@ class Window(pyglet.window.Window):
             entities.draw_explosion(self.gui, smoke, self.rotation)
         renderer.draw_translucent(self.model, daylight)
         if liquid:
-            renderer.apply_fog_for_render_distance(self.render_distance)
-            renderer.apply_sky_for_time(self.time_of_day)
+            self._apply_sky()
 
         focused, _ = self.aim()
         if self.menu_screen is None and not self.hide_hud and focused is not None:
@@ -2473,6 +2585,8 @@ class Window(pyglet.window.Window):
 
     def _draw_hud(self):
         held = self.held_stack
+        if self.portals.charge > 0:
+            self.hud.draw_portal(self.portals.charge)
         if self.burning > 0:
             self.hud.draw_flames()
         self.hud.draw(
@@ -2508,6 +2622,7 @@ class Window(pyglet.window.Window):
             'x: %.2f  y: %.2f  z: %.2f' % (x, y, z),
             'Time: %02d:%02d' % ((6 + total_minutes // 60) % 24, total_minutes % 60),
             'Mode: %s' % self.mode.title(),
+            'Dimension: %s' % self.model.dimension.title(),
             'Seed: %s' % self.seed,
             'Sections: %d/%d  Chunks: %d' % (self.model.meshes.count() + (len(self.model.world.chunks),)),
         ]

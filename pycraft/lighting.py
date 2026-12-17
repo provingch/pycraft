@@ -13,6 +13,8 @@ from .chunks import SIZE
 from .config import WORLD_HEIGHT
 
 FULL = 15
+# Cells that shine in a chunk from which it is faster to light them all at once.
+MANY = 150
 
 # Index offsets of the six neighbors in an array padded to 18x18 layers.
 _OFFSETS = (1, -1, 18, -18, 324, -324)
@@ -45,8 +47,10 @@ def _neighbors(chunk, i):
 
 
 class LightMap(object):
-    def __init__(self, store):
+    def __init__(self, store, sky=True):
         self.store = store
+        # Whether there is any sunlight in this world.
+        self.sky = sky
         # By block ID, at least 1 because light always fades.
         self.loss = [max(1, blocks.opacity(i)) for i in range(256)]
         self.glow = [blocks.luminous(i) for i in range(256)]
@@ -56,7 +60,7 @@ class LightMap(object):
 
     def sky_at(self, position):
         chunk, i = self.store.locate(position)
-        return FULL if chunk is None else chunk.sky[i]
+        return (FULL if self.sky else 0) if chunk is None else chunk.sky[i]
 
     def block_at(self, position):
         chunk, i = self.store.locate(position)
@@ -73,18 +77,40 @@ class LightMap(object):
 
     def light_chunk(self, chunk):
         """Light a new chunk, exchanging light with its lit neighbors."""
-        heights = np.array(chunk.heights).reshape(16, 16)
-        chunk.sky_array[:] = np.where(
-            np.arange(WORLD_HEIGHT)[:, None, None] > heights, FULL, 0)
+        if self.sky:
+            heights = np.array(chunk.heights).reshape(16, 16)
+            chunk.sky_array[:] = np.where(
+                np.arange(WORLD_HEIGHT)[:, None, None] > heights, FULL, 0)
         chunk.glow_array[:] = self._glow_table[chunk.block_array]
+        if np.count_nonzero(chunk.glow_array) > MANY:
+            self._flood(chunk)
         chunk.lit = True
         around = [c for c in (chunk, chunk.west, chunk.east, chunk.north, chunk.south)
                   if c is not None]
         top = min(WORLD_HEIGHT, max(max(c.heights) for c in around) + 2)
-        self._spread('sky', self._seeds(chunk, 'sky_array', top), None)
+        if self.sky:
+            self._spread('sky', self._seeds(chunk, 'sky_array', top), None)
         if any(c.glow_array.any() for c in around):
             # Torches can be far above the terrain.
             self._spread('glow', self._seeds(chunk, 'glow_array', WORLD_HEIGHT), None)
+
+    def _flood(self, chunk):
+        """Spread block light inside a chunk, all cells at once: lava seas have many."""
+        lit = np.flatnonzero(chunk.glow_array.any((1, 2)))
+        bottom, top = max(0, int(lit[0]) - FULL), min(WORLD_HEIGHT, int(lit[-1]) + FULL)
+        levels = np.zeros((top - bottom + 2, 18, 18), np.int8)
+        core = levels[1:-1, 1:-1, 1:-1]
+        core[:] = chunk.glow_array[bottom:top]
+        loss = self._loss_table[chunk.block_array[bottom:top]].astype(np.int8)
+        for _ in range(FULL - 1):
+            best = np.maximum(levels[2:, 1:-1, 1:-1], levels[:-2, 1:-1, 1:-1])
+            for beside in (levels[1:-1, 2:, 1:-1], levels[1:-1, :-2, 1:-1], levels[1:-1, 1:-1, 2:], levels[1:-1, 1:-1, :-2]):
+                np.maximum(best, beside, best)
+            best -= loss
+            if not (best > core).any():
+                break
+            np.maximum(core, best, core)
+        chunk.glow_array[bottom:top] = core
 
     def _seeds(self, chunk, name, top):
         """Queue every cell that can brighten one of its neighbors."""
@@ -119,8 +145,15 @@ class LightMap(object):
     def update(self, chunk, index, old_height, new_height):
         """Recompute light after one block changed. Return the changed cells."""
         changed = {(chunk, index)}
-        column = index & 255
+        if self.sky:
+            self._update_sky(chunk, index, old_height, new_height, changed)
+        removed, spread = deque(), deque()
+        self._clear(chunk.glow, chunk, index, removed)
+        self._relight('glow', chunk, index, removed, spread, changed)
+        return changed
 
+    def _update_sky(self, chunk, index, old_height, new_height, changed):
+        column = index & 255
         removed, spread = deque(), deque()
         for y in range(old_height + 1, new_height + 1):
             # Was open to the sky, now covered.
@@ -136,11 +169,6 @@ class LightMap(object):
         if index >> 8 <= new_height:
             self._clear(chunk.sky, chunk, index, removed)
         self._relight('sky', chunk, index, removed, spread, changed)
-
-        removed, spread = deque(), deque()
-        self._clear(chunk.glow, chunk, index, removed)
-        self._relight('glow', chunk, index, removed, spread, changed)
-        return changed
 
     @staticmethod
     def _clear(levels, chunk, index, removed):

@@ -82,6 +82,9 @@ class Mesher(object):
         self.models = np.zeros(256, bool)
         # Blocks that stop light without filling their cell.
         self.dark = np.zeros(256, bool)
+        # The ones that are seen through, drawn with the water.
+        self.clear = np.zeros(256, bool)
+        self.clear[blocks.NETHER_PORTAL] = True
         for block_id in blocks.BLOCKS:
             texture = blocks.texture(block_id)
             if texture is None:
@@ -137,19 +140,21 @@ class Mesher(object):
         if dark.any():
             sky, glow = self._brighten(sky, dark), self._brighten(glow, dark)
 
-        solid, water = [], None
+        solid, water = [], []
         if cells.size:
             quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin, surface)
             wet = kinds == blocks.WATER
             if wet.any():
-                water = quads[wet].ravel()
+                water.append(quads[wet].ravel())
                 quads = quads[~wet]
             solid.append(quads.ravel())
         models = np.flatnonzero(self.models[core])
         if models.size:
-            solid += self._shapes(models, core, own_meta, ids, sky, glow, origin, opaque,
-                                  lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel())
-        solid = np.concatenate(solid) if solid else None
+            clear = self.clear[core.ravel()[models]]
+            for found, parts in ((models[~clear], solid), (models[clear], water)):
+                parts += self._shapes(found, core, own_meta, ids, sky, glow, origin, opaque,
+                                      lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel())
+        solid, water = [np.concatenate(parts) if parts else None for parts in (solid, water)]
         return solid if solid is not None and solid.size else None, water
 
     def _surface(self, chunk, bottom, ids, core):

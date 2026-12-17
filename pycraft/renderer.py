@@ -6,8 +6,11 @@ import pyglet
 from pyglet.gl import *
 
 from . import shader, sky
-from .config import SECTOR_SIZE
+from .config import NETHER, SECTOR_SIZE
 from .geometry import cube_vertices
+
+
+NETHER_COLOR = (0.2, 0.03, 0.03)
 
 
 def setup():
@@ -47,6 +50,14 @@ def apply_sky_for_time(time_of_day):
     r, g, b = sky.sky_color(time_of_day)
     glClearColor(r, g, b, 1)
     glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
+
+
+def apply_nether_view(pad):
+    """Fill the distance with the red haze of the Nether, which starts close."""
+    glClearColor(*NETHER_COLOR, 1)
+    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(*NETHER_COLOR, 1))
+    glFogf(GL_FOG_START, 4.0)
+    glFogf(GL_FOG_END, fog_end(pad))
 
 
 def apply_liquid_view(lava, daylight):
@@ -125,12 +136,17 @@ def set_3d(width, height, rotation, position, pad,
     glTranslatef(-x, -y, -z)
 
 
+def ambient(model):
+    """Return the least light there is in a world."""
+    return shader.NETHER_AMBIENT if model.dimension == NETHER else shader.AMBIENT
+
+
 def draw_world(model, daylight, position, pad):
     """Draw opaque blocks; transparent texels (leaves, plants) are cut out."""
     model.meshes.look(position, fog_end(pad))
     glColor3d(1, 1, 1)
     glEnable(GL_ALPHA_TEST)
-    shader.begin(daylight)
+    shader.begin(daylight, ambient(model))
     model.group.set_state()
     model.meshes.draw_solid()
     model.group.unset_state()
@@ -145,7 +161,7 @@ def draw_translucent(model, daylight):
     glDepthMask(GL_FALSE)
     # The surface must also be visible from underwater.
     glDisable(GL_CULL_FACE)
-    shader.begin(daylight)
+    shader.begin(daylight, ambient(model))
     model.group.set_state()
     model.meshes.draw_water()
     model.group.unset_state()

@@ -44,6 +44,7 @@ EYE_OFFSET = 0.37
 # World.
 WORLD_HEIGHT = 128
 SEA_LEVEL = 63
+OVERWORLD, NETHER = 'overworld', 'nether'
 SEED = int(os.environ.get('PYCRAFT_SEED', '1'))
 SAVE_DIR = 'saves'
 

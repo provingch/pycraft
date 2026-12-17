@@ -97,6 +97,18 @@ class HUD(object):
             gui.sprite(path, gui.width / 2 - size * 0.5 + side * size * 0.45, -size * 0.45, size, size,
                        (0, frame * texture.width, texture.width, texture.width), (255, 255, 255, 220))
 
+    def draw_portal(self, amount):
+        """Cover the view as the player is about to leave through a portal."""
+        gui, path = self.gui, 'block/nether_portal'
+        alpha = int(min(1.0, amount) * 210)
+        texture = gui.texture(path)
+        if texture is None:
+            gui.rect(0, 0, gui.width, gui.height, (110, 30, 180, alpha))
+            return
+        frame = int(time.time() * 20) % max(1, texture.height // texture.width)
+        gui.sprite(path, 0, 0, gui.width, gui.height,
+                   (0, frame * texture.width, texture.width, texture.width), (255, 255, 255, alpha))
+
     def draw_mining_bar(self, progress):
         """Progress bar used when the JAR's crack textures are missing."""
         if progress > 0:

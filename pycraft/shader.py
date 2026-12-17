@@ -9,7 +9,8 @@ from ctypes import POINTER, byref, c_char, cast, create_string_buffer, pointer
 
 from pyglet.gl import *
 
-AMBIENT = 0.05
+# The least light there is, in the open world and in the Nether.
+AMBIENT, NETHER_AMBIENT = 0.05, 0.32
 TORCH_COLOR = (1.0, 0.88, 0.68)
 MOON_COLOR = (0.13, 0.17, 0.27)
 
@@ -31,6 +32,7 @@ FRAGMENT = '''
 #version 120
 uniform sampler2D atlas;
 uniform float daylight;
+uniform float ambient;
 varying vec3 light;
 varying vec2 uv;
 varying float visibility;
@@ -40,24 +42,24 @@ void main() {
     vec3 sun = curve(light.g) * mix(vec3(%f, %f, %f), vec3(1.0), daylight);
     vec3 torch = curve(light.r) * vec3(%f, %f, %f);
     vec3 total = 1.0 - (1.0 - sun) * (1.0 - torch);
-    color.rgb *= (total * %f + %f) * light.b;
+    color.rgb *= (total * (1.0 - ambient) + ambient) * light.b;
     gl_FragColor = vec4(mix(gl_Fog.color.rgb, color.rgb, visibility), color.a);
 }
-''' % (MOON_COLOR + TORCH_COLOR + (1 - AMBIENT, AMBIENT))
+''' % (MOON_COLOR + TORCH_COLOR)
 
 _program = None
-_daylight_location = None
+_locations = {}
 
 
 def _curve(level):
     return level / (2.5 - 1.5 * level)
 
 
-def brightness(block, sky, daylight):
+def brightness(block, sky, daylight, ambient=AMBIENT):
     """Same formula as the shader, as one number, for mobs and items."""
     sun = _curve(sky / 15.0) * (sum(MOON_COLOR) / 3 * (1 - daylight) + daylight)
     torch = _curve(block / 15.0) * sum(TORCH_COLOR) / 3
-    return (1 - (1 - sun) * (1 - torch)) * (1 - AMBIENT) + AMBIENT
+    return (1 - (1 - sun) * (1 - torch)) * (1 - ambient) + ambient
 
 
 def _check(get_status, get_log, handle, status):
@@ -83,14 +85,16 @@ def _build():
     return program
 
 
-def begin(daylight):
+def begin(daylight, ambient=AMBIENT):
     """Use the world shader. The atlas is read from texture unit 0."""
-    global _program, _daylight_location
+    global _program
     if _program is None:
         _program = _build()
-        _daylight_location = glGetUniformLocation(_program, create_string_buffer(b'daylight'))
+        for name in (b'daylight', b'ambient'):
+            _locations[name] = glGetUniformLocation(_program, create_string_buffer(name))
     glUseProgram(_program)
-    glUniform1f(_daylight_location, daylight)
+    glUniform1f(_locations[b'daylight'], daylight)
+    glUniform1f(_locations[b'ambient'], ambient)
 
 
 def end():
