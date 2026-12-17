@@ -66,6 +66,7 @@ PANORAMA_RADIUS = 2
 
 # How far the player can hit.
 MOB_REACH = 4.0
+ATTACK_DELAY = 0.25
 # How far blocks can be reached in survival and creative.
 REACH, CREATIVE_REACH = 4.5, 5.0
 # Seconds between blocks placed, or broken in creative, while holding a button.
@@ -852,7 +853,8 @@ class Window(pyglet.window.Window):
             self.air = 0.0
             self.damage_player(2, ignore_cooldown=True)
 
-    def damage_player(self, amount, ignore_cooldown=False):
+    def damage_player(self, amount, ignore_cooldown=False, source=None):
+        """Hurt the player, pushing them away from ``source`` if given."""
         if self.is_creative or amount <= 0:
             return
         if not ignore_cooldown and self.hurt_cooldown > 0:
@@ -861,7 +863,14 @@ class Window(pyglet.window.Window):
         defense = 0
         damage = max(1, int(math.ceil(amount * (1.0 - min(0.8, defense * 0.04)))))
         self.health = max(0, self.health - damage)
-        self.hurt_cooldown = 0.4
+        self.hurt_cooldown = 0.5
+        if source is not None and not self.flying:
+            dx, dz = self.position[0] - source[0], self.position[2] - source[2]
+            away = max(0.1, math.hypot(dx, dz))
+            self.velocity[0] += dx / away * 5.0
+            self.velocity[2] += dz / away * 5.0
+            if self.on_ground:
+                self.dy, self.on_ground = 4.0, False
         self.sleeping = None
         if self.health <= 0:
             self._respawn()
@@ -956,7 +965,8 @@ class Window(pyglet.window.Window):
         if self.is_survival and self.attack_cooldown > 0:
             return
         held = self.held_stack
-        damage = 1
+        # Fists hit twice as hard as in Minecraft.
+        damage = 2
         if items.is_tool(held):
             kind = items.tool_kind(held)
             mat = items.tool_material(held)
@@ -966,10 +976,23 @@ class Window(pyglet.window.Window):
             elif kind == items.AXE:
                 damage = max(2, base - 1)
             else:
-                damage = max(1, base - 2)
+                damage = max(2, base - 2)
             self._wear_held()
-        self.attack_cooldown = 0.35
-        self.mobs.hurt(mob, damage, self.position)
+        self.attack_cooldown = ATTACK_DELAY
+        critical = self.dy < 0 and not self.on_ground and not self.flying and not self.fluids.depth(self.position)[0]
+        if critical:
+            # Hitting while falling hurts more.
+            damage += (damage + 1) // 2
+            self.puff(mob['pos'], 1.2, size=0.12, count=8)
+        self.mobs.hurt(mob, damage, self.position, push=1.5 if self.sprinting else 1.0)
+        self.sprinting = False
+
+    def puff(self, position, height, size=0.25, count=5):
+        """Show a bit of smoke, as where a mob dies."""
+        x, y, z = position
+        self.explosions.append({'age': 0.0, 'puffs': [
+            (x + random.uniform(-0.4, 0.4), y + random.uniform(0.1, height), z + random.uniform(-0.4, 0.4),
+             random.uniform(0.6, 1.2) * size, random.uniform(0.8, 1.0)) for _ in range(count)]})
 
     def on_mouse_press(self, x, y, button, modifiers):
         if self.menu_screen is not None:
@@ -1949,7 +1972,7 @@ class Window(pyglet.window.Window):
 
     def _draw_mobs(self):
         ahead = self.get_sight_vector()
-        for mob in self.mobs.all:
+        for mob in self.mobs.all + self.mobs.dying:
             x, y, z = mob['pos']
             offset = [a - b for a, b in zip(mob['pos'], self.eye_position)]
             # Skip the ones behind the camera or lost in the fog.

@@ -64,6 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Shift click, number keys and `Q` in every inventory window.
 
 ### Changed
+- Mobs move less stiffly: they turn and speed up gradually, look at the player or around, and fall over when they die.
+- Easier fights: hits throw mobs back, fists do 2 points of damage, and hitting while falling or sprinting does more. Monsters push the player too.
 - Controls like Minecraft's: sprint with a double tap of `W` or `Ctrl`, fly with a double tap of `Space`, and hold the buttons to keep placing, breaking or eating. `Tab`, `F5` and `V` are gone; the world is still saved with `Esc`.
 - Minecraft's walking, sprinting, flying and falling speeds, with some inertia, and its reach and field of view.
 - Dropped items fall, slide and are carried by water.

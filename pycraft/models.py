@@ -184,8 +184,11 @@ def draw(gui, mob, light):
     # Few different brightnesses, so that their lists can be reused.
     light = math.ceil(light * 24) / 24.0
     tint = (light, light * 0.45, light * 0.45) if mob.get('hurt', 0) > 0 else (light,) * 3
-    step = math.sin(mob.get('walk', 0.0) * 4) * 35 * mob.get('stride', 1.0)
+    # Legs swing with the distance walked, so fast ones don't slide.
+    step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0)
     kind = mob['kind']
+    sway = math.sin(mob.get('age', 0.0) * 1.5) * 3
+    bite = math.sin(min(1.0, mob.get('bite', 0.0) / 0.3) * math.pi)
     # A creeper about to explode swells and flashes.
     swell = mob.get('swell', 0.0)
     flashes = int(swell * 8) % 2 == 1
@@ -194,6 +197,9 @@ def draw(gui, mob, light):
     glPushMatrix()
     glTranslatef(*mob['pos'])
     glRotatef(mob['yaw'], 0, 1, 0)
+    if 'dying' in mob:
+        # It falls on its side.
+        glRotatef(90 * min(1.0, math.sqrt(mob['dying'] * 2.5)), 0, 0, 1)
     glScalef(1 + swell * 0.15, 1 + swell * 0.05, 1 + swell * 0.15)
     glTranslatef(0, 24 * PIXEL, 0)
     for layer_index, layer in enumerate(MODELS[kind]):
@@ -215,6 +221,12 @@ def draw(gui, mob, light):
             glPushMatrix()
             x, y, z = part.pivot
             glTranslatef(x * PIXEL, -y * PIXEL, -z * PIXEL)
+            if part_index == 0:
+                # The first part of every model is the head.
+                glRotatef(mob.get('head', 0.0), 0, 1, 0)
+                glRotatef(mob.get('tilt', 0.0), 1, 0, 0)
+            elif kind in ('zombie', 'skeleton') and part_index in (2, 3):
+                glRotatef(sway * (1 if part_index == 2 else -1) - bite * 45, 1, 0, 0)
             if part.swing:
                 glRotatef(step * part.swing, *part.axis)
             glCallList(_part_list(kind, layer_index, part_index, texture, color))

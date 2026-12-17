@@ -21,6 +21,20 @@ FEW_ANIMALS = 6
 FUSE_START, FUSE_STOP = 3.0, 7.0
 FUSE_SECONDS = 1.5
 CREEPER_POWER = 3.0
+# Degrees per second that mobs turn, and how far the head goes from the body.
+TURN_SPEED, HEAD_TURN = 420.0, 70.0
+# Mobs look at a player this close.
+NOTICE_DISTANCE = 8.0
+# Speed of a mob that gets hit, across and up, and what is left of it after a
+# twentieth of a second.
+PUSH_SPEED, PUSH_UP = 7.0, 5.0
+GROUND_GLIDE, AIR_GLIDE = 0.546, 0.91
+DEATH_SECONDS = 0.8
+
+
+def _turn(angle, wanted, most):
+    """Turn an angle towards another one, at most some degrees."""
+    return angle + max(-most, min(most, (wanted - angle + 180) % 360 - 180))
 
 
 class Kind(object):
@@ -66,6 +80,8 @@ class Mobs(object):
     def __init__(self, game):
         self.game = game
         self.all = []
+        # Dead ones that are still falling over.
+        self.dying = []
         # Chunks that already got their animals.
         self.populated = set()
         self.spawn_timer = 0.0
@@ -222,6 +238,15 @@ class Mobs(object):
             self.animal_timer = 0.0
             self._bring_animals()
 
+        for mob in list(self.dying):
+            mob['dying'] += dt
+            if mob['dying'] >= DEATH_SECONDS:
+                self.dying.remove(mob)
+                self.game.puff(mob['pos'], KINDS[mob['kind']].height)
+            else:
+                mob['hurt'] = 1.0
+                self._walk(mob, None, 0.0, dt)
+
         for mob in list(self.all):
             kind = KINDS[mob['kind']]
             away = self._away(mob)
@@ -231,17 +256,40 @@ class Mobs(object):
                 self.all.remove(mob)
             elif loaded and away < ACTIVE_DISTANCE:
                 mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
+                mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
+                self._look(mob, kind, dt)
                 if kind.hostile:
                     self._tick_monster(mob, kind, dt)
                 else:
                     self._tick_animal(mob, kind, dt)
+
+    def _look(self, mob, kind, dt):
+        """Turn the head to the player when near, or somewhere else now and then."""
+        x, y, z = [a - b for a, b in zip(self.game.eye_position, mob['pos'])]
+        away = math.hypot(x, z)
+        mob['look_wait'] = mob.get('look_wait', 0.0) - dt
+        if mob['look_wait'] <= 0:
+            mob['look_wait'] = random.uniform(1.5, 4.0)
+            mob['watching'] = random.random() < 0.5
+            mob['glance'] = random.uniform(-50, 50), random.uniform(-10, 25)
+        if away < NOTICE_DISTANCE and (kind.hostile or mob.get('watching')) and not mob.get('panic'):
+            turn = (math.degrees(math.atan2(x, z)) - mob['yaw'] + 180) % 360 - 180
+            tilt = -math.degrees(math.atan2(y - kind.height * 0.85, max(away, 0.1)))
+            # It doesn't look at what is behind.
+            turn = turn if abs(turn) < 120 else 0.0
+        else:
+            turn, tilt = (0.0, 0.0) if mob.get('heading') else mob['glance']
+        ease = min(1.0, dt * 8)
+        for name, wanted, most in (('head', turn, HEAD_TURN), ('tilt', tilt, 40.0)):
+            wanted = max(-most, min(most, wanted))
+            mob[name] = mob.get(name, 0.0) + (wanted - mob.get(name, 0.0)) * ease
 
     def _tick_monster(self, mob, kind, dt):
         mob['burning'] = kind.burns and self._in_sunlight(mob)
         if mob['burning']:
             mob['health'] -= dt * 2
             if mob['health'] <= 0:
-                self.all.remove(mob)
+                self._die(mob)
                 return
         if mob['kind'] == 'creeper' and self._burn_fuse(mob, dt):
             return
@@ -276,14 +324,16 @@ class Mobs(object):
         x, y, z = self.game.position
         dx, dz = x - mob['pos'][0], z - mob['pos'][2]
         distance = math.hypot(dx, dz)
-        walks = 0.1 < distance < 24
+        walks = kind.half_width + 0.5 < distance < 24
         self._walk(mob, (dx / distance, dz / distance) if walks else None, kind.speed, dt)
         mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
+        mob['bite'] = max(0.0, mob.get('bite', 0.0) - dt)
         # Not through the roof of a cave.
         if kind.damage and distance < 1.2 + kind.half_width and abs(y - PLAYER_FEET - mob['pos'][1]) < 1.8 \
                 and mob['attack_cooldown'] <= 0:
             mob['attack_cooldown'] = 1.0
-            self.game.damage_player(kind.damage)
+            mob['bite'] = 0.3
+            self.game.damage_player(kind.damage, source=mob['pos'])
 
     def _in_sunlight(self, mob):
         """Return whether daylight reaches a mob: outdoors and not in water."""
@@ -318,7 +368,7 @@ class Mobs(object):
         if heading and self._is_risky(mob, kind, heading):
             mob['heading'] = heading = None
             mob['wait'] = 0.2
-        if heading is None and mob.get('grounded') and not blocks.is_liquid(
+        if heading is None and mob.get('grounded') and math.hypot(*mob.get('pace', (0.0, 0.0))) < 0.05 and not blocks.is_liquid(
                 self.game.model.world.get(normalize(mob['pos']))):
             # Standing still: only check the ground from time to time.
             mob['stride'] = max(0.0, mob.get('stride', 0.0) - dt * 5)
@@ -363,7 +413,13 @@ class Mobs(object):
             mob['vel_y'] = max(mob['vel_y'], -2.5)
         if blocks.is_liquid(world.get(normalize((x, y + 0.4, z)))):
             mob['vel_y'] = min(mob['vel_y'] + 2 * GRAVITY * dt, 2.0)
-        dx, dz = [c * speed * dt for c in heading] if heading else (0.0, 0.0)
+        # Speed builds up and fades instead of changing at once.
+        wanted = [c * speed for c in heading] if heading else (0.0, 0.0)
+        glide = (GROUND_GLIDE if mob.get('grounded') else AIR_GLIDE) ** (dt * 20)
+        pace = [w + (v - w) * GROUND_GLIDE ** (dt * 10) for v, w in zip(mob.get('pace', (0.0, 0.0)), wanted)]
+        push = [p * glide for p in mob.get('push', (0.0, 0.0))]
+        mob['pace'], mob['push'] = pace, push
+        dx, dz = [(a + b) * dt for a, b in zip(pace, push)]
         pull = self.game.fluids.current((x, y + 0.2, z))
         dx, dz = dx + pull[0] * CURRENT_SPEED * dt, dz + pull[1] * CURRENT_SPEED * dt
         moved, wall, landed, _ = physics.walk(
@@ -381,7 +437,7 @@ class Mobs(object):
         elif moved[1] < mob['vel_y'] * dt:
             mob['vel_y'] = 0.0
         if heading:
-            mob['yaw'] = math.degrees(math.atan2(*heading))
+            mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(*heading)), TURN_SPEED * dt)
             mob['walk'] = mob.get('walk', 0.0) + speed * dt
             mob['stride'] = min(1.0, mob.get('stride', 0.0) + dt * 5)
         else:
@@ -402,8 +458,14 @@ class Mobs(object):
             return None
         return best
 
-    def hurt(self, mob, damage, source):
-        """Damage a mob and push it away from ``source``."""
+    def _die(self, mob):
+        self.all.remove(mob)
+        self.dying.append(mob)
+        mob['dying'] = 0.0
+        mob['swell'] = 0.0
+
+    def hurt(self, mob, damage, source, push=1.0):
+        """Damage a mob and throw it back, away from ``source``."""
         mob['health'] -= damage
         mob['hurt'] = 0.3
         mob['panic'] = 0.0 if KINDS[mob['kind']].hostile else 4.0
@@ -412,11 +474,15 @@ class Mobs(object):
         mob['rest'] = 0.0
         dx, dz = mob['pos'][0] - source[0], mob['pos'][2] - source[2]
         distance = max(0.1, math.hypot(dx, dz))
-        pushed = physics.move(self.game.model.world, *self.body(mob),
-                              (dx / distance * 0.4, 0, dz / distance * 0.4))
-        mob['pos'] = [p + d for p, d in zip(mob['pos'], pushed)]
+        mob['push'] = [dx / distance * PUSH_SPEED * push, dz / distance * PUSH_SPEED * push]
+        mob['pace'] = [0.0, 0.0]
+        if mob.get('grounded'):
+            mob['vel_y'] = PUSH_UP
+            mob['grounded'] = False
+        # A hit also delays the next bite.
+        mob['attack_cooldown'] = max(mob['attack_cooldown'], 0.5)
         if mob['health'] <= 0:
-            self.all.remove(mob)
+            self._die(mob)
             for item_id, fewest, most in KINDS[mob['kind']].drops:
                 self._drop(mob, item_id, random.randint(fewest, most))
             if mob['kind'] == 'sheep' and not mob.get('sheared'):
