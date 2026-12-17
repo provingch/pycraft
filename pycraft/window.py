@@ -52,6 +52,11 @@ MOB_HEIGHT = 1.8
 # Blocks per second on a ladder.
 CLIMBING_SPEED = 3.0
 
+# Falling asleep and waking up take a moment, with the screen dark in between.
+SLEEP_SECONDS = 2.0
+WAKE_SECONDS = 0.5
+MORNING = 0.02
+
 # Chunks around the player loaded before the game starts.
 START_DISTANCE = 3
 # Seconds per tick spent loading chunks while playing and on the title screen.
@@ -137,6 +142,11 @@ class Window(pyglet.window.Window):
         self.hostile_mobs = []
         self.spawn_timer = 0.0
         self.dropped_items = []
+        # Head of the bed to respawn at.
+        self.bed = None
+        # Seconds since the player lay down, or None if awake.
+        self.sleeping = None
+        self.message, self.message_timer = '', 0.0
 
         # World time (0.0 = dawn, 0.25 = noon, 0.5 = dusk, 0.75 = midnight)
         self.time_of_day = 0.25
@@ -386,6 +396,7 @@ class Window(pyglet.window.Window):
             "inventory": self.inventory,
             "selected_slot": self.selected_slot,
             "time_of_day": self.time_of_day,
+            "bed": self.bed,
         }
 
     def _load_player_state(self, save_data):
@@ -407,6 +418,9 @@ class Window(pyglet.window.Window):
         tod = player.get("time_of_day")
         if isinstance(tod, (int, float)):
             self.time_of_day = float(tod) % 1.0
+        bed = player.get("bed")
+        if isinstance(bed, list) and len(bed) == 3:
+            self.bed = tuple(int(v) for v in bed)
         inv = player.get("inventory")
         if isinstance(inv, list) and inv:
             loaded = []
@@ -515,11 +529,14 @@ class Window(pyglet.window.Window):
         m = 8
         dt = min(dt, 0.2)
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
+        self._tick_sleep(dt)
+        self.message_timer = max(0.0, self.message_timer - dt)
         renderer.apply_sky_for_time(self.time_of_day)
-        moving = any(self.strafe)
+        moving = any(self.strafe) and self.sleeping is None
         x, _, z = self.position
-        for _ in xrange(m):
-            self._update(dt / m)
+        if self.sleeping is None:
+            for _ in xrange(m):
+                self._update(dt / m)
         self._update_bob(math.hypot(self.position[0] - x, self.position[2] - z), dt)
 
         self.item_name_timer = max(0.0, self.item_name_timer - dt)
@@ -655,6 +672,7 @@ class Window(pyglet.window.Window):
         damage = max(1, int(math.ceil(amount * (1.0 - min(0.8, defense * 0.04)))))
         self.health = max(0, self.health - damage)
         self.hurt_cooldown = 0.4
+        self.sleeping = None
         if self.health <= 0:
             self._respawn()
 
@@ -666,10 +684,71 @@ class Window(pyglet.window.Window):
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
         self.starve_timer = 0.0
-        self.position = self._spawn_point()
+        self.sleeping = None
+        self.position = self._bed_spawn_point() or self._spawn_point()
         self.fall_start_y = None
         self.hostile_mobs.clear()
         self.dropped_items.clear()
+
+    # ------------------------------------------------------------------
+    # Beds
+    # ------------------------------------------------------------------
+
+    def _show_message(self, text):
+        self.message, self.message_timer = text, 3.0
+
+    def _lie_down(self, position):
+        """Sleep in the bed at ``position`` if the night and the monsters allow it."""
+        if not self._is_dark_enough_to_spawn():
+            self._show_message('You can only sleep at night')
+            return
+        for mob in self.hostile_mobs:
+            dx, dy, dz = [abs(a - b) for a, b in zip(mob['pos'], position)]
+            if dx <= 8 and dy <= 5 and dz <= 8:
+                self._show_message('You may not rest now, there are monsters nearby')
+                return
+        block_id, meta = self.model.world.state(position)
+        self.bed = position if meta & shapes.HEAD else placement.other_half(position, block_id, meta)
+        self.sleeping = 0.0
+        self.mining_pos = None
+        self.mining_progress = 0.0
+        self.sprinting = False
+
+    def _tick_sleep(self, dt):
+        if self.sleeping is None:
+            return
+        before = self.sleeping
+        self.sleeping += dt
+        if before < SLEEP_SECONDS <= self.sleeping:
+            self.time_of_day = MORNING
+        elif self.sleeping >= SLEEP_SECONDS + WAKE_SECONDS:
+            self.sleeping = None
+
+    def _bed_spawn_point(self):
+        """Return a place to stand next to the player's bed, or None."""
+        if self.bed is None:
+            return None
+        world, (x, y, z) = self.model.world, self.bed
+        for cx in (x - 2 >> 4, x + 2 >> 4):
+            for cz in (z - 2 >> 4, z + 2 >> 4):
+                self.model.load_chunk((cx, cz))
+        block_id, meta = world.state(self.bed)
+        if block_id == blocks.RED_BED:
+            foot = placement.other_half(self.bed, block_id, meta)
+            around = [(cx + dx, y, cz + dz) for cx, _, cz in (foot, self.bed)
+                      for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+            # Next to the bed, or else on top of it.
+            beside = [cell for cell in around if cell not in (foot, self.bed)
+                      and shapes.collision_at(world, (cell[0], y - 1, cell[2]))]
+            for cell in beside + [foot, self.bed]:
+                height = 9 / 16.0 if cell in (foot, self.bed) else 0.0
+                spot = (cell[0], y - 0.5 + height + PLAYER_FEET, cell[2])
+                body = physics.body(spot, PLAYER_HALF_WIDTH, PLAYER_FEET, PLAYER_HEAD)
+                if physics.is_free(world, *body) and not blocks.is_liquid(world.get(cell)):
+                    return spot
+        self.bed = None
+        self._show_message('Your home bed was missing or obstructed')
+        return None
 
     def _body(self):
         """Return the corners of the space the player takes up."""
@@ -763,6 +842,9 @@ class Window(pyglet.window.Window):
             self.inventory_ui.handle_click(*self.gui.to_gui(x, y), button)
             return
 
+        if self.sleeping is not None:
+            return
+
         self.mouse_buttons.add(button)
 
         if not self.exclusive:
@@ -788,6 +870,9 @@ class Window(pyglet.window.Window):
                     above = [self.model.world.get((cx, cy + 1, cz)) for cx, cy, cz in cells]
                     if not any(bid is not None and blocks.is_opaque(bid) for bid in above):
                         self._toggle_inventory(chest=cells)
+                    return
+                if target == blocks.RED_BED:
+                    self._lie_down(block)
                     return
                 if placement.toggle(self.model, block, self._facing()):
                     return
@@ -1091,6 +1176,10 @@ class Window(pyglet.window.Window):
     def on_key_press(self, symbol, modifiers):
         if self.menu_screen is not None:
             self.menu_screen.key(symbol)
+            return
+        if self.sleeping is not None and symbol not in (key.W, key.A, key.S, key.D):
+            if symbol == key.ESCAPE:
+                self.sleeping = None
             return
         if symbol == key.ESCAPE:
             if self.inventory_ui.open:
@@ -1549,10 +1638,17 @@ class Window(pyglet.window.Window):
         )
         if self.mining_pos is not None and self._crack_texture() is None:
             self.hud.draw_mining_bar(self.mining_progress)
+        if self.message_timer > 0:
+            self.hud.draw_message(self.message)
         if self.show_debug:
             self.hud.draw_debug(self._debug_lines())
         if self.save_error:
             self.hud.draw_warning('Save failed: %s' % self.save_error)
+        if self.sleeping is not None:
+            # Falling asleep darkens the screen; waking up clears it.
+            dark = min(self.sleeping / SLEEP_SECONDS, (SLEEP_SECONDS + WAKE_SECONDS - self.sleeping) / WAKE_SECONDS)
+            color = (0, 0, 0, int(255 * max(0.0, min(1.0, dark))))
+            self.gui.rect(0, 0, self.gui.width, self.gui.height, color)
 
     def _debug_lines(self):
         x, y, z = self.position

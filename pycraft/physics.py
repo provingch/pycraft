@@ -5,7 +5,7 @@ import math
 from .shapes import collision_at
 
 # Height climbed without jumping.
-STEP = 0.5
+STEP = 0.6
 
 _TINY = 1e-6
 

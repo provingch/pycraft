@@ -24,6 +24,8 @@ FULL = (0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
 OPEN = 4
 UPPER = 8
 RIGHT_HINGE = 16
+# The half of a bed with the pillow.
+HEAD = 4
 
 # Shade of each side, in the order of FACES.
 SIDE_SHADE = (1.0, 0.55, 0.8, 0.8, 0.7, 0.7)
@@ -143,6 +145,8 @@ def parts(block_id, meta, links):
         return [rotate(_px(0, 0, 0, 16, 16, 3), turns)]
     if shape == 'trapdoor':
         return [rotate(_px(0, 0, 13, 16, 16, 16), meta) if meta & OPEN else _px(0, 0, 0, 16, 3, 16)]
+    if shape == 'bed':
+        return [_px(0, 0, 0, 16, 9, 16)]
     if shape == 'chest':
         partner = chest_partner(meta, links)
         box = _px(1, 0, 1, 15, 14, 15)
@@ -181,6 +185,44 @@ def _chest_faces(meta, links):
     return [face.rotated(meta) for face in result]
 
 
+# Boxes of a bed whose head points north, in pixels, with the texture and
+# region (left, top, right, bottom) of each side, in the order of FACES.
+_BED_FOOT = (
+    ((0, 3, 0, 16, 9, 16), {
+        0: ('red_bed_foot_up', 0, 0, 16, 16), 1: ('bed_down', 0, 0, 16, 16),
+        2: ('red_bed_foot_west', 0, 7, 16, 13), 3: ('red_bed_foot_east', 0, 7, 16, 13),
+        4: ('red_bed_foot_south', 0, 7, 16, 13)}),
+    ((0, 0, 13, 3, 3, 16), {
+        1: ('red_bed_foot_west', 7, 13, 10, 16), 2: ('red_bed_foot_west', 13, 13, 16, 16),
+        3: ('red_bed_foot_south', 3, 13, 6, 16), 4: ('red_bed_foot_south', 0, 13, 3, 16),
+        5: ('red_bed_foot_west', 10, 13, 13, 16)}),
+    ((13, 0, 13, 16, 3, 16), {
+        1: ('red_bed_foot_east', 6, 13, 9, 16), 2: ('red_bed_foot_south', 10, 13, 13, 16),
+        3: ('red_bed_foot_east', 0, 13, 3, 16), 4: ('red_bed_foot_south', 13, 13, 16, 16),
+        5: ('red_bed_foot_east', 3, 13, 6, 16)}),
+)
+_BED_HEAD = (
+    ((0, 3, 0, 16, 9, 16), {
+        0: ('red_bed_head_up', 0, 0, 16, 16), 1: ('bed_down', 0, 0, 16, 16),
+        2: ('red_bed_head_west', 0, 7, 16, 13), 3: ('red_bed_head_east', 0, 7, 16, 13),
+        5: ('bed_head_north', 0, 7, 16, 13)}),
+    ((0, 0, 0, 3, 3, 3), {
+        1: ('red_bed_head_west', 6, 13, 9, 16), 2: ('red_bed_head_west', 0, 13, 3, 16),
+        3: ('bed_head_north', 10, 13, 13, 16), 4: ('red_bed_head_west', 3, 13, 6, 16),
+        5: ('bed_head_north', 13, 13, 16, 16)}),
+    ((13, 0, 0, 16, 3, 3), {
+        1: ('red_bed_head_east', 7, 13, 10, 16), 2: ('bed_head_north', 3, 13, 6, 16),
+        3: ('red_bed_head_east', 13, 13, 16, 16), 4: ('red_bed_head_east', 10, 13, 13, 16),
+        5: ('bed_head_north', 0, 13, 3, 16)}),
+)
+
+
+def _bed_faces(meta):
+    return [Face(_corners(_px(*box), side), slot(texture[0]), _px(*texture[1:]), side).rotated(meta)
+            for box, sides in (_BED_HEAD if meta & HEAD else _BED_FOOT)
+            for side, texture in sides.items()]
+
+
 def _linked(links):
     return [turn for turn in range(4) if links >> turn & 1]
 
@@ -191,6 +233,8 @@ def faces(block_id, meta=0, links=0):
     spec = blocks.BLOCKS[block_id].get('tex_spec')
     if shape == 'door':
         return _door_faces(meta, spec)
+    if shape == 'bed':
+        return _bed_faces(meta)
     if shape == 'chest':
         return _chest_faces(meta, links)
     if shape == 'ladder':
@@ -375,6 +419,14 @@ def item_faces(block_id):
         spec = blocks.BLOCKS[block_id]['tex_spec']
         boxes = (6, 0, 0, 10, 16, 4), (7, 13, 4, 9, 15, 12), (7, 5, 4, 9, 7, 12), (6, 0, 12, 10, 16, 16)
         return tuple(face for box in boxes for face in _box_faces(_px(*box), spec))
+    if shape == 'bed':
+        # Both halves, made smaller to fit.
+        result = []
+        for half, shift in ((HEAD, 0), (0, 1)):
+            for face in _bed_faces(half):
+                corners = tuple((0.2 + 0.6 * x, 0.15 + 0.6 * y, 0.6 * (z + shift) - 0.1) for x, y, z in face.corners)
+                result.append(Face(corners, face.tile, face.region, face.side))
+        return tuple(result)
     if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest'):
         return tuple(faces(block_id))
     return None

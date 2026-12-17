@@ -279,7 +279,7 @@ def max_stack_size(stack):
         return 1
     item = ITEMS.get(stack.get("id"), {})
     if stack.get("kind") == KIND_BLOCK:
-        return 64
+        return 1 if stack.get("id") == blocks.RED_BED else 64
     if not item.get("stackable", True):
         return 1
     return int(item.get("max_stack", 64))

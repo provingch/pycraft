@@ -4,7 +4,8 @@ A voxel/Minecraft-like game built with Python, pyglet 1.x and numpy.
 
 Features:
 - Infinite procedural terrain with biomes, ores, water and trees
-- Creative and survival modes, crafting, furnaces, tools and hostile mobs
+- Creative and survival modes, crafting, furnaces, chests, tools and hostile mobs
+- Doors, stairs, slabs, fences, ladders and beds that keep their orientation
 - Minecraft 1.0-style title screen, world list, options and inventory
 - Textures, font and GUI read from your own Minecraft jar (none are shipped)
 - Several saved worlds, each with its own seed
@@ -44,7 +45,9 @@ to use. You can also set it in `.pycraft_config.json`:
 - `V`: unlock/lock mouse
 - `Esc`: pause menu
 - Left click: break block
-- Right click: place block, eat, or use a crafting table/furnace
+- Right click: place block, eat, open doors and gates, sleep in a bed, or use a
+  crafting table, furnace or chest
+- Walk into a ladder to climb it
 
 ## Project layout
 
@@ -69,7 +72,7 @@ pycraft/
   gui.py           2D drawing: font, sprites, buttons and item icons
   entities.py      Mobs, dropped items and the player's hand
   hud.py           Crosshair, hotbar, health and hunger
-  inventory_ui.py  Inventory, crafting, furnace and creative screens
+  inventory_ui.py  Inventory, crafting, furnace, chest and creative screens
   menu.py          Title, world, options and pause screens
   items.py         Items and tools
   recipes.py       Crafting, smelting and fuel tables
@@ -83,10 +86,10 @@ texture.png        Fallback texture atlas (4x4 layout)
 
 ## Adding blocks
 
-The world stores block IDs, not texture tuples. Add a block in `pycraft/blocks.py`:
+The world stores a block ID (up to 255) and a state byte per cell, not textures. Add a block in `pycraft/blocks.py`:
 
 ```python
-MARBLE = 90
+MARBLE = 192
 
 register_block(
     MARBLE,

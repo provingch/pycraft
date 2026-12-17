@@ -69,6 +69,10 @@ class HUD(object):
         for i, line in enumerate(lines):
             self.gui.text(line, 2, self.gui.height - 10 - i * 10)
 
+    def draw_message(self, text):
+        """Show a short notice above the hotbar."""
+        self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2, 72, WHITE, 'center')
+
     def draw_warning(self, text):
         self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2,
                       self.gui.height - 22, RED, 'center')

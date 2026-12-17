@@ -122,6 +122,7 @@ OAK_DOOR = 187
 OAK_TRAPDOOR = 188
 LADDER = 189
 CHEST = 190
+RED_BED = 191
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -275,6 +276,8 @@ _def(OAK_TRAPDOOR, "Oak Trapdoor", (slot("oak_trapdoor"),) * 3, transparent=True
 _def(LADDER, "Ladder", (slot("ladder"),) * 3, transparent=True, hardness=0.4, shape="ladder")
 _def(CHEST, "Chest", (slot("chest_top"), slot("chest_top"), slot("chest_side"), slot("chest_front")),
      transparent=True, hardness=2.5, shape="chest")
+_def(RED_BED, "Red Bed", (slot("red_bed_foot_up"), slot("bed_down"), slot("red_bed_foot_east")),
+     transparent=True, hardness=0.2, shape="bed")
 
 # Mining defaults (simplified Minecraft 1.0-like rules).
 _PICKAXE_BLOCKS = {

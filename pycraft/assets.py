@@ -153,6 +153,9 @@ CHEST_TILES = {
     'chest_top_right': ('normal_left', [(0, 1, 29, 0, 15, 14)]),
 }
 EXTRA_TEXTURES.update((name, (['oak_planks', 'planks_oak', 'planks', 'wood'], None)) for name in CHEST_TILES)
+EXTRA_TEXTURES.update((name, (['red_wool', 'wool_colored_red'], None)) for name in (
+    'red_bed_head_up', 'red_bed_head_east', 'red_bed_head_west', 'bed_head_north', 'red_bed_foot_up',
+    'red_bed_foot_east', 'red_bed_foot_west', 'red_bed_foot_south', 'bed_down'))
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)

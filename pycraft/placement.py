@@ -40,6 +40,8 @@ def plan(world, block_id, target, previous, turn):
         return None
     if blocks.shape(block_id) == 'door':
         return _door(world, block_id, position, turn)
+    if blocks.shape(block_id) == 'bed':
+        return _bed(world, block_id, position, turn)
     if blocks.shape(block_id) == 'chest':
         return _chest(world, block_id, position, turn)
     meta = _meta(world, block_id, position, side, turn)
@@ -91,6 +93,15 @@ def _door(world, block_id, position, turn):
     return [(position, block_id, turn), (above, block_id, turn | shapes.UPPER)]
 
 
+def _bed(world, block_id, position, turn):
+    # The foot goes next to the player and the head beyond it.
+    head = _step(position, shapes.offset(turn))
+    if not (_is_free(world, head) and _is_wall(world, _step(position, (0, -1, 0)))
+            and _is_wall(world, _step(head, (0, -1, 0)))):
+        return None
+    return [(position, block_id, turn), (head, block_id, turn | shapes.HEAD)]
+
+
 def _chest(world, block_id, position, turn):
     beside = [t for t in range(4) if world.get(_step(position, shapes.offset(t))) == block_id]
     if not beside:
@@ -120,6 +131,8 @@ def other_half(position, block_id, meta):
     """Return the cell with the rest of a two-part block, or None."""
     if blocks.shape(block_id) == 'door':
         return _step(position, (0, -1 if meta & shapes.UPPER else 1, 0))
+    if blocks.shape(block_id) == 'bed':
+        return _step(position, shapes.offset(meta), -1 if meta & shapes.HEAD else 1)
     return None
 
 

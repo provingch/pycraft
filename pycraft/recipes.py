@@ -56,6 +56,8 @@ SHAPED += [
     (('PPP', 'PPP'), {'P': PLANKS}, b.OAK_TRAPDOOR, 2),
     (('S S', 'SSS', 'S S'), {'S': i.STICK}, b.LADDER, 3),
     (('PPP', 'P P', 'PPP'), {'P': PLANKS}, b.CHEST, 1),
+    (('WWW', 'PPP'), {'W': (b.WHITE_WOOL,) + tuple(range(b.ORANGE_WOOL, b.BLACK_WOOL + 1)), 'P': PLANKS},
+     b.RED_BED, 1),
 ]
 
 # Ingots and gems <-> storage blocks.
