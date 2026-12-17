@@ -28,21 +28,24 @@ class Menu(object):
         y0 = (height - MENU_HEIGHT) // 2
         cx = x0 + (MENU_WIDTH - BUTTON_WIDTH) // 2
         ys = [
-            y0 + MENU_HEIGHT - 105,
-            y0 + MENU_HEIGHT - 166,
-            y0 + MENU_HEIGHT - 227,
-            y0 + MENU_HEIGHT - 288,
-            y0 + MENU_HEIGHT - 349,
+            y0 + MENU_HEIGHT - 90,
+            y0 + MENU_HEIGHT - 145,
+            y0 + MENU_HEIGHT - 200,
+            y0 + MENU_HEIGHT - 255,
+            y0 + MENU_HEIGHT - 310,
+            y0 + MENU_HEIGHT - 365,
         ]
         labels = [
             'Resume',
+            'Mode: %s' % state.get('mode', 'creative').title(),
             'Distance: %d' % state['distance'],
             'Sprint: %s' % ('ON' if state['sprinting'] else 'OFF'),
             'Block: %s' % state['block_name'],
-            'Quit',
+            'Save & Quit',
         ]
         actions = [
             self.callbacks['resume'],
+            self.callbacks.get('mode', self.callbacks['resume']),
             self.callbacks['distance'],
             self.callbacks['sprint'],
             self.callbacks['block'],

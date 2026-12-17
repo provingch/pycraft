@@ -35,6 +35,37 @@ def apply_fog_for_render_distance(pad):
     glFogf(GL_FOG_END, far)
 
 
+def _sky_color_for_time(time_of_day):
+    # 0=dawn, 0.25=noon, 0.5=dusk, 0.75=midnight
+    t = time_of_day % 1.0
+    # daylight factor: 1 at noon, 0 at midnight
+    daylight = max(0.0, math.cos((t - 0.25) * math.pi * 2.0))
+    # smooth
+    daylight = daylight * daylight
+    day = (0.5, 0.69, 1.0)
+    night = (0.01, 0.01, 0.05)
+    dusk = (0.8, 0.45, 0.25)
+    # blend dusk near sunrise/sunset
+    dusk_factor = max(0.0, 1.0 - abs(daylight - 0.25) * 4.0) * (1.0 - abs(t - 0.75) * 2.0)
+    dusk_factor = max(0.0, min(1.0, dusk_factor))
+    r = night[0] + (day[0] - night[0]) * daylight
+    g = night[1] + (day[1] - night[1]) * daylight
+    b = night[2] + (day[2] - night[2]) * daylight
+    # add dusk tint
+    dawn_dusk = max(0.0, 1.0 - abs(t - 0.0) * 8.0) + max(0.0, 1.0 - abs(t - 0.5) * 8.0)
+    dawn_dusk = max(0.0, min(1.0, dawn_dusk)) * 0.6
+    r = r + (dusk[0] - r) * dawn_dusk
+    g = g + (dusk[1] - g) * dawn_dusk
+    b = b + (dusk[2] - b) * dawn_dusk
+    return r, g, b
+
+
+def apply_sky_for_time(time_of_day):
+    r, g, b = _sky_color_for_time(time_of_day)
+    glClearColor(r, g, b, 1)
+    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
+
+
 def far_plane(pad):
     """Camera far plane for a given render distance."""
     return pad * SECTOR_SIZE + SECTOR_SIZE * 2
@@ -91,35 +122,70 @@ def set_3d(width, height, rotation, position, pad,
         glTranslatef(0, bob_y, 0)
 
 
-def draw_hand(bob_amount, bob_phase):
-    """Draw a simple first-person hand with a swing animation."""
+def draw_hand(bob_amount, bob_phase, held_kind=None):
+    """Draw a simple first-person hand/held item with a swing animation."""
     bob = math.sin(bob_phase) * 0.02 * bob_amount
     swing = math.sin(bob_phase * 1.5) * 0.04 * bob_amount
     glPushMatrix()
     glLoadIdentity()
     glTranslatef(0.55, -0.55 + bob, -0.85)
     glRotatef(-25 + swing * 40, 1, 0, 0)
-    glColor3d(0.86, 0.65, 0.45)
-    pyglet.graphics.draw(
-        24,
-        GL_QUADS,
-        (
-            "v3f/static",
+
+    if held_kind == 'block':
+        # Simple held block cube.
+        glColor3d(0.75, 0.75, 0.75)
+        s = 0.18
+        pyglet.graphics.draw(24, GL_QUADS, ('v3f/static', (
+            -s, s, 0, s, s, 0, s, -s, 0, -s, -s, 0,
+            -s, s, -s*2, -s, -s, -s*2, s, -s, -s*2, s, s, -s*2,
+            -s, s, 0, -s, s, -s*2, -s, -s, -s*2, -s, -s, 0,
+            s, -s, 0, s, -s, -s*2, s, s, -s*2, s, s, 0,
+            -s, s, 0, s, s, 0, s, s, -s*2, -s, s, -s*2,
+            -s, -s, -s*2, s, -s, -s*2, s, -s, 0, -s, -s, 0,
+        )))
+    elif held_kind == 'tool':
+        # Simple tool handle + head.
+        glColor3d(0.45, 0.28, 0.12)
+        pyglet.graphics.draw(24, GL_QUADS, ('v3f/static', (
+            -0.05, 0.35, 0, 0.05, 0.35, 0, 0.05, -0.25, 0, -0.05, -0.25, 0,
+            -0.05, 0.35, -0.06, -0.05, -0.25, -0.06, 0.05, -0.25, -0.06, 0.05, 0.35, -0.06,
+            -0.05, 0.35, 0, -0.05, 0.35, -0.06, -0.05, -0.25, -0.06, -0.05, -0.25, 0,
+            0.05, -0.25, 0, 0.05, -0.25, -0.06, 0.05, 0.35, -0.06, 0.05, 0.35, 0,
+            -0.05, 0.35, 0, 0.05, 0.35, 0, 0.05, 0.35, -0.06, -0.05, 0.35, -0.06,
+            -0.05, -0.25, -0.06, 0.05, -0.25, -0.06, 0.05, -0.25, 0, -0.05, -0.25, 0,
+        )))
+        glColor3d(0.7, 0.7, 0.75)
+        pyglet.graphics.draw(24, GL_QUADS, ('v3f/static', (
+            -0.16, 0.45, 0, 0.16, 0.45, 0, 0.16, 0.25, 0, -0.16, 0.25, 0,
+            -0.16, 0.45, -0.06, -0.16, 0.25, -0.06, 0.16, 0.25, -0.06, 0.16, 0.45, -0.06,
+            -0.16, 0.45, 0, -0.16, 0.45, -0.06, -0.16, 0.25, -0.06, -0.16, 0.25, 0,
+            0.16, 0.25, 0, 0.16, 0.25, -0.06, 0.16, 0.45, -0.06, 0.16, 0.45, 0,
+            -0.16, 0.45, 0, 0.16, 0.45, 0, 0.16, 0.45, -0.06, -0.16, 0.45, -0.06,
+            -0.16, 0.25, -0.06, 0.16, 0.25, -0.06, 0.16, 0.25, 0, -0.16, 0.25, 0,
+        )))
+    else:
+        # Empty hand.
+        glColor3d(0.86, 0.65, 0.45)
+        pyglet.graphics.draw(
+            24,
+            GL_QUADS,
             (
-                -0.12, 0.30, 0, 0.12, 0.30, 0, 0.12, -0.30, 0, -0.12, -0.30, 0,
-                -0.12, 0.30, -0.12, -0.12, -0.30, -0.12,
-                0.12, -0.30, -0.12, 0.12, 0.30, -0.12,
-                -0.12, 0.30, 0, -0.12, 0.30, -0.12,
-                -0.12, -0.30, -0.12, -0.12, -0.30, 0,
-                0.12, -0.30, 0, 0.12, -0.30, -0.12,
-                0.12, 0.30, -0.12, 0.12, 0.30, 0,
-                -0.12, 0.30, 0, 0.12, 0.30, 0,
-                0.12, 0.30, -0.12, -0.12, 0.30, -0.12,
-                -0.12, -0.30, -0.12, 0.12, -0.30, -0.12,
-                0.12, -0.30, 0, -0.12, -0.30, 0,
+                "v3f/static",
+                (
+                    -0.12, 0.30, 0, 0.12, 0.30, 0, 0.12, -0.30, 0, -0.12, -0.30, 0,
+                    -0.12, 0.30, -0.12, -0.12, -0.30, -0.12,
+                    0.12, -0.30, -0.12, 0.12, 0.30, -0.12,
+                    -0.12, 0.30, 0, -0.12, 0.30, -0.12,
+                    -0.12, -0.30, -0.12, -0.12, -0.30, 0,
+                    0.12, -0.30, 0, 0.12, -0.30, -0.12,
+                    0.12, 0.30, -0.12, 0.12, 0.30, 0,
+                    -0.12, 0.30, 0, 0.12, 0.30, 0,
+                    0.12, 0.30, -0.12, -0.12, 0.30, -0.12,
+                    -0.12, -0.30, -0.12, 0.12, -0.30, -0.12,
+                    0.12, -0.30, 0, -0.12, -0.30, 0,
+                ),
             ),
-        ),
-    )
+        )
     glPopMatrix()
     glColor3d(1, 1, 1)
 

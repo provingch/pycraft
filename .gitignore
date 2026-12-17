@@ -5,3 +5,5 @@ venv/
 *.log
 .pycraft_config.json
 .texture_cache/
+saves/
+
