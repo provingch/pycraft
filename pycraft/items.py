@@ -18,6 +18,7 @@ SHOVEL = "shovel"
 SWORD = "sword"
 SHEAR = "shears"
 HOE = "hoe"
+ARMOR = "armor"
 
 # Materials (level, speed, durability)
 MATERIALS = {
@@ -281,6 +282,35 @@ _tool(GOLDEN_HOE, "Golden Hoe", HOE, "gold")
 _tool(DIAMOND_HOE, "Diamond Hoe", HOE, "diamond")
 
 
+# Armor: the four pieces in the order they are worn, with the IDs of each
+# material following one another.
+PIECES = ("Helmet", "Chestplate", "Leggings", "Boots")
+LEATHER_ARMOR, GOLDEN_ARMOR, CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR = range(1028, 1048, 4)
+for _first, _material, _defense, _strength in (
+        (LEATHER_ARMOR, "Leather", (1, 3, 2, 1), 5), (GOLDEN_ARMOR, "Golden", (2, 5, 3, 1), 7),
+        (CHAINMAIL_ARMOR, "Chainmail", (2, 5, 4, 1), 15), (IRON_ARMOR, "Iron", (2, 6, 5, 2), 15),
+        (DIAMOND_ARMOR, "Diamond", (3, 8, 6, 3), 33)):
+    for _slot, _piece in enumerate(PIECES):
+        _tool(_first + _slot, "%s %s" % (_material, _piece), ARMOR, _material.lower())
+        ITEMS[_first + _slot].update(slot=_slot, defense=_defense[_slot],
+                                     durability=(11, 16, 15, 13)[_slot] * _strength)
+
+
+def armor_slot(stack):
+    """Return where a piece of armor is worn, from 0 (head) to 3 (feet), or None."""
+    return ITEMS[stack["id"]]["slot"] if tool_kind(stack) == ARMOR else None
+
+
+def defense(stack):
+    """Return the armor points of a stack."""
+    return ITEMS[stack["id"]].get("defense", 0) if is_tool(stack) else 0
+
+
+def is_worn_by_use(stack):
+    """Return whether digging and hitting wears out a stack."""
+    return is_tool(stack) and tool_kind(stack) != ARMOR
+
+
 def make_stack(item_id, count=1, kind=None):
     if kind is None:
         if item_id in blocks.BLOCKS:
@@ -296,7 +326,8 @@ def make_stack(item_id, count=1, kind=None):
 def max_durability(stack):
     if not is_tool(stack):
         return 0
-    return MATERIALS.get(tool_material(stack), MATERIALS["hand"])["durability"]
+    own = ITEMS.get(stack["id"], {}).get("durability")
+    return own or MATERIALS.get(tool_material(stack), MATERIALS["hand"])["durability"]
 
 
 def stack_name(stack):

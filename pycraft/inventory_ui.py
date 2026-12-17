@@ -91,6 +91,9 @@ class InventoryUI(object):
             for i in range(size * size):
                 self._add(cx + i % size * SLOT, cy + i // size * SLOT, ('craft', i))
             self._add(result[0], result[1], ('result', 0))
+            if size == 2:
+                for i in range(4):
+                    self._add(8, 8 + i * SLOT, ('armor', i))
 
     def _add(self, left, top, payload):
         height = SCREENS[self.screen][2]
@@ -137,7 +140,7 @@ class InventoryUI(object):
             return state['craft_result']
         if kind == 'furnace':
             return (state['furnace'] or {}).get(value)
-        slots = state[{'inv': 'inventory', 'craft': 'craft_grid', 'chest': 'chest'}[kind]]
+        slots = state[{'inv': 'inventory', 'craft': 'craft_grid', 'chest': 'chest', 'armor': 'armor'}[kind]]
         return slots[value] if value < len(slots) else None
 
     def draw(self, mouse_x, mouse_y):
@@ -162,13 +165,18 @@ class InventoryUI(object):
         if self.screen == 'inventory':
             gui.text('Crafting', self.x + 97, self.y + h - 14, TITLE_COLOR, shadow=False)
             if textured:
-                self._draw_player(self.x + 35, self.y + h - 74)
+                self._draw_player(self.x + 35, self.y + h - 74, state['armor'])
         elif self.screen == 'furnace':
             self._draw_furnace(state['furnace'] or {}, h)
         elif self.screen == 'creative':
             self._draw_scrollbar(h)
 
         for x, y, payload in self._slots:
+            if payload[0] == 'armor' and not state['armor'][payload[1]]:
+                # The outline of the piece that goes here.
+                name = items.PIECES[payload[1]].lower()
+                gui.sprite('gui/sprites/container/slot/' + name, x, y) or gui.sprite(
+                    'item/empty_armor_slot_' + name, x, y)
             gui.stack(self._stack_in(payload, state), x, y)
 
         cursor = state['cursor_stack']
@@ -182,17 +190,28 @@ class InventoryUI(object):
             if stack:
                 gui.tooltip(items.stack_name(stack), mouse_x, mouse_y)
 
-    def _draw_player(self, x, y):
-        """Draw the front of the default player skin, 32x64."""
-        skin = 'entity/player/wide/steve'
-        for left, bottom, w, h, region in (
-            (4, 12, 4, 12, (44, 20, 4, 12)), (12, 12, 4, 12, (44, 20, 4, 12)),
-            (4, 0, 4, 12, (4, 20, 4, 12)), (8, 0, 4, 12, (4, 20, 4, 12)),
-            (4, 12, 8, 12, (20, 20, 8, 12)), (4, 24, 8, 8, (8, 8, 8, 8)),
-        ):
-            if region[0] == 44:
-                left = 0 if left == 4 else 12
-            self.gui.sprite(skin, x - 3 + left * 2, y + bottom * 2, w * 2, h * 2, region)
+    def _draw_player(self, x, y, armor):
+        """Draw the front of the default player skin, 32x64, with its armor."""
+        # (left, bottom, region of the texture)
+        head = ((4, 24, (8, 8, 8, 8)),)
+        arms = ((0, 12, (44, 20, 4, 12)), (12, 12, (44, 20, 4, 12)))
+        legs = ((4, 0, (4, 20, 4, 12)), (8, 0, (4, 20, 4, 12)))
+        body = ((4, 12, (20, 20, 8, 12)),)
+
+        def draw(textures, parts):
+            for left, bottom, region in parts:
+                for texture in textures:
+                    if self.gui.sprite(texture, x - 3 + left * 2, y + bottom * 2, region[2] * 2, region[3] * 2, region):
+                        break
+
+        draw(('entity/player/wide/steve',), arms + legs + body + head)
+        # Leggings go below the rest.
+        for slot, parts in ((2, body + legs), (3, legs), (1, body + arms), (0, head)):
+            if armor[slot]:
+                material = items.tool_material(armor[slot])
+                material = 'gold' if material == 'golden' else material
+                draw(('entity/equipment/humanoid%s/%s' % ('_leggings' if slot == 2 else '', material),
+                      'models/armor/%s_layer_%d' % (material, 2 if slot == 2 else 1)), parts)
 
     def _draw_furnace(self, furnace, height):
         folder = 'gui/sprites/container/furnace/'

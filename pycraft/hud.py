@@ -11,17 +11,19 @@ class HUD(object):
     def __init__(self, gui):
         self.gui = gui
 
-    def draw(self, inventory, selected, health=None, hunger=None, item_name=None, air=None):
+    def draw(self, inventory, selected, health=None, hunger=None, item_name=None, air=None, armor=0):
         """Draw the crosshair and the bars. Creative passes no health/hunger."""
         self._draw_crosshair()
         self._draw_hotbar(inventory, selected)
         if health is not None:
             self._draw_bar('heart/container', 'heart/full', 'heart/half', health, (220, 30, 30, 255), False)
             self._draw_bar('food_empty', 'food_full', 'food_half', hunger, (190, 120, 50, 255), True)
+        if health is not None and armor:
+            self._draw_bar('armor_empty', 'armor_full', 'armor_half', armor, (200, 200, 210, 255), False, 40)
         if air is not None:
             self._draw_bar('air_empty', 'air', 'air', air, (110, 170, 240, 255), True, 40)
         if item_name:
-            self.gui.text(item_name, self.gui.width / 2, 34 if health is None else 46, align='center')
+            self.gui.text(item_name, self.gui.width / 2, 34 if health is None else 56 if armor else 46, align='center')
 
     def _draw_crosshair(self):
         gui = self.gui

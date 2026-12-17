@@ -128,6 +128,8 @@ class Gui(object):
         try:
             w, h, pixels = assets._read_texture_rgba(
                 self._zip, TEXTURES + folder + '/', name + '.png', animated=False)
+            if name.startswith('leather_') and not name.endswith('_overlay') or name == 'leather':
+                pixels = self._dye_leather(folder, name, pixels)
         except Exception:
             return None
         texture = pyglet.image.ImageData(w, h, 'RGBA', bytes(pixels), pitch=w * 4).get_texture()
@@ -135,6 +137,19 @@ class Gui(object):
         for parameter in (GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER):
             glTexParameteri(texture.target, parameter, GL_NEAREST)
         return texture
+
+    def _dye_leather(self, folder, name, pixels):
+        """Color leather armor brown, except for the parts in its overlay."""
+        _, _, overlay = assets._read_texture_rgba(
+            self._zip, TEXTURES + folder + '/', name + '_overlay.png', animated=False)
+        result = bytearray(pixels)
+        for at in range(0, len(result), 4):
+            if overlay[at + 3]:
+                result[at:at + 4] = overlay[at:at + 4]
+            else:
+                for channel, dye in enumerate((160, 101, 64)):
+                    result[at + channel] = result[at + channel] * dye // 255
+        return result
 
     def sprite(self, path, x, y, w=None, h=None, region=None, color=WHITE):
         """Draw a JAR texture. ``region`` is (x, y, w, h) in texels from the top left.

@@ -31,6 +31,8 @@
   Saplings turn into trees.
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
   open doors and light TNT.
+- **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
+  puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
   the game itself.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and

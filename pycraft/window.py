@@ -205,6 +205,9 @@ class Window(pyglet.window.Window):
             items.make_stack(items.WOODEN_AXE, 1),
             items.make_stack(items.WOODEN_SHOVEL, 1),
         ])
+        # Worn from head to feet, and the damage it has not let through yet.
+        self.armor = [None] * 4
+        self.armor_left = 0
         self.selected_slot = 0
         self.item_name_timer = 0.0
         self.craft_size = 2
@@ -476,6 +479,7 @@ class Window(pyglet.window.Window):
             "health": self.health,
             "hunger": self.hunger,
             "inventory": self.inventory,
+            "armor": self.armor,
             "selected_slot": self.selected_slot,
             "time_of_day": self.time_of_day,
             "bed": self.bed,
@@ -505,20 +509,10 @@ class Window(pyglet.window.Window):
             self.bed = tuple(int(v) for v in bed)
         inv = player.get("inventory")
         if isinstance(inv, list) and inv:
-            loaded = []
-            for entry in inv:
-                if isinstance(entry, dict) and "id" in entry:
-                    stack = items.make_stack(int(entry["id"]), int(entry.get("count", 1)),
-                                             kind=entry.get("kind", items.KIND_BLOCK))
-                    if items.is_tool(stack) and "durability" in entry:
-                        stack["durability"] = int(entry["durability"])
-                    loaded.append(stack)
-                elif isinstance(entry, int) and entry in blocks.BLOCKS:
-                    loaded.append(items.make_stack(entry, 64))
-                else:
-                    loaded.append(None)
-            if loaded:
-                self.inventory = loaded
+            self.inventory = [self._load_stack(entry) for entry in inv]
+        armor = player.get("armor")
+        if isinstance(armor, list) and len(armor) == 4:
+            self.armor = [self._load_stack(entry) for entry in armor]
         slot = player.get("selected_slot")
         if isinstance(slot, int) and 0 <= slot < HOTBAR_SLOTS:
             self.selected_slot = slot
@@ -529,6 +523,18 @@ class Window(pyglet.window.Window):
                 if stack and stack.get("kind") == items.KIND_BLOCK and stack.get("id") == block:
                     self.selected_slot = i
                     break
+
+    @staticmethod
+    def _load_stack(entry):
+        if isinstance(entry, dict) and "id" in entry:
+            stack = items.make_stack(int(entry["id"]), int(entry.get("count", 1)),
+                                     kind=entry.get("kind", items.KIND_BLOCK))
+            if items.is_tool(stack) and "durability" in entry:
+                stack["durability"] = int(entry["durability"])
+            return stack
+        if isinstance(entry, int) and entry in blocks.BLOCKS:
+            return items.make_stack(entry, 64)
+        return None
 
     def save_game(self):
         # Blocks in the air are not saved: let them land first.
@@ -662,7 +668,7 @@ class Window(pyglet.window.Window):
                 if self.starve_timer >= 4.0:
                     self.starve_timer = 0.0
                     if self.health > 1:
-                        self.damage_player(1, ignore_cooldown=True)
+                        self.damage_player(1, ignore_cooldown=True, armor=False)
             elif self.hunger >= 18 and self.health < self.max_health:
                 self.regen_timer += dt
                 if self.regen_timer >= 4.0:
@@ -876,7 +882,7 @@ class Window(pyglet.window.Window):
                 fall_distance = self.fall_start_y - new_y
                 if fall_distance > 3:
                     damage = int(math.floor(fall_distance - 3))
-                    self.damage_player(damage)
+                    self.damage_player(damage, armor=False)
                     self.sounds.play('fall')
                 self.fall_start_y = None
             elif self.dy == 0 and on_ground:
@@ -923,17 +929,34 @@ class Window(pyglet.window.Window):
         self.air -= dt
         if self.air <= -1.0:
             self.air = 0.0
-            self.damage_player(2, ignore_cooldown=True)
+            self.damage_player(2, ignore_cooldown=True, armor=False)
 
-    def damage_player(self, amount, ignore_cooldown=False, source=None):
-        """Hurt the player, pushing them away from ``source`` if given."""
+    @property
+    def defense(self):
+        """Armor points of what the player wears, up to 20."""
+        return sum(items.defense(piece) for piece in self.armor if piece)
+
+    def _wear_armor(self, amount):
+        for slot, piece in enumerate(self.armor):
+            if piece and items.damage_tool(piece, max(1, int(amount) // 4)):
+                self.armor[slot] = None
+                self.sounds.play('break_tool')
+
+    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True):
+        """Hurt the player, pushing them away from ``source`` if given.
+
+        Armor doesn't help with falls, hunger or drowning.
+        """
         if self.is_creative or amount <= 0:
             return
         if not ignore_cooldown and self.hurt_cooldown > 0:
             return
-        # Simple armor reduction placeholder: worn armor not implemented yet, keep hook.
-        defense = 0
-        damage = max(1, int(math.ceil(amount * (1.0 - min(0.8, defense * 0.04)))))
+        damage = int(math.ceil(amount))
+        if armor and self.defense:
+            # Each point stops 4 %. What is left of a heart counts for the next hit.
+            total = damage * (25 - self.defense) + self.armor_left
+            self._wear_armor(damage)
+            damage, self.armor_left = divmod(total, 25)
         self.health = max(0, self.health - damage)
         self.hurt_cooldown = 0.5
         self.sounds.play('hurt')
@@ -1040,7 +1063,7 @@ class Window(pyglet.window.Window):
         held = self.held_stack
         # Fists hit twice as hard as in Minecraft.
         damage = 2
-        if items.is_tool(held):
+        if items.is_worn_by_use(held):
             kind = items.tool_kind(held)
             mat = items.tool_material(held)
             base = {"wood": 4, "stone": 5, "iron": 6, "diamond": 7, "gold": 4}.get(mat, 2)
@@ -1130,6 +1153,12 @@ class Window(pyglet.window.Window):
             if self._use_bucket(vector, block, previous):
                 return
             if block and self._try_farm(block, previous):
+                return
+            slot = items.armor_slot(self.held_stack) if self.held_stack else None
+            if slot is not None:
+                # Put it on, taking off what was there.
+                self.inventory[self.selected_slot], self.armor[slot] = self.armor[slot], self.held_stack
+                self.sounds.play('step_metal', volume=2.0)
                 return
             if self._can_eat():
                 self.eating = 0.0
@@ -1315,7 +1344,7 @@ class Window(pyglet.window.Window):
             return
         self.sounds.block('break', block_id, position)
         self.remove_block(position, harvest=True)
-        if self.is_survival:
+        if items.is_worn_by_use(self.held_stack):
             self._wear_held()
 
     def remove_block(self, position, harvest):
@@ -1809,6 +1838,7 @@ class Window(pyglet.window.Window):
             'craft_grid': self.craft_grid,
             'craft_result': self.craft_result,
             'craft_size': self.craft_size,
+            'armor': self.armor,
             'furnace': furnace,
             'chest': None if self.active_chest is None else [
                 stack for cell in self.active_chest for stack in self.model.get_chest(cell)],
@@ -1849,6 +1879,8 @@ class Window(pyglet.window.Window):
             return self.model.get_furnace(self.active_furnace_pos), value
         if kind == 'craft':
             return self.craft_grid, value
+        if kind == 'armor':
+            return self.armor, value
         while len(self.inventory) < INVENTORY_SLOTS:
             self.inventory.append(None)
         return self.inventory, value
@@ -1865,7 +1897,8 @@ class Window(pyglet.window.Window):
                 bar[index] = items.make_stack(value['id'], items.max_stack_size(value), kind=value['kind'])
             elif kind != 'result' and value != 'output':
                 slots, place = self._slots_of(kind, value)
-                slots[place], bar[index] = bar[index], slots[place]
+                if kind != 'armor' or bar[index] is None or items.armor_slot(bar[index]) == value:
+                    slots[place], bar[index] = bar[index], slots[place]
         elif symbol == key.Q and kind not in ('pick', 'result'):
             slots, place = self._slots_of(kind, value)
             self._throw_from(slots, place, bool(modifiers & key.MOD_CTRL))
@@ -1904,6 +1937,8 @@ class Window(pyglet.window.Window):
                     self._pour(stack, furnace, ('input',))
                 elif recipes.fuel_time(stack) > 0:
                     self._pour(stack, furnace, ('fuel',))
+            if items.armor_slot(stack) is not None:
+                self._pour(stack, self.armor, (items.armor_slot(stack),))
             if stack['count'] > 0:
                 self._pour(stack, bag, range(HOTBAR_SLOTS, INVENTORY_SLOTS) if index < HOTBAR_SLOTS
                            else range(HOTBAR_SLOTS))
@@ -1941,6 +1976,8 @@ class Window(pyglet.window.Window):
             self._inventory_take_craft(button)
         elif (kind, value) == ('furnace', 'output'):
             self._take_output(self._slots_of(kind, value)[0])
+        elif kind == 'armor' and self.cursor_stack and items.armor_slot(self.cursor_stack) != value:
+            pass
         else:
             self._click_slot(*self._slots_of(kind, value), button)
             if kind == 'craft':
@@ -2158,6 +2195,7 @@ class Window(pyglet.window.Window):
             health=self.health if self.is_survival else None,
             hunger=self.hunger if self.is_survival else None,
             air=self.air / MAX_AIR * 20 if self.is_survival and self.air < MAX_AIR else None,
+            armor=self.defense,
             item_name=items.stack_name(held) if held and self.item_name_timer > 0 else None,
         )
         if self.mining_pos is not None and self._crack_texture() is None:
