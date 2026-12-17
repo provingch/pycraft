@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- World seed support (`--seed`) and 128-block world height with sea level.
+- Save/load system for world deltas and player state (`saves/<seed>/world.json.gz`, F5 to save).
+- Creative/Survival mode toggle in menu (`--mode` CLI option).
+- Basic survival stats: health, hunger, fall damage, void/respawn.
+- Expanded block registry with Minecraft 1.0-inspired blocks (ores, logs, planks, bedrock, water, lava, wool, etc.).
+- Larger jar texture atlas support (8x8) with legacy texture-name fallbacks.
+- Terrain generation with bedrock layers, ores by depth range, water fill, and oak trees.
+- Basic tools/items system (`pycraft/items.py`) with wooden/stone/iron/diamond starter tools.
+- Survival mining progress bar, tool speed/requirement checks, and block drops into inventory.
+- Stack-based hotbar inventory (counts, tool/block slots).
+- Minimal inventory/palette screen (`E`) with creative item palette and survival crafting.
+- Crafting: 2x2 in inventory and 3x3 when opening a crafting table block (right click).
+- Basic crafting recipes (log->planks, planks->sticks, planks->crafting table, basic tool/furnace recipes).
+- Tool durability (tools break after use).
+- Minimal furnace block entity: right-click furnace to open, fuel+input smelting (cobble->stone, sand->glass, iron/gold ore->ingot), persisted in save.
+- Day/night cycle (20 min), dynamic sky/fog color, and time shown in HUD; time persisted in save.
+- Basic food items (apple, bread, porkchop) with right-click eating.
+- Mineral drops (coal/diamond/redstone/lapis) and item stacks now merge correctly in inventory.
+- More recipes: iron/diamond pickaxe, iron axe/sword, ingot blocks, sandstone, and extra furnace recipes.
+- Minimal hostile mob spawns at night (away from torch light), simple chase/attack and daylight burn; torch block and recipe added.
+- Survival block drops now spawn as collectible dropped items (simple pickup).
+- Basic combat: hit hostile mobs with left click, tool damage/knockback, mobs drop porkchop on death.
+- Simple held-item/hand visual in first person (block/tool/empty hand).
+- Inventory/crafting UI upgraded to basic drag-and-drop (cursor stack, left pick/place/swap, right split/place-one), fixed 36-slot inventory layout, and furnace slot interactions.
+- Survival balance pass: player hurt cooldown/attack cooldown, hunger-drain/regen tuning, sprint disabled at low hunger, lava contact damage, safer mob attacks.
+- Basic block lighting: sky/block light sampling per face, per-face shading, and local light refresh when blocks/torches change.
+- Hostile mobs improved a bit: zombie/skeleton variants, basic gravity/wall collision, different speed/damage, and simple drops.
+
+### Changed
+- Texture coordinates are resolved lazily to support fallback (4x4) and jar (8x8) atlases.
+- Menu now includes mode and save-and-quit actions.
+- Block breaking in survival now requires holding left click and respects tool rules; creative remains instant.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
