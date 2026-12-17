@@ -46,8 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Recipes are now a table (`pycraft/recipes.py`) that works anywhere in the grid and mirrored, with any kind of wood.
 - Plants break with the block below them, and building over grass or snow replaces it.
 - New worlds have plains, birch forests, deserts and snowy areas with their own trees and plants. Existing worlds keep their terrain.
+- Blocks have a state (saved with the world): furnaces, dispensers and pumpkins face the player, and torches can hang from walls.
 
 ### Changed
+- Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.
 - Chunks load a few milliseconds per tick, nearest first, instead of freezing the game when crossing a border; distant chunks are unloaded.
 - Only the 16x16x16 sections inside the camera's view are drawn, and terrain, light and meshes are much faster to build (numpy is now required).
 - Blocks can no longer be placed outside the 128-block world height.

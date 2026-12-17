@@ -58,6 +58,9 @@ pycraft/
   terrain.py       Deterministic height/noise generation
   generator.py     Chunk contents: terrain, ores, trees and plants
   chunks.py        Compact block and light storage
+  shapes.py        Geometry of each block: faces, collisions, aiming
+  physics.py       Movement and collisions of the player and mobs
+  placement.py     Where blocks can go and which way they face
   model.py         Loads chunks around the player and applies edits
   mesher.py        Turns chunk sections into visible faces
   meshes.py        Section meshes on the GPU and camera culling

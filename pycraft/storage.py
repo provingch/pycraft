@@ -94,8 +94,9 @@ def save_world(world_id, name, seed, model, player_state):
         "generator": model.generator,
         "player": player_state,
         "deltas": [
-            [pos[0], pos[1], pos[2], block_id]
-            for pos, block_id in model.deltas.items()
+            # The state is only written when it matters.
+            [pos[0], pos[1], pos[2], value & 255] + ([value >> 8] if value >> 8 else [])
+            for pos, value in model.deltas.items()
         ],
         "furnaces": furnaces,
     }
@@ -118,9 +119,9 @@ def load_world(world_id):
         raise ValueError('%s is damaged' % target)
     deltas = {}
     for item in data.get("deltas", []):
-        if isinstance(item, list) and len(item) == 4:
-            x, y, z, block_id = item
-            deltas[(int(x), int(y), int(z))] = int(block_id)
+        if isinstance(item, list) and len(item) in (4, 5):
+            x, y, z, block_id = [int(v) for v in item[:4]]
+            deltas[(x, y, z)] = block_id | (int(item[4]) << 8 if len(item) == 5 else 0)
     data["deltas"] = deltas
     furnaces = {}
     for item in data.get("furnaces", []):

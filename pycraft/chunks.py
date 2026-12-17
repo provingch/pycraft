@@ -16,16 +16,19 @@ SIZE = WORLD_HEIGHT * 256
 
 
 class Chunk(object):
-    __slots__ = ('x', 'z', 'blocks', 'sky', 'glow', 'heights',
-                 'block_array', 'sky_array', 'glow_array', 'lit',
+    __slots__ = ('x', 'z', 'blocks', 'meta', 'sky', 'glow', 'heights',
+                 'block_array', 'meta_array', 'sky_array', 'glow_array', 'lit',
                  'west', 'east', 'north', 'south')
 
-    def __init__(self, x, z, block_array, heights):
+    def __init__(self, x, z, block_array, heights, meta=b''):
         self.x, self.z = x, z
         self.blocks = bytearray(block_array.tobytes())
+        # State of each block: orientation, open or closed...
+        self.meta = bytearray(meta or SIZE)
         # Sunlight and block light levels.
         self.sky, self.glow = bytearray(SIZE), bytearray(SIZE)
         self.block_array = np.frombuffer(self.blocks, np.uint8).reshape(SHAPE)
+        self.meta_array = np.frombuffer(self.meta, np.uint8).reshape(SHAPE)
         self.sky_array = np.frombuffer(self.sky, np.uint8).reshape(SHAPE)
         self.glow_array = np.frombuffer(self.glow, np.uint8).reshape(SHAPE)
         # y of the highest block that dims light, by ``z << 4 | x``.
@@ -76,6 +79,16 @@ class BlockStore(object):
             if chunk is not None:
                 return chunk.blocks[y << 8 | (z & 15) << 4 | x & 15] or default
         return default
+
+    def state(self, position):
+        """Return the (block ID, meta) of a cell; the ID is 0 if it is empty."""
+        x, y, z = position
+        if 0 <= y < WORLD_HEIGHT:
+            chunk = self.chunks.get((x >> 4, z >> 4))
+            if chunk is not None:
+                i = y << 8 | (z & 15) << 4 | x & 15
+                return chunk.blocks[i], chunk.meta[i]
+        return 0, 0
 
     def __contains__(self, position):
         return self.get(position) is not None

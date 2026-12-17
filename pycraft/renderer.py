@@ -141,9 +141,16 @@ def draw_translucent(model, daylight):
     glDisable(GL_BLEND)
 
 
-def draw_breaking(position, texture):
+def _box_vertices(position, box, grow):
+    """Return the faces of a box of the cell at ``position``, slightly enlarged."""
+    low = [position[a] - 0.5 + box[a] - grow for a in range(3)]
+    high = [position[a] - 0.5 + box[a + 3] + grow for a in range(3)]
+    unit = cube_vertices(0, 0, 0, 1)
+    return [high[i % 3] if v > 0 else low[i % 3] for i, v in enumerate(unit)]
+
+
+def draw_breaking(position, box, texture):
     """Draw a crack texture over the block being mined."""
-    n = 0.502
     glEnable(GL_BLEND)
     glEnable(GL_ALPHA_TEST)
     # Darken/lighten the block instead of covering it.
@@ -151,7 +158,7 @@ def draw_breaking(position, texture):
     glEnable(texture.target)
     glBindTexture(texture.target, texture.id)
     glColor4f(1, 1, 1, 1)
-    pyglet.graphics.draw(24, GL_QUADS, ('v3f', cube_vertices(*position, n)),
+    pyglet.graphics.draw(24, GL_QUADS, ('v3f', _box_vertices(position, box, 0.002)),
                          ('t2f', (0, 0, 1, 0, 1, 1, 0, 1) * 6))
     glDisable(texture.target)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
@@ -159,12 +166,9 @@ def draw_breaking(position, texture):
     glDisable(GL_BLEND)
 
 
-def draw_block_outline(position):
+def draw_block_outline(position, box):
     """Draw black edges around a block in 3D."""
-    if position is None:
-        return
-    x, y, z = position
-    vertex_data = cube_vertices(x, y, z, 0.51)
+    vertex_data = _box_vertices(position, box, 0.01)
     glColor3d(0, 0, 0)
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE)
     pyglet.graphics.draw(24, GL_QUADS, ("v3f/static", vertex_data))

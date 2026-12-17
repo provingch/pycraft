@@ -6,9 +6,9 @@ for the world shader: red is block light, green sunlight and blue the shade.
 
 import numpy as np
 
-from . import blocks
+from . import blocks, shapes
 from .config import FACES
-from .geometry import cross_vertices, cube_vertices, tex_coord, torch_vertices
+from .geometry import cube_vertices
 
 # Same layout as OpenGL's GL_T2F_C4UB_V3F.
 VERTEX = np.dtype([('uv', np.float32, 2), ('color', np.uint8, 4), ('position', np.float32, 3)])
@@ -45,17 +45,18 @@ def _corner_offsets():
 _CORNERS = _corner_offsets()
 
 
-def _plant_template(block_id, shape, texture):
-    """Return positions and texture coordinates of a block that is not a cube."""
-    if shape == 'torch':
-        u0, v0, u1, _, _, v1 = tex_coord(*blocks.BLOCKS[block_id]['tex_spec'][0])[:6]
-        du, dv = (u1 - u0) / 16.0, (v1 - v0) / 16.0
-        # The stick's top is the 2x2 pixel square below its tip.
-        a, b, c, d = u0 + 7 * du, v0 + 8 * dv, u0 + 9 * du, v0 + 10 * dv
-        vertices, uv = torch_vertices(0, 0, 0), list(texture[:8]) * 4 + [a, b, c, b, c, d, a, d]
-    else:
-        vertices, uv = cross_vertices(0, 0, 0), list(texture[:8]) * 4
-    return (np.array(vertices, np.float32).reshape(-1, 3), np.array(uv, np.float32).reshape(-1, 2))
+def _front_faces():
+    """For each state of a block with a front, which face's texture goes where."""
+    result = np.tile(np.arange(6), (4, 1))
+    # Faces towards north, east, south and west, in the order of FACES.
+    around = [5, 3, 4, 2]
+    for meta in range(4):
+        for turn in range(4):
+            result[meta, around[turn]] = around[(turn - meta) % 4]
+    return result
+
+
+_FRONT_FACES = _front_faces()
 
 
 class Mesher(object):
@@ -67,7 +68,9 @@ class Mesher(object):
         self.liquid = np.zeros(256, bool)
         self.layer = np.zeros(256, bool)
         self.uv = np.zeros((256, 6, 4, 2), np.float32)
-        self.templates = {}
+        self.fronts = np.zeros(256, bool)
+        # Blocks whose shape comes from ``shapes``.
+        self.models = np.zeros(256, bool)
         for block_id in blocks.BLOCKS:
             texture = blocks.texture(block_id)
             if texture is None:
@@ -81,7 +84,8 @@ class Mesher(object):
                 self.layer[block_id] = shape == 'layer'
                 self.uv[block_id] = np.array(texture, np.float32).reshape(6, 4, 2)
             else:
-                self.templates[block_id] = _plant_template(block_id, shape, texture)
+                self.models[block_id] = True
+            self.fronts[block_id] = block_id in shapes.FRONT_BLOCKS
 
     def build(self, chunk, section):
         """Return the (solid, water) vertex arrays of a section; either can be None."""
@@ -96,6 +100,7 @@ class Mesher(object):
         if opaque.all():
             return None, None
         core = ids[1:-1, 1:-1, 1:-1]
+        own_meta = chunk.meta_array[bottom:bottom + 16]
         cubes = self.cubes[core]
         hides = self.hides_own[core]
         cells, faces = [], []
@@ -113,19 +118,19 @@ class Mesher(object):
 
         solid, water = [], None
         if cells.size:
-            quads, kinds = self._cube_faces(cells, faces, ids, opaque, sky, glow, origin)
+            quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin)
             wet = kinds == blocks.WATER
             if wet.any():
                 water = quads[wet].ravel()
                 quads = quads[~wet]
             solid.append(quads.ravel())
-        for block_id in np.unique(core[~cubes]).tolist():
-            if block_id in self.templates:
-                solid.append(self._plants(block_id, core, sky, glow, origin))
+        models = np.flatnonzero(self.models[core])
+        if models.size:
+            solid += self._shapes(models, core, own_meta, sky, glow, origin)
         solid = np.concatenate(solid) if solid else None
         return solid if solid is not None and solid.size else None, water
 
-    def _cube_faces(self, cells, faces, ids, opaque, sky, glow, origin):
+    def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin):
         y, z, x = cells >> 8, cells >> 4 & 15, cells & 15
         padded = _offset(x + 1, y + 1, z + 1)
         kinds = ids[padded]
@@ -160,7 +165,12 @@ class Mesher(object):
                 position[..., 1] -= np.where(
                     lowered[:, None] & (_CUBE[faces][..., 1] > 0), amount, 0)
         quads = np.empty(color.shape[:2], VERTEX)
-        quads['uv'] = self.uv[kinds, faces]
+        fronts = self.fronts[kinds]
+        if fronts.any():
+            turned = _FRONT_FACES[own_meta[y, z, x] & 3, faces]
+            quads['uv'] = self.uv[kinds, np.where(fronts, turned, faces)]
+        else:
+            quads['uv'] = self.uv[kinds, faces]
         quads['color'] = color
         quads['position'] = position + np.array(origin)
         # Split each quad along the diagonal that keeps corner shadows even.
@@ -168,14 +178,21 @@ class Mesher(object):
         quads[turned] = np.roll(quads[turned], -1, axis=1)
         return quads, kinds
 
-    def _plants(self, block_id, core, sky, glow, origin):
-        vertices, uv = self.templates[block_id]
-        y, z, x = np.nonzero(core == block_id)
-        padded = _offset(x + 1, y + 1, z + 1)
-        result = np.empty((x.size, len(vertices)), VERTEX)
-        result['uv'] = uv
-        result['position'] = vertices + (np.stack((x, y, z), -1) + np.array(origin))[:, None, :]
-        result['color'][..., 0] = (glow[padded] * 17)[:, None]
-        result['color'][..., 1] = (sky[padded] * 17)[:, None]
-        result['color'][..., 2:] = 255
-        return result.ravel()
+    def _shapes(self, cells, core, own_meta, sky, glow, origin):
+        """Return the vertices of blocks that are not cubes, grouped by look."""
+        looks = core.ravel()[cells].astype(np.int64) | own_meta.ravel()[cells].astype(np.int64) << 8
+        result = []
+        for look in np.unique(looks).tolist():
+            vertices, uv, shades = shapes.mesh(look & 255, look >> 8 & 255)
+            found = cells[looks == look]
+            y, z, x = found >> 8, found >> 4 & 15, found & 15
+            padded = _offset(x + 1, y + 1, z + 1)
+            part = np.empty((found.size, len(vertices)), VERTEX)
+            part['uv'] = uv
+            part['position'] = vertices + (np.stack((x, y, z), -1) + np.array(origin))[:, None, :]
+            part['color'][..., 0] = (glow[padded] * 17)[:, None]
+            part['color'][..., 1] = (sky[padded] * 17)[:, None]
+            part['color'][..., 2] = shades * 255
+            part['color'][..., 3] = 255
+            result.append(part.ravel())
+        return result

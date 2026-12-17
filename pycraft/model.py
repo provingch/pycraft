@@ -1,12 +1,13 @@
 """The world: loaded chunks, player changes, light and chunk meshes."""
 
+import math
 import time
 
 from pyglet import image
 from pyglet.graphics import TextureGroup
 
-from . import blocks
-from .chunks import BlockStore, Chunk
+from . import blocks, shapes
+from .chunks import SIZE, BlockStore, Chunk
 from .config import TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, generate
 from .lighting import LightMap
@@ -38,9 +39,9 @@ class Model(object):
         self.mesher = Mesher(self.world)
         self.meshes = MeshCache()
 
-        # Player changes over generated terrain: pos -> block_id (AIR means removed)
+        # Player changes over generated terrain: pos -> block_id | meta << 8 (AIR means removed)
         self.deltas = {}
-        # The same changes by chunk: (chunk x, chunk z) -> {pos: block_id}
+        # The same changes by chunk: (chunk x, chunk z) -> {pos: same value}
         self._chunk_deltas = {}
         for key, value in (deltas or {}).items():
             if isinstance(key, (list, tuple)) and len(key) == 3:
@@ -124,10 +125,12 @@ class Model(object):
         if key in self.world.chunks:
             return
         array = generate(key[0], key[1], self.generator)
-        for (x, y, z), block_id in self._chunk_deltas.get(key, {}).items():
+        meta = bytearray(SIZE)
+        for (x, y, z), value in self._chunk_deltas.get(key, {}).items():
             if 0 <= y < WORLD_HEIGHT:
-                array[y, z & 15, x & 15] = block_id
-        chunk = Chunk(key[0], key[1], array, self.light.column_heights(array))
+                array[y, z & 15, x & 15] = value & 255
+                meta[y << 8 | (z & 15) << 4 | x & 15] = value >> 8
+        chunk = Chunk(key[0], key[1], array, self.light.column_heights(array), meta)
         self.world.add(chunk)
         self.light.light_chunk(chunk)
 
@@ -140,28 +143,51 @@ class Model(object):
     # ------------------------------------------------------------------
 
     def hit_test(self, position, vector, max_distance=8):
-        """Return the first block under the crosshair and the previous block.
+        """Return the first block under the crosshair and the cell in front of it.
 
-        Liquids are ignored, so the previous cell can be water or lava.
+        Liquids are ignored, so that cell can be water or lava.
         """
-        m = 8
-        x, y, z = position
-        dx, dy, dz = vector
-        previous = None
-        for _ in xrange(max_distance * m):
-            key = (int(round(x)), int(round(y)), int(round(z)))
-            if key != previous:
-                block_id = self.world.get(key)
-                if block_id is not None and not blocks.is_liquid(block_id):
+        # Walk the cells the ray crosses, in order. Cells start at -0.5.
+        origin = [c + 0.5 for c in position]
+        cell = [int(math.floor(c)) for c in origin]
+        steps, spans, limits = [], [], []
+        for c, start, d in zip(cell, origin, vector):
+            steps.append(1 if d > 0 else -1)
+            spans.append(abs(1.0 / d) if d else math.inf)
+            limits.append(((c + 1 - start) if d > 0 else (start - c)) * spans[-1] if d else math.inf)
+        distance, previous = 0.0, None
+        while distance <= max_distance:
+            key = tuple(cell)
+            block_id = self.world.get(key)
+            if block_id is not None and not blocks.is_liquid(block_id):
+                hit = self._hit_box(key, origin, vector)
+                if hit is not None and hit[0] <= max_distance:
+                    axis = hit[1]
+                    if axis is not None:
+                        previous = tuple(c - steps[a] * (a == axis) for a, c in enumerate(key))
                     return key, previous
             previous = key
-            x, y, z = x + dx / m, y + dy / m, z + dz / m
+            axis = limits.index(min(limits))
+            distance = limits[axis]
+            limits[axis] += spans[axis]
+            cell[axis] += steps[axis]
         return None, None
 
-    def is_solid_at(self, position):
-        """Return whether the block at ``position`` is solid."""
-        block_id = self.world.get(position)
-        return block_id is not None and blocks.is_solid(block_id)
+    def _hit_box(self, key, origin, vector):
+        """Return (distance, axis of the side) where a ray hits a block, or None."""
+        box = shapes.selection_at(self.world, key)
+        near, far, side = 0.0, math.inf, None
+        for a in range(3):
+            low, high = key[a] + box[a] - origin[a], key[a] + box[a + 3] - origin[a]
+            if abs(vector[a]) < 1e-9:
+                if low > 0 or high < 0:
+                    return None
+                continue
+            first, last = sorted((low / vector[a], high / vector[a]))
+            if first > near:
+                near, side = first, a
+            far = min(far, last)
+        return (near, side) if near <= far else None
 
     def open_sky(self, position):
         """Return whether nothing above ``position`` blocks the sun."""
@@ -172,29 +198,39 @@ class Model(object):
     # Block mutations
     # ------------------------------------------------------------------
 
-    def _track(self, position, block_id):
-        self.deltas[position] = block_id
+    def _track(self, position, value):
+        self.deltas[position] = value
         key = (position[0] >> 4, position[2] >> 4)
-        self._chunk_deltas.setdefault(key, {})[position] = block_id
+        self._chunk_deltas.setdefault(key, {})[position] = value
 
-    def add_block(self, position, block_id):
+    def add_block(self, position, block_id, meta=0):
         """Place a block, replacing what was there."""
-        self._set_block(position, block_id)
+        self._set_block(position, block_id, meta)
 
     def remove_block(self, position):
         """Remove the block at ``position`` from the world."""
         if position in self.world:
-            self._set_block(position, blocks.AIR)
+            self._set_block(position, blocks.AIR, 0)
 
-    def _set_block(self, position, block_id):
+    def set_meta(self, position, meta):
+        """Change the state of a block, such as opening a door."""
+        chunk, index = self.world.locate(position)
+        if chunk is None or not chunk.blocks[index]:
+            return
+        chunk.meta[index] = meta
+        self._track(position, chunk.blocks[index] | meta << 8)
+        self._mark((chunk, index), self._urgent)
+
+    def _set_block(self, position, block_id, meta):
         x, y, z = position
         if not 0 <= y < WORLD_HEIGHT:
             return
         self.load_chunk((x >> 4, z >> 4))
-        self._track(position, block_id)
+        self._track(position, block_id | meta << 8)
         self.furnaces.pop(position, None)
         chunk, index = self.world.locate(position)
         chunk.blocks[index] = block_id
+        chunk.meta[index] = meta
 
         column = index & 255
         old_height = new_height = chunk.heights[column]

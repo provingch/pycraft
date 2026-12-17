@@ -8,7 +8,7 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, entities, items, recipes, renderer, shader, sky, storage
+from . import assets, blocks, entities, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
 from .config import (
     DAY_LENGTH_SECONDS,
     FACES,
@@ -17,9 +17,10 @@ from .config import (
     JUMP_SPEED,
     MODE_CREATIVE,
     MODE_SURVIVAL,
-    PLAYER_HEIGHT,
     EYE_OFFSET,
-    CEILING_PAD,
+    PLAYER_FEET,
+    PLAYER_HALF_WIDTH,
+    PLAYER_HEAD,
     RENDER_DISTANCES,
     SEA_LEVEL,
     SEED,
@@ -42,6 +43,9 @@ SENSITIVITIES = [100, 125, 150, 200, 50, 75]
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
+
+MOB_HALF_WIDTH = 0.3
+MOB_HEIGHT = 1.8
 
 # Chunks around the player loaded before the game starts.
 START_DISTANCE = 3
@@ -111,6 +115,9 @@ class Window(pyglet.window.Window):
         self.strafe = [0, 0]
         self.position = (0, 0, 0)
         self.rotation = (0, 0)
+        self.on_ground = False
+        # How far the eyes still are below their place after climbing a step.
+        self.step_offset = 0.0
         self.sector = None
         # Render distance the fog is set for.
         self.fog_distance = None
@@ -572,7 +579,7 @@ class Window(pyglet.window.Window):
     @property
     def eye_position(self):
         x, y, z = self.position
-        return x, y + EYE_OFFSET, z
+        return x, y + EYE_OFFSET - self.step_offset, z
 
     def _current_sector(self):
 
@@ -596,7 +603,14 @@ class Window(pyglet.window.Window):
 
         x, y, z = self.position
         before_y = y
-        self.position = self.collide((x + dx, y + dy, z + dz), PLAYER_HEIGHT)
+        moved, _, landed, climbed = physics.walk(
+            self.model.world, *self._body(), (dx, dy, dz), self.on_ground)
+        self.position = (x + moved[0], y + moved[1], z + moved[2])
+        self.on_ground = landed
+        if landed or moved[1] < dy:
+            self.dy = 0
+        # The eyes climb steps smoothly.
+        self.step_offset = max(0.0, (self.step_offset + climbed) * (1 - min(1.0, dt * 14)))
 
         # Basic survival fall damage.
         if self.is_survival and not self.flying:
@@ -642,32 +656,9 @@ class Window(pyglet.window.Window):
         self.hostile_mobs.clear()
         self.dropped_items.clear()
 
-    def collide(self, position, height):
-        """Resolve collisions against solid blocks."""
-        p = list(position)
-        np = (int(round(position[0])), int(round(position[1])),
-              int(round(position[2])))
-        for face in FACES:
-            pad = CEILING_PAD if face == (0, 1, 0) else 0.25
-            # While jumping, the head reaches into the cell above.
-            above = 1 if not face[1] and p[1] - np[1] > CEILING_PAD else 0
-            for i in xrange(3):
-                if not face[i]:
-                    continue
-                d = (p[i] - np[i]) * face[i]
-                if d < pad:
-                    continue
-                for dy in xrange(-above, height):
-                    op = list(np)
-                    op[1] -= dy
-                    op[i] += face[i]
-                    if not self.model.is_solid_at(tuple(op)):
-                        continue
-                    p[i] -= (d - pad) * face[i]
-                    if face == (0, -1, 0) or face == (0, 1, 0):
-                        self.dy = 0
-                    break
-        return tuple(p)
+    def _body(self):
+        """Return the corners of the space the player takes up."""
+        return physics.body(self.position, PLAYER_HALF_WIDTH, PLAYER_FEET, PLAYER_HEAD)
 
     # ------------------------------------------------------------------
     # Input
@@ -735,8 +726,10 @@ class Window(pyglet.window.Window):
         dx = mob['pos'][0] - self.position[0]
         dz = mob['pos'][2] - self.position[2]
         dist = max(0.1, math.sqrt(dx*dx + dz*dz))
-        mob['pos'][0] += dx / dist * 0.4
-        mob['pos'][2] += dz / dist * 0.4
+        pushed = physics.move(
+            self.model.world, *physics.body(mob['pos'], MOB_HALF_WIDTH, 0.0, MOB_HEIGHT),
+            (dx / dist * 0.4, 0, dz / dist * 0.4))
+        mob['pos'] = [p + d for p, d in zip(mob['pos'], pushed)]
         if mob['health'] <= 0:
             try:
                 self.hostile_mobs.remove(mob)
@@ -778,9 +771,7 @@ class Window(pyglet.window.Window):
             # Eat food.
             if self._try_eat():
                 return
-            if block and self.model.world.get(block) in blocks.REPLACEABLE:
-                previous = block
-            self._try_place(previous)
+            self._try_place(block, previous)
         elif button == mouse.LEFT:
             mob = self._hit_mob()
             if mob:
@@ -820,31 +811,37 @@ class Window(pyglet.window.Window):
             self.hunger = min(self.max_hunger, self.hunger + food)
         return True
 
-    def _try_place(self, previous):
-        if not previous:
-            return
+    def _try_place(self, target, previous):
         stack = self.held_stack
         if not items.is_placeable_block(stack):
             return
-        # Don't place inside player.
-        px, py, pz = int(round(self.position[0])), int(round(self.position[1])), int(round(self.position[2]))
-        player_blocks = {(px, py, pz), (px, py - 1, pz), normalize(self.eye_position)}
-        if previous in player_blocks and blocks.is_solid(stack['id']):
+        world = self.model.world
+        cells = placement.plan(world, stack['id'], target, previous, self._facing())
+        if cells is None:
             return
-        below = self.model.world.get((previous[0], previous[1] - 1, previous[2]))
-        if blocks.needs_ground(stack['id']) and not blocks.is_solid(below) and below != stack['id']:
-            return
-        self.model.add_block(previous, stack['id'])
+        low, high = self._body()
+        for (x, y, z), block_id, meta in cells:
+            for box in shapes.collision(block_id, meta):
+                corners = [c - 0.5 + b for c, b in zip((x, y, z) * 2, box)]
+                if all(high[a] > corners[a] + 1e-6 and low[a] < corners[a + 3] - 1e-6 for a in range(3)):
+                    # Don't place inside the player.
+                    return
+        for position, block_id, meta in cells:
+            self.model.add_block(position, block_id, meta)
         if self.is_survival:
             stack['count'] -= 1
             if stack['count'] <= 0:
                 self._use_up_held()
 
+    def _facing(self):
+        """Return the direction the player looks at, as numbered in ``shapes``."""
+        return int(round(self.rotation[0] / 90.0)) % 4
+
     def _break_block(self, position):
         block_id = self.model.world.get(position)
         if block_id is None or not blocks.is_breakable(block_id):
             return
-        self._remove_with_plants(position, harvest=True)
+        self._remove_block(position, harvest=True)
         if self.is_survival:
             held = self.held_stack
             if items.is_tool(held):
@@ -852,17 +849,18 @@ class Window(pyglet.window.Window):
                 if broke:
                     self._use_up_held()
 
-    def _remove_with_plants(self, position, harvest):
-        """Remove a block and any plants standing on it, dropping their items."""
+    def _remove_block(self, position, harvest):
+        """Remove a block and whatever it was holding up, dropping their items."""
         block_id = self.model.world[position]
         self.model.remove_block(position)
         if harvest and self.is_survival:
             for drop in self._roll_drops(block_id):
                 self._spawn_dropped_item(position, drop)
-        above = (position[0], position[1] + 1, position[2])
-        plant = self.model.world.get(above)
-        if plant is not None and blocks.needs_ground(plant):
-            self._remove_with_plants(above, harvest=True)
+        for face in FACES:
+            beside = tuple(p + d for p, d in zip(position, face))
+            held = shapes.support(*self.model.world.state(beside))
+            if held is not None and tuple(p + d for p, d in zip(beside, held)) == position:
+                self._remove_block(beside, harvest=True)
 
     def _roll_drops(self, block_id):
         """Return what a block drops this time, including random amounts."""
@@ -1057,7 +1055,7 @@ class Window(pyglet.window.Window):
                 self._break_block(self.mining_pos)
             else:
                 # Break without drop if wrong tool.
-                self._remove_with_plants(self.mining_pos, harvest=False)
+                self._remove_block(self.mining_pos, harvest=False)
             self.mining_pos = None
             self.mining_progress = 0.0
 
@@ -1087,7 +1085,7 @@ class Window(pyglet.window.Window):
             self.keys_down.add(symbol)
             self._update_strafe()
         elif symbol == key.SPACE:
-            if self.dy == 0:
+            if self.on_ground:
                 self.dy = JUMP_SPEED
         elif symbol == key.LSHIFT or symbol == key.RSHIFT:
             self.sprinting = True
@@ -1467,15 +1465,18 @@ class Window(pyglet.window.Window):
             # find surface
             y = None
             for yy in range(120, 0, -1):
-                bid = self.model.world.get((x, yy, z))
-                if bid is not None and blocks.is_solid(bid):
+                boxes = shapes.collision_at(self.model.world, (x, yy, z))
+                if boxes:
                     y = yy + 1
+                    top = yy - 0.5 + max(box[4] for box in boxes)
                     break
             if y is None:
                 continue
             if abs(y - py) > 8:
                 continue
-            spawn = (float(x), y - 0.5, float(z))
+            spawn = (float(x), top, float(z))
+            if not physics.is_free(self.model.world, *physics.body(spawn, MOB_HALF_WIDTH, 0.0, MOB_HEIGHT)):
+                continue
             dist = math.sqrt((spawn[0]-px)**2 + (spawn[2]-pz)**2)
             if 4 <= dist <= 16 and self.model.light.block_at((x, y, z)) < 8:
                 return spawn
@@ -1497,34 +1498,18 @@ class Window(pyglet.window.Window):
             'attack_cooldown': 0.0,
         })
 
-    def _mob_collide(self, pos, vel_y, dt):
-        """Apply gravity and walls. Blocks are centered on integer positions."""
-        x, y, z = pos
-        solid = self.model.is_solid_at
-        # Walls: push out of blocks at leg and head height.
-        blocked = False
-        feet = int(round(y + 0.01))
-        if y > feet - 0.5 + 0.99:
-            feet += 1
-        for ox, oz in ((0.3, 0), (-0.3, 0), (0, 0.3), (0, -0.3)):
-            ix, iz = int(round(x + ox)), int(round(z + oz))
-            if not (solid((ix, feet, iz)) or solid((ix, feet + 1, iz))):
-                continue
-            blocked = True
-            if ox:
-                x = ix - math.copysign(0.5, ox) - ox - math.copysign(0.01, ox)
-            else:
-                z = iz - math.copysign(0.5, oz) - oz - math.copysign(0.01, oz)
-        vel_y = max(vel_y - GRAVITY * dt, -TERMINAL_VELOCITY)
-        new_y = y + vel_y * dt
-        bx, bz = int(round(x)), int(round(z))
-        # Land on the first solid block crossed while falling.
-        for by in range(int(round(y - 0.5)), int(math.floor(new_y - 0.5)) - 1, -1):
-            top = by + 0.5
-            if solid((bx, by, bz)) and new_y < top <= y + 0.01:
-                # Hop over one-block steps.
-                return [x, top, z], JUMP_SPEED * 1.15 if blocked else 0.0
-        return [x, new_y, z], vel_y
+    def _move_mob(self, mob, dx, dz, dt):
+        """Walk, fall and hop over one-block steps."""
+        mob['vel_y'] = max(mob.get('vel_y', 0.0) - GRAVITY * dt, -TERMINAL_VELOCITY)
+        moved, wall, landed, _ = physics.walk(
+            self.model.world, *physics.body(mob['pos'], MOB_HALF_WIDTH, 0.0, MOB_HEIGHT),
+            (dx, mob['vel_y'] * dt, dz), mob['vel_y'] <= 0 and mob.get('grounded', False))
+        mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
+        mob['grounded'] = landed
+        if landed:
+            mob['vel_y'] = JUMP_SPEED if wall else 0.0
+        elif moved[1] < mob['vel_y'] * dt:
+            mob['vel_y'] = 0.0
 
     def _tick_mobs(self, dt):
         if not self.is_survival or self.is_creative:
@@ -1551,14 +1536,12 @@ class Window(pyglet.window.Window):
             dx = px - mob['pos'][0]
             dz = pz - mob['pos'][2]
             dist = math.sqrt(dx*dx + dz*dz)
+            step = 0.0
             if 0.1 < dist < 24:
                 step = mob.get('speed', 1.3) * dt
-                mob['pos'][0] += (dx / dist) * step
-                mob['pos'][2] += (dz / dist) * step
                 mob['walk'] = mob.get('walk', 0.0) + step
                 mob['yaw'] = math.degrees(math.atan2(dx, dz))
-            # physics
-            mob['pos'], mob['vel_y'] = self._mob_collide(mob['pos'], mob.get('vel_y', 0.0), dt)
+            self._move_mob(mob, dx / max(dist, 0.1) * step, dz / max(dist, 0.1) * step, dt)
             mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
             if dist < 1.5 and mob['attack_cooldown'] <= 0:
                 mob['attack_cooldown'] = 1.0
@@ -1608,11 +1591,13 @@ class Window(pyglet.window.Window):
         vector = self.get_sight_vector()
         focused, _ = self.model.hit_test(self.eye_position, vector)
         if self.menu_screen is None:
-            renderer.draw_block_outline(focused)
+            if focused is not None:
+                renderer.draw_block_outline(focused, shapes.selection_at(self.model.world, focused))
         if self.mining_pos is not None and self.mining_progress > 0:
             crack = self._crack_texture()
             if crack is not None:
-                renderer.draw_breaking(self.mining_pos, crack)
+                renderer.draw_breaking(
+                    self.mining_pos, shapes.selection_at(self.model.world, self.mining_pos), crack)
         if self.menu_screen is None:
             entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
                                self.swing, self._light_at(self.eye_position))
