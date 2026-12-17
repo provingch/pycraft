@@ -1084,47 +1084,8 @@ class Window(pyglet.window.Window):
             elif self.selected_slot >= len(inv):
                 self.selected_slot = len(inv) - 1
             self.inventory_ui.build(self.width, self.height)
-            if isinstance(payload, int) and 0 <= payload < len(self.inventory):
-                if button == mouse.LEFT:
-                    self.selected_slot = payload
-                else:
-                    # Right click: move one to furnace (if open) or craft grid.
-                    stack = self.inventory[payload]
-                    if self.active_furnace_pos is not None:
-                        furnace = self.model.get_furnace(self.active_furnace_pos)
-                        # Prefer smeltable -> input, fuel -> fuel.
-                        target_slot = None
-                        if self._furnace_smelt_result(stack) and furnace.get('input') is None:
-                            target_slot = 'input'
-                        elif self._furnace_fuel_time(stack) > 0 and furnace.get('fuel') is None:
-                            target_slot = 'fuel'
-                        elif furnace.get('input') is None:
-                            target_slot = 'input'
-                        elif furnace.get('fuel') is None:
-                            target_slot = 'fuel'
-                        if target_slot:
-                            if stack.get('count', 1) > 1:
-                                stack['count'] -= 1
-                                furnace[target_slot] = items.make_stack(stack['id'], 1, kind=stack.get('kind'))
-                            else:
-                                furnace[target_slot] = stack
-                                self.inventory.pop(payload)
-                                if self.selected_slot >= len(self.inventory):
-                                    self.selected_slot = max(0, len(self.inventory) - 1)
-                    else:
-                        for i in range(len(self.craft_grid)):
-                            if self.craft_grid[i] is None:
-                                if stack.get('count', 1) > 1:
-                                    stack['count'] -= 1
-                                    self.craft_grid[i] = items.make_stack(stack['id'], 1, kind=stack.get('kind'))
-                                else:
-                                    self.craft_grid[i] = stack
-                                    self.inventory.pop(payload)
-                                    if self.selected_slot >= len(self.inventory):
-                                        self.selected_slot = max(0, len(self.inventory) - 1)
-                                break
-                        self._update_craft_result()
-                self.inventory_ui.build(self.width, self.height)
+            if button == mouse.LEFT and payload < len(self.inventory):
+                self.selected_slot = payload
 
     def _inventory_craft_click(self, index, button):
         if index < 0 or index >= len(self.craft_grid):
