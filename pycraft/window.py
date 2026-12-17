@@ -55,11 +55,14 @@ from .generator import GENERATOR
 from .mobs import Mobs
 from .model import Model
 from .redstone import Redstone
+from .sounds import Sounds
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
 # Mouse sensitivity choices, in percent.
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
+# Sound volumes, in percent.
+VOLUMES = [100, 75, 50, 25, 0]
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
@@ -104,6 +107,7 @@ class Window(pyglet.window.Window):
             texture_group = TextureGroup(pyglet.image.load(TEXTURE_PATH).get_texture())
         self.texture_group = texture_group
         self.options = self._load_options()
+        self.sounds = Sounds(self)
         self.gui = Gui(jar_path, texture_group.texture)
         self.gui.resize(self.width, self.height)
         self.hud = HUD(self.gui)
@@ -229,6 +233,10 @@ class Window(pyglet.window.Window):
         self.repeat_timer = 0.0
         # Seconds spent eating the held food, or None.
         self.eating = None
+        # Seconds until the next bite is heard, and the next look for sounds around.
+        self.bite_timer = self.ambient_timer = 0.0
+        # Liquid the player is in, and distance moved in it since the last stroke.
+        self.swimming_in, self.stroke = None, 0.0
         self.hide_hud = False
         self.wants_screenshot = False
         # Arm swing progress, from 1 (just started) down to 0.
@@ -267,6 +275,7 @@ class Window(pyglet.window.Window):
         self.open_screen(LoadingScreen(self, world))
 
     def _load_world(self, world):
+        self.sounds.prepare()
         try:
             save_data = storage.load_world(world['id'])
         except (OSError, ValueError) as exc:
@@ -377,13 +386,16 @@ class Window(pyglet.window.Window):
 
     @staticmethod
     def _load_options():
-        options = {'render_distance': RENDER_DISTANCES[0], 'sensitivity': 100, 'view_bobbing': True}
+        options = {'render_distance': RENDER_DISTANCES[0], 'sensitivity': 100, 'view_bobbing': True,
+                   'volume': 100}
         saved = assets.load_config().get('options')
         if isinstance(saved, dict):
             if saved.get('render_distance') in RENDER_DISTANCES:
                 options['render_distance'] = saved['render_distance']
             if saved.get('sensitivity') in SENSITIVITIES:
                 options['sensitivity'] = saved['sensitivity']
+            if saved.get('volume') in VOLUMES:
+                options['volume'] = saved['volume']
             options['view_bobbing'] = bool(saved.get('view_bobbing', True))
         return options
 
@@ -404,6 +416,9 @@ class Window(pyglet.window.Window):
 
     def cycle_sensitivity(self):
         self._set_option('sensitivity', self._next(SENSITIVITIES, self.options['sensitivity']))
+
+    def cycle_volume(self):
+        self._set_option('volume', self._next(VOLUMES, self.options['volume']))
 
     def toggle_view_bobbing(self):
         self._set_option('view_bobbing', not self.options['view_bobbing'])
@@ -431,6 +446,7 @@ class Window(pyglet.window.Window):
         """Use the held tool once, until it breaks."""
         if self.is_survival and items.damage_tool(self.held_stack, 1):
             self._use_up_held()
+            self.sounds.play('break_tool')
 
     def _use_up_held(self):
         """Empty the selected slot without shifting the others."""
@@ -611,6 +627,8 @@ class Window(pyglet.window.Window):
         self._tick_mining(dt)
         if self.mining_pos is not None and self.swing <= 0:
             self.swing = 1.0
+            self.sounds.block('dig', self.model.world.get(self.mining_pos), self.mining_pos)
+        self._tick_ambient(dt)
         self._tick_furnaces(dt)
         self._tick_falling(dt)
         self.fluids.tick(dt)
@@ -681,8 +699,13 @@ class Window(pyglet.window.Window):
                 self.eating = None
                 return
             self.eating += dt
+            self.bite_timer -= dt
+            if self.bite_timer <= 0:
+                self.bite_timer = 0.2
+                self.sounds.play('eat')
             if self.eating >= EATING_SECONDS:
                 self._eat()
+                self.sounds.play('burp')
                 self.eating = 0.0 if self._can_eat() else None
                 self.repeat_timer = PLACE_DELAY
         elif self.repeat_timer <= 0 and self.exclusive:
@@ -707,7 +730,44 @@ class Window(pyglet.window.Window):
         self.bob_amount += (target - self.bob_amount) * min(1.0, dt * 8)
         if walking:
             # Cap the rate so sprinting does not shake the view.
+            steps = int(self.bob_phase / math.pi)
             self.bob_phase += min(distance, 5.0 * dt) * 0.6 * math.pi
+            if int(self.bob_phase / math.pi) != steps and self.on_ground and not self.sneaking:
+                self._sound_step()
+
+    def _sound_step(self, volume=1.0):
+        """Play the sound of the ground below the feet."""
+        x, y, z = self.position
+        for down in (-0.05, 0.2, 0.7):
+            cell = normalize((x, y - PLAYER_FEET - down, z))
+            block_id = self.model.world.get(cell)
+            if block_id and not blocks.is_liquid(block_id) and (
+                    blocks.is_solid(block_id) or blocks.shape(block_id) == 'layer'):
+                self.sounds.block('step', block_id, volume=volume)
+                return
+
+    def _tick_ambient(self, dt):
+        """Play now and then what can be heard nearby: water, lava and fires."""
+        self.ambient_timer -= dt
+        if self.ambient_timer > 0:
+            return
+        self.ambient_timer = 0.8
+        center = normalize(self.position)
+        heard = set()
+        for _ in range(120):
+            cell = tuple(c + random.randint(-7, 7) for c in center)
+            block_id, meta = self.model.world.state(cell)
+            if block_id in heard:
+                continue
+            if block_id == blocks.WATER and meta:
+                heard.add(block_id)
+                self.sounds.play('water', cell)
+            elif block_id == blocks.LAVA and random.random() < 0.1:
+                heard.add(block_id)
+                self.sounds.play('lava', cell)
+        for cell, furnace in self.model.furnaces.items():
+            if furnace.get('burn', 0.0) > 0:
+                self.sounds.play('fire', cell)
 
     @property
     def eye_position(self):
@@ -730,6 +790,10 @@ class Window(pyglet.window.Window):
         liquid = None if self.flying else self.fluids.depth(waist)[0]
         if liquid:
             speed *= 0.5 if liquid == blocks.WATER else 0.3
+        if liquid != self.swimming_in:
+            if liquid == blocks.WATER and self.dy < -3:
+                self.sounds.play('splash', volume=min(1.0, -self.dy / 15))
+            self.swimming_in, self.stroke = liquid, 0.0
         if self.jumping and self.on_ground and not self.flying and not liquid:
             self._jump()
         # Speed builds up and fades quickly on the ground and slowly in the air.
@@ -770,6 +834,13 @@ class Window(pyglet.window.Window):
         moved, wall, landed, climbed = physics.walk(
             self.model.world, *self.body(), (dx, dy, dz), self.on_ground)
         self.position = (x + moved[0], y + moved[1], z + moved[2])
+        if liquid == blocks.WATER:
+            self.stroke += math.sqrt(sum(m * m for m in moved))
+            if self.stroke > 2.2:
+                self.stroke = 0.0
+                self.sounds.play('swim')
+        if landed and not self.on_ground and self.dy < -5:
+            self._sound_step(1.6)
         self.on_ground = landed
         if wall:
             # Nothing is left of the speed towards a wall.
@@ -806,6 +877,7 @@ class Window(pyglet.window.Window):
                 if fall_distance > 3:
                     damage = int(math.floor(fall_distance - 3))
                     self.damage_player(damage)
+                    self.sounds.play('fall')
                 self.fall_start_y = None
             elif self.dy == 0 and on_ground:
                 self.fall_start_y = None
@@ -864,6 +936,7 @@ class Window(pyglet.window.Window):
         damage = max(1, int(math.ceil(amount * (1.0 - min(0.8, defense * 0.04)))))
         self.health = max(0, self.health - damage)
         self.hurt_cooldown = 0.5
+        self.sounds.play('hurt')
         if source is not None and not self.flying:
             dx, dz = self.position[0] - source[0], self.position[2] - source[2]
             away = max(0.1, math.hypot(dx, dz))
@@ -984,6 +1057,7 @@ class Window(pyglet.window.Window):
             # Hitting while falling hurts more.
             damage += (damage + 1) // 2
             self.puff(mob['pos'], 1.2, size=0.12, count=8)
+        self.sounds.play('critical' if critical else 'hit', mob['pos'])
         self.mobs.hurt(mob, damage, self.position, push=1.5 if self.sprinting else 1.0)
         self.sprinting = False
 
@@ -1026,6 +1100,7 @@ class Window(pyglet.window.Window):
 
         if button == mouse.RIGHT and mob and items.tool_kind(self.held_stack) == items.SHEAR:
             if self.mobs.shear(mob):
+                self.sounds.play('shear', mob['pos'])
                 self._wear_held()
             return
         if button == mouse.RIGHT:
@@ -1050,6 +1125,7 @@ class Window(pyglet.window.Window):
                 if self.redstone.use(block):
                     return
                 if placement.toggle(self.model, block, self._facing()):
+                    self.sound_door(block)
                     return
             if self._use_bucket(vector, block, previous):
                 return
@@ -1076,6 +1152,12 @@ class Window(pyglet.window.Window):
             self.mining_progress = 0.0
             self.mining_target_hardness = 0.0
 
+    def sound_door(self, position):
+        """Play the sound of something that has just opened or closed."""
+        block_id, meta = self.model.world.state(position)
+        self.sounds.play(('iron_' if block_id == blocks.IRON_DOOR else 'door_')
+                         + ('open' if meta & shapes.OPEN else 'close'), position)
+
     def _use_bucket(self, vector, target, previous):
         """Fill or empty the held bucket. Return whether it is one."""
         held = self.held_stack
@@ -1098,6 +1180,7 @@ class Window(pyglet.window.Window):
             result = items.BUCKET
         else:
             return False
+        self.sounds.play('fill')
         if self.is_survival:
             self.inventory[self.selected_slot] = items.make_stack(result)
         return True
@@ -1110,6 +1193,7 @@ class Window(pyglet.window.Window):
         if items.tool_kind(held) == items.HOE:
             if previous and previous[1] < block[1] or not self.farming.till(block):
                 return False
+            self.sounds.play('dig_gravel', block)
             self._wear_held()
             return True
         if held['id'] in SEEDS:
@@ -1118,6 +1202,8 @@ class Window(pyglet.window.Window):
             used = self.farming.fertilize(block)
         else:
             return False
+        if used:
+            self.sounds.play('dig_grass', block)
         if used and self.is_survival:
             held['count'] -= 1
             if held['count'] <= 0:
@@ -1178,6 +1264,7 @@ class Window(pyglet.window.Window):
         self.drop_stack((x, y - 0.3, z), stack)
         self.dropped_items[-1].update(velocity=[c * 6.0 for c in ahead], delay=THROW_DELAY)
         self.dropped_items[-1]['velocity'][1] += 2.0
+        self.sounds.play('throw')
 
     def _throw_from(self, slots, index, whole):
         """Throw one item, or all of them, from a slot."""
@@ -1211,6 +1298,7 @@ class Window(pyglet.window.Window):
                     return False
         for position, block_id, meta in cells:
             self.model.add_block(position, block_id, meta)
+        self.sounds.block('break', cells[0][1], cells[0][0], 0.7)
         if self.is_survival:
             stack['count'] -= 1
             if stack['count'] <= 0:
@@ -1225,6 +1313,7 @@ class Window(pyglet.window.Window):
         block_id = self.model.world.get(position)
         if block_id is None or not blocks.is_breakable(block_id):
             return
+        self.sounds.block('break', block_id, position)
         self.remove_block(position, harvest=True)
         if self.is_survival:
             self._wear_held()
@@ -1249,6 +1338,7 @@ class Window(pyglet.window.Window):
 
     def explode(self, center, power):
         """Break blocks and hurt everyone around a point."""
+        self.sounds.play('explode', center)
         world = self.model.world
         cells = explosion.broken_cells(world, center, power, random)
         hits = [(mob, explosion.impact(world, center, power, *self.mobs.body(mob))) for mob in self.mobs.all]
@@ -1277,6 +1367,7 @@ class Window(pyglet.window.Window):
 
     def ignite(self, cell, fuse=4.0):
         """Light a block of TNT."""
+        self.sounds.play('fuse', cell)
         self.remove_block(cell, harvest=False)
         self.lit_tnt.append({'pos': [float(c) for c in cell], 'speed': 3.0, 'fuse': fuse})
 
@@ -1347,6 +1438,7 @@ class Window(pyglet.window.Window):
         # It breaks on torches, flowers and anything that is not a full block.
         if self._is_gap(position) and (y == 0 or any(box[4] == 1.0 for box in floor)):
             self.model.add_block(position, block_id)
+            self.sounds.block('dig', block_id, position)
         else:
             self.drop_stack(position, items.make_stack(block_id))
 
@@ -1430,6 +1522,7 @@ class Window(pyglet.window.Window):
             near = dist < 3.0 and item['age'] > item['delay'] and self._room_for(item['stack']) > 0
             if near and dist < 1.6:
                 item['stack']['count'] = self._give_item_stack(item['stack'])
+                self.sounds.play('pop', vary=0.25)
             elif near:
                 s = 3.0 * dt / max(0.1, dist)
                 item['pos'] = [x + dx * s, y + dy * s, z + dz * s]
@@ -1493,6 +1586,8 @@ class Window(pyglet.window.Window):
         block_id = self.model.world.get(position)
         if block_id is None or not blocks.is_breakable(block_id):
             return
+        if position != self.mining_pos:
+            self.sounds.block('dig', block_id, position)
         self.mining_pos = position
         self.mining_progress = 0.0
         self.mining_target_hardness = max(0.05, blocks.hardness(block_id))
@@ -1553,6 +1648,7 @@ class Window(pyglet.window.Window):
                 self._break_block(self.mining_pos)
             else:
                 # Break without drop if wrong tool.
+                self.sounds.block('break', block_id, self.mining_pos)
                 self.remove_block(self.mining_pos, harvest=False)
             self.mining_pos = None
             self.mining_progress = 0.0
@@ -1675,6 +1771,8 @@ class Window(pyglet.window.Window):
             if self.cursor_stack:
                 self._give_or_drop(self.cursor_stack)
                 self.cursor_stack = None
+            if self.active_chest is not None:
+                self.sounds.play('chest_close', self.active_chest[0])
             self.inventory_ui.open = False
             self.craft_size = 2
             self.craft_grid = [None] * 4
@@ -1687,6 +1785,8 @@ class Window(pyglet.window.Window):
             self.craft_result = None
             self.active_furnace_pos = tuple(furnace_pos) if furnace_pos is not None else None
             self.active_chest = chest
+            if chest is not None:
+                self.sounds.play('chest_open', chest[0])
             self.inventory_ui.open = True
         self._release_controls()
         self.set_exclusive_mouse(not self.inventory_ui.open)

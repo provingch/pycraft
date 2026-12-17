@@ -188,6 +188,8 @@ class Redstone(object):
             if part is not None and self.world.get(part) == kind:
                 state = self.world.state(part)[1] & ~(shapes.POWERED | shapes.OPEN)
                 self.game.model.set_meta(part, state | (shapes.POWERED | shapes.OPEN if powered else 0))
+        if powered != bool(meta & shapes.OPEN):
+            self.game.sound_door(cell)
 
     def _update_wires(self, cell, seen):
         """Compute the level of every wire connected to one."""
@@ -256,8 +258,10 @@ class Redstone(object):
                     changes.append((cell, kind, meta & ~REPEATER_ON))
             elif kind == blocks.STONE_BUTTON and meta & ON:
                 changes.append((cell, kind, meta & ~ON))
+                self.game.sounds.play('switch_off', cell)
             elif kind in PLATES and meta & ON:
                 changes.append((cell, kind, 0))
+                self.game.sounds.play('switch_off', cell)
             elif kind in REACTS:
                 self.pending.add(cell)
         for change in changes:
@@ -267,6 +271,7 @@ class Redstone(object):
         recent = [when for when in self.blinks.pop(cell, []) if self.now - when < BURNOUT_STEPS]
         if len(recent) >= BURNOUT_TIMES:
             self.waiting[cell] = self.now + BURNOUT_REST
+            self.game.sounds.play('fizz', cell)
             return True
         if recent:
             self.blinks[cell] = recent
@@ -286,6 +291,7 @@ class Redstone(object):
                         self.waiting[(x, y, z)] = self.now + RELEASE_DELAY
                         if not meta & ON:
                             self._put((x, y, z), kind, ON)
+                            game.sounds.play('switch_on', (x, y, z))
 
     def use(self, cell):
         """Use a lever, button or repeater. Return whether it is one."""
@@ -301,4 +307,5 @@ class Redstone(object):
             self._put(cell, kind, meta & ~12 | (meta + 4) & 12)
         else:
             return False
+        self.game.sounds.play('switch_off' if kind == blocks.LEVER and meta & ON else 'switch_on', cell)
         return True

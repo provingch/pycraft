@@ -30,6 +30,9 @@ NOTICE_DISTANCE = 8.0
 PUSH_SPEED, PUSH_UP = 7.0, 5.0
 GROUND_GLIDE, AIR_GLIDE = 0.546, 0.91
 DEATH_SECONDS = 0.8
+# Seconds between the sounds a mob makes, and blocks between its steps.
+TALK_SECONDS = 6.0, 20.0
+STRIDE = 1.2
 
 
 def _turn(angle, wanted, most):
@@ -258,10 +261,19 @@ class Mobs(object):
                 mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
                 mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
                 self._look(mob, kind, dt)
+                mob['talk'] = mob.get('talk', random.uniform(1, TALK_SECONDS[1])) - dt
+                if mob['talk'] <= 0:
+                    mob['talk'] = random.uniform(*TALK_SECONDS)
+                    self._sound(mob)
                 if kind.hostile:
                     self._tick_monster(mob, kind, dt)
                 else:
                     self._tick_animal(mob, kind, dt)
+
+    def _sound(self, mob, what=''):
+        """Play a mob's own voice, or how it complains or dies. Creepers are silent."""
+        if what or mob['kind'] != 'creeper':
+            self.game.sounds.play(mob['kind'] + what, mob['pos'])
 
     def _look(self, mob, kind, dt):
         """Turn the head to the player when near, or somewhere else now and then."""
@@ -287,6 +299,8 @@ class Mobs(object):
     def _tick_monster(self, mob, kind, dt):
         mob['burning'] = kind.burns and self._in_sunlight(mob)
         if mob['burning']:
+            if random.random() < dt:
+                self.game.sounds.play('fire', mob['pos'], 2.0)
             mob['health'] -= dt * 2
             if mob['health'] <= 0:
                 self._die(mob)
@@ -307,6 +321,8 @@ class Mobs(object):
         swell = mob.get('swell', 0.0)
         if distance < (FUSE_STOP if swell > 0 else FUSE_START) and physics.is_clear(
                 self.game.model.world, (x, y + 1.4, z), eyes):
+            if not swell:
+                self.game.sounds.play('fuse', mob['pos'], vary=0.0)
             mob['swell'] = swell + dt
             if mob['swell'] >= FUSE_SECONDS:
                 self.all.remove(mob)
@@ -349,6 +365,7 @@ class Mobs(object):
             if mob['egg'] <= 0:
                 mob['egg'] = random.uniform(300, 600)
                 self._drop(mob, items.EGG, 1)
+                self.game.sounds.play('pop', mob['pos'])
         mob['panic'] = max(0.0, mob.get('panic', 0.0) - dt)
         self._wander(mob, kind, dt)
 
@@ -438,7 +455,12 @@ class Mobs(object):
             mob['vel_y'] = 0.0
         if heading:
             mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(*heading)), TURN_SPEED * dt)
-            mob['walk'] = mob.get('walk', 0.0) + speed * dt
+            walked = mob.get('walk', 0.0)
+            mob['walk'] = walked + speed * dt
+            if landed and int(mob['walk'] / STRIDE) != int(walked / STRIDE):
+                under = world.get(normalize((mob['pos'][0], mob['pos'][1] - 0.2, mob['pos'][2])))
+                if under:
+                    self.game.sounds.block('step', under, mob['pos'], 0.7)
             mob['stride'] = min(1.0, mob.get('stride', 0.0) + dt * 5)
         else:
             mob['stride'] = max(0.0, mob.get('stride', 0.0) - dt * 5)
@@ -461,6 +483,7 @@ class Mobs(object):
     def _die(self, mob):
         self.all.remove(mob)
         self.dying.append(mob)
+        self._sound(mob, '_death')
         mob['dying'] = 0.0
         mob['swell'] = 0.0
 
@@ -481,7 +504,9 @@ class Mobs(object):
             mob['grounded'] = False
         # A hit also delays the next bite.
         mob['attack_cooldown'] = max(mob['attack_cooldown'], 0.5)
-        if mob['health'] <= 0:
+        if mob['health'] > 0:
+            self._sound(mob, '_hurt')
+        else:
             self._die(mob)
             for item_id, fewest, most in KINDS[mob['kind']].drops:
                 self._drop(mob, item_id, random.randint(fewest, most))

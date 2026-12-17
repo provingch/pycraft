@@ -114,6 +114,7 @@ class Fluids(object):
         if not any(self._look(c)[0] == blocks.WATER for c in around):
             return False
         self._put(cell, blocks.COBBLESTONE if meta else blocks.OBSIDIAN, 0)
+        self.game.sounds.play('fizz', cell)
         return True
 
     def _level(self, cell, kind):

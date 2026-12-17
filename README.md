@@ -31,6 +31,8 @@
   Saplings turn into trees.
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
   open doors and light TNT.
+- **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
+  the game itself.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
   wool.
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
@@ -38,7 +40,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: pistons, enchanting, the Nether, sound and multiplayer.
+Not there yet: pistons, enchanting, the Nether, music and multiplayer.
 
 ## Quick start
 
@@ -126,6 +128,7 @@ pycraft/
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
   mobs.py          Animals and monsters: spawning, movement, drops
+  sounds.py        Makes every sound from noise and tones, and plays them
   explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob
   entities.py      Dropped items, falling blocks and the player's hand

@@ -116,6 +116,7 @@ class Screen(object):
             field.focused = self.contains(field, x, y)
         for widget in self.buttons:
             if widget.enabled and self.contains(widget, x, y):
+                self.window.sounds.play('click')
                 widget.action()
                 return
 
@@ -389,6 +390,9 @@ class OptionsScreen(Screen):
                    lambda: self.change(w.cycle_sensitivity)),
             Button(left, top + 24, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
                    lambda: self.change(w.toggle_view_bobbing)),
+            Button(left + 158, top + 24, 150,
+                   'Sound: %s' % ('%d%%' % w.options['volume'] if w.options['volume'] else 'OFF'),
+                   lambda: self.change(w.cycle_volume)),
             Button(self.center(), top + 120, 200, 'Done', self.back),
         ]
 

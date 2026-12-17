@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Saplings grow into trees, cane and cactus get taller, and grass spreads over dirt.
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
+- Sound for steps, blocks, mobs, doors, chests, redstone, water, explosions and menus, made by the game, with a volume option.
 - Sneak with `Shift`, pick blocks with the middle button, throw items with `Q`, hide the interface with `F1`, take screenshots with `F2` and go full screen with `F11`.
 - Shift click, number keys and `Q` in every inventory window.
 
