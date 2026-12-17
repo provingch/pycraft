@@ -60,8 +60,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Saplings grow into trees, cane and cactus get taller, and grass spreads over dirt.
 - Redstone: wires, torches, levers, buttons, pressure plates and repeaters, which open doors, trapdoors and gates. Iron doors only open this way.
 - Redstone lights TNT, which sets off the TNT around it.
+- Sneak with `Shift`, pick blocks with the middle button, throw items with `Q`, hide the interface with `F1`, take screenshots with `F2` and go full screen with `F11`.
+- Shift click, number keys and `Q` in every inventory window.
 
 ### Changed
+- Controls like Minecraft's: sprint with a double tap of `W` or `Ctrl`, fly with a double tap of `Space`, and hold the buttons to keep placing, breaking or eating. `Tab`, `F5` and `V` are gone; the world is still saved with `Esc`.
+- Minecraft's walking, sprinting, flying and falling speeds, with some inertia, and its reach and field of view.
+- Dropped items fall, slide and are carried by water.
 - Exact collisions and aiming for blocks of any shape; jumps reach 1.25 blocks, as in Minecraft.
 - Breaking a chest or furnace drops its contents, tools keep their wear when moved or picked up, and what doesn't fit in the inventory stays on the ground.
 - Monsters appear wherever it is dark, also in caves by day.

@@ -1,8 +1,10 @@
 """Game window: input, player movement and orchestration."""
 
 import math
+import os
 import random
 import sys
+import time
 
 import pyglet
 from pyglet.graphics import TextureGroup
@@ -10,15 +12,19 @@ from pyglet.window import key, mouse
 
 from . import assets, blocks, entities, explosion, items, physics, placement, recipes, renderer, shader, shapes, sky, storage
 from .config import (
+    AIR_GLIDE,
     CHEST_SLOTS,
+    CLIMB_SPEED,
     CURRENT_SPEED,
     DAY_LENGTH_SECONDS,
     FACES,
     FLYING_SPEED,
     GRAVITY,
+    GROUND_GLIDE,
     INVENTORY_SLOTS,
     JUMP_SPEED,
     LEAP_SPEED,
+    LIQUID_GLIDE,
     MAX_AIR,
     MODE_CREATIVE,
     MODE_SURVIVAL,
@@ -30,6 +36,9 @@ from .config import (
     SEA_LEVEL,
     SEED,
     SINK_SPEED,
+    SNEAK_MULTIPLIER,
+    SPRINT_JUMP,
+    SPRINT_MULTIPLIER,
     SWIM_SPEED,
     TERMINAL_VELOCITY,
     TEXTURE_PATH,
@@ -57,6 +66,17 @@ PANORAMA_RADIUS = 2
 
 # How far the player can hit.
 MOB_REACH = 4.0
+# How far blocks can be reached in survival and creative.
+REACH, CREATIVE_REACH = 4.5, 5.0
+# Seconds between blocks placed, or broken in creative, while holding a button.
+PLACE_DELAY, BREAK_DELAY = 0.2, 0.25
+# Seconds to eat something, and between the two taps that sprint or fly.
+EATING_SECONDS = 1.6
+DOUBLE_TAP = 0.35
+# Seconds before dropped and thrown items can be picked up.
+DROP_DELAY, THROW_DELAY = 0.4, 1.5
+# Size of dropped items: half the width, and how far down and up from the center.
+ITEM_BODY = 0.12, 0.25, 0.1
 TNT_POWER = 4.0
 
 # Blocks per second on a ladder.
@@ -198,6 +218,18 @@ class Window(pyglet.window.Window):
         self.bob_phase = 0.0
         self.bob_amount = 0.0
         self.sprinting = False
+        # Speed the player carries along each axis. Up and down only when flying.
+        self.velocity = [0.0, 0.0, 0.0]
+        # How far down the eyes are from sneaking, and how wide the view is from sprinting (0-1).
+        self.crouch = self.rush = 0.0
+        # Seconds left for the second tap of a key.
+        self.taps = {}
+        # Seconds until the held button places or breaks another block.
+        self.repeat_timer = 0.0
+        # Seconds spent eating the held food, or None.
+        self.eating = None
+        self.hide_hud = False
+        self.wants_screenshot = False
         # Arm swing progress, from 1 (just started) down to 0.
         self.swing = 0.0
 
@@ -220,6 +252,8 @@ class Window(pyglet.window.Window):
         self.strafe = [0, 0]
         self.sprinting = False
         self.jumping = False
+        self.eating = None
+        self.taps.clear()
         self.bob_amount = 0.0
         self.mining_pos = None
         self.mining_progress = 0.0
@@ -511,29 +545,23 @@ class Window(pyglet.window.Window):
         return dx, dy, dz
 
     def get_motion_vector(self):
-        """Return the player's horizontal/vertical motion vector."""
+        """Return the direction the player pushes to: across, and up or down when flying."""
+        dx = dy = dz = 0.0
         if any(self.strafe):
-            x, y = self.rotation
-            strafe = math.degrees(math.atan2(*self.strafe))
-            y_angle = math.radians(y)
-            x_angle = math.radians(x + strafe)
-            if self.flying:
-                m = math.cos(y_angle)
-                dy = math.sin(y_angle)
-                if self.strafe[1]:
-                    dy = 0.0
-                    m = 1
-                if self.strafe[0] > 0:
-                    dy *= -1
-                dx = math.cos(x_angle) * m
-                dz = math.sin(x_angle) * m
-            else:
-                dy = 0.0
-                dx = math.cos(x_angle)
-                dz = math.sin(x_angle)
-        else:
-            dy = dx = dz = 0.0
+            angle = math.radians(self.rotation[0] + math.degrees(math.atan2(*self.strafe)))
+            dx, dz = math.cos(angle), math.sin(angle)
+        if self.flying:
+            dy = float(self.jumping) - float(self.sneaking)
         return dx, dy, dz
+
+    @property
+    def sneaking(self):
+        return self.sleeping is None and not self.keys_down.isdisjoint((key.LSHIFT, key.RSHIFT))
+
+    def aim(self):
+        """Return the block in reach the player looks at and the cell before it."""
+        reach = CREATIVE_REACH if self.is_creative else REACH
+        return self.model.hit_test(self.eye_position, self.get_sight_vector(), reach)
 
     # ------------------------------------------------------------------
     # Update / physics
@@ -567,6 +595,8 @@ class Window(pyglet.window.Window):
         self._tick_sleep(dt)
         self.message_timer = max(0.0, self.message_timer - dt)
         renderer.apply_sky_for_time(self.time_of_day)
+        self.taps = {symbol: left - dt for symbol, left in self.taps.items() if left > dt}
+        self._update_sprint()
         moving = any(self.strafe) and self.sleeping is None
         x, _, z = self.position
         if self.sleeping is None:
@@ -576,6 +606,7 @@ class Window(pyglet.window.Window):
 
         self.item_name_timer = max(0.0, self.item_name_timer - dt)
         self.swing = max(0.0, self.swing - dt * 4)
+        self._tick_buttons(dt)
         self._tick_mining(dt)
         if self.mining_pos is not None and self.swing <= 0:
             self.swing = 1.0
@@ -603,8 +634,6 @@ class Window(pyglet.window.Window):
                 self.hunger = max(0.0, self.hunger - dt * 0.01)
             if self.sprinting and moving:
                 self.hunger = max(0.0, self.hunger - dt * 0.04)
-            if self.hunger <= 6:
-                self.sprinting = False
             if self.hunger > 0:
                 self.starve_timer = 0.0
             if self.hunger <= 0:
@@ -632,6 +661,42 @@ class Window(pyglet.window.Window):
                     self.damage_player(2)
                     break
 
+    def _update_sprint(self):
+        if not self.keys_down.isdisjoint((key.LCTRL, key.RCTRL)):
+            self.sprinting = True
+        hungry = self.is_survival and self.hunger <= 6
+        if self.strafe[0] >= 0 or hungry or self.eating is not None or (self.sneaking and not self.flying):
+            self.sprinting = False
+
+    def _tick_buttons(self, dt):
+        """Keep eating, placing or breaking while a button is held."""
+        ease = min(1.0, dt * 12)
+        self.crouch += ((self.sneaking and not self.flying) - self.crouch) * ease
+        self.rush += (self.sprinting - self.rush) * ease
+        self.repeat_timer = max(0.0, self.repeat_timer - dt)
+        using = mouse.RIGHT in self.mouse_buttons and self.exclusive
+        if self.eating is not None:
+            if not using or not self._can_eat():
+                self.eating = None
+                return
+            self.eating += dt
+            if self.eating >= EATING_SECONDS:
+                self._eat()
+                self.eating = 0.0 if self._can_eat() else None
+                self.repeat_timer = PLACE_DELAY
+        elif self.repeat_timer <= 0 and self.exclusive:
+            if using:
+                self.repeat_timer = PLACE_DELAY
+                block, previous = self.aim()
+                if block and (self._try_farm(block, previous) or self._try_place(block, previous)):
+                    self.swing = 1.0
+            elif self.is_creative and mouse.LEFT in self.mouse_buttons:
+                block, _ = self.aim()
+                if block:
+                    self.repeat_timer = BREAK_DELAY
+                    self.swing = 1.0
+                    self._break_block(block)
+
     def _update_bob(self, distance, dt):
         """Advance view bobbing by the distance walked on the ground."""
         if dt <= 0:
@@ -641,12 +706,12 @@ class Window(pyglet.window.Window):
         self.bob_amount += (target - self.bob_amount) * min(1.0, dt * 8)
         if walking:
             # Cap the rate so sprinting does not shake the view.
-            self.bob_phase += min(distance, 6.0 * dt) * 0.6 * math.pi
+            self.bob_phase += min(distance, 5.0 * dt) * 0.6 * math.pi
 
     @property
     def eye_position(self):
         x, y, z = self.position
-        return x, y + EYE_OFFSET - self.step_offset, z
+        return x, y + EYE_OFFSET - self.step_offset - self.crouch * 0.15, z
 
     def _current_sector(self):
 
@@ -656,15 +721,28 @@ class Window(pyglet.window.Window):
         """Apply movement, gravity and collisions."""
         speed = FLYING_SPEED if self.flying else WALKING_SPEED
         if self.sprinting:
-            speed *= 1.8
-        d = dt * speed
+            speed *= 2.0 if self.flying else SPRINT_MULTIPLIER
+        elif self.sneaking and not self.flying:
+            speed *= SNEAK_MULTIPLIER
         x, y, z = self.position
         waist = (x, y - PLAYER_FEET + 0.4, z)
         liquid = None if self.flying else self.fluids.depth(waist)[0]
         if liquid:
-            d *= 0.5 if liquid == blocks.WATER else 0.3
-        dx, dy, dz = self.get_motion_vector()
-        dx, dy, dz = dx * d, dy * d, dz * d
+            speed *= 0.5 if liquid == blocks.WATER else 0.3
+        if self.jumping and self.on_ground and not self.flying and not liquid:
+            self._jump()
+        # Speed builds up and fades quickly on the ground and slowly in the air.
+        glide = LIQUID_GLIDE if liquid else GROUND_GLIDE if self.on_ground and not self.flying else AIR_GLIDE
+        grip = 1 - glide ** (dt * 20)
+        push = self.get_motion_vector()
+        for axis, wanted in enumerate((push[0] * speed, push[1] * CLIMB_SPEED * speed / FLYING_SPEED, push[2] * speed)):
+            # Rising and sinking in flight respond faster.
+            self.velocity[axis] += (wanted - self.velocity[axis]) * (1 - 0.6 ** (dt * 20) if axis == 1 else grip)
+        if not self.flying:
+            self.velocity[1] = 0.0
+        dx, dy, dz = [v * dt for v in self.velocity]
+        if self.sneaking and self.on_ground and not self.flying and self.dy <= 0:
+            dx, dz = self._keep_on_edge(dx, dz)
 
         if not self.flying:
             if liquid:
@@ -692,6 +770,15 @@ class Window(pyglet.window.Window):
             self.model.world, *self.body(), (dx, dy, dz), self.on_ground)
         self.position = (x + moved[0], y + moved[1], z + moved[2])
         self.on_ground = landed
+        if wall:
+            # Nothing is left of the speed towards a wall.
+            for axis, wanted in ((0, dx), (2, dz)):
+                if abs(moved[axis]) < abs(wanted) - 1e-9:
+                    self.velocity[axis] = 0.0
+            if not climbed:
+                self.sprinting = False
+        if landed and self.flying and self.velocity[1] < 0:
+            self.flying = False
         if landed and self.dy < -1:
             self.farming.trample(normalize((self.position[0], self.position[1] - PLAYER_FEET - 0.3, self.position[2])),
                                  self.dy ** 2 / (2 * GRAVITY))
@@ -723,6 +810,29 @@ class Window(pyglet.window.Window):
                 self.fall_start_y = None
         else:
             self.fall_start_y = None
+
+    def _jump(self):
+        self.dy = JUMP_SPEED
+        self.on_ground = False
+        if self.sprinting:
+            angle = math.radians(self.rotation[0] - 90)
+            self.velocity[0] += math.cos(angle) * SPRINT_JUMP
+            self.velocity[2] += math.sin(angle) * SPRINT_JUMP
+
+    def _keep_on_edge(self, dx, dz):
+        """Stop a sneaking player from walking off a block."""
+        low, high = self.body()
+
+        def floor(dx, dz):
+            return not physics.is_free(self.model.world, (low[0] + dx, low[1] - physics.STEP, low[2] + dz),
+                                       (high[0] + dx, low[1], high[2] + dz))
+
+        if floor(0, 0):
+            if not floor(dx, 0):
+                dx = self.velocity[0] = 0.0
+            if not floor(dx, dz):
+                dz = self.velocity[2] = 0.0
+        return dx, dz
 
     def _can_leave(self, dx, dz):
         """Return whether there is room and air above the shore ahead."""
@@ -767,6 +877,7 @@ class Window(pyglet.window.Window):
         self.starve_timer = 0.0
         self.sleeping = None
         self.position = self._bed_spawn_point() or self._spawn_point()
+        self.velocity = [0.0, 0.0, 0.0]
         self.fall_start_y = None
         self.mobs.remove_monsters()
         if self.inventory_ui.open:
@@ -865,7 +976,10 @@ class Window(pyglet.window.Window):
             self.menu_screen.click(*self.gui.to_gui(x, y), button)
             return
         if self.inventory_ui.open:
-            self.inventory_ui.handle_click(*self.gui.to_gui(x, y), button)
+            point = self.gui.to_gui(x, y)
+            if not self.inventory_ui.handle_click(*point, button, bool(modifiers & key.MOD_SHIFT)):
+                if self.cursor_stack and not self.inventory_ui.contains(*point):
+                    self._throw_cursor(button)
             return
 
         if self.sleeping is not None:
@@ -877,9 +991,13 @@ class Window(pyglet.window.Window):
             self.set_exclusive_mouse(True)
             return
 
+        if button == mouse.MIDDLE:
+            self._pick_block()
+            return
         self.swing = 1.0
+        self.repeat_timer = PLACE_DELAY if button == mouse.RIGHT else BREAK_DELAY
         vector = self.get_sight_vector()
-        block, previous = self.model.hit_test(self.eye_position, vector)
+        block, previous = self.aim()
 
         mob = self.mobs.aimed(self.eye_position, vector, MOB_REACH)
 
@@ -887,9 +1005,9 @@ class Window(pyglet.window.Window):
             if self.mobs.shear(mob):
                 self._wear_held()
             return
-        if (button == mouse.RIGHT) or (button == mouse.LEFT and modifiers & key.MOD_CTRL):
-            # Interact with crafting table / furnace.
-            if block and not (modifiers & key.MOD_CTRL):
+        if button == mouse.RIGHT:
+            # Sneaking places blocks against the ones that could be used.
+            if block and not (self.sneaking and self.held_stack):
                 target = self.model.world.get(block)
                 if target == blocks.CRAFTING_TABLE:
                     self._toggle_inventory(craft_size=3)
@@ -914,8 +1032,8 @@ class Window(pyglet.window.Window):
                 return
             if block and self._try_farm(block, previous):
                 return
-            # Eat food.
-            if self._try_eat():
+            if self._can_eat():
+                self.eating = 0.0
                 return
             self._try_place(block, previous)
         elif button == mouse.LEFT:
@@ -941,7 +1059,8 @@ class Window(pyglet.window.Window):
         item_id = held['id'] if held else None
         world = self.model.world
         if item_id == items.BUCKET:
-            source, _ = self.model.hit_test(self.eye_position, vector, sources=True)
+            source, _ = self.model.hit_test(
+                self.eye_position, vector, CREATIVE_REACH if self.is_creative else REACH, sources=True)
             liquid = world.get(source) if source else None
             full = [bucket for bucket, inside in items.BUCKETS.items() if inside == liquid]
             if not full:
@@ -987,51 +1106,93 @@ class Window(pyglet.window.Window):
         low, high = self.body()
         return any(all(low[a] < cell[a] + 0.5 and high[a] > cell[a] - 0.5 for a in range(3)) for cell in cells)
 
-    def _try_eat(self):
+    def _can_eat(self):
         stack = self.held_stack
-        if not stack or stack.get('kind') != 'item':
-            return False
-        food = items.FOOD_VALUES.get(stack.get('id'))
-        if not food:
-            return False
-        if self.is_survival and self.hunger >= self.max_hunger:
-            return False
-        if self.is_survival:
-            self.hunger = min(self.max_hunger, self.hunger + food)
-            stack['count'] -= 1
-            if stack['count'] <= 0:
-                self._use_up_held()
-            if stack['id'] == items.MUSHROOM_STEW:
-                self._give_item_stack(items.make_stack(items.BOWL, 1))
-        else:
-            # creative: just show effect
-            self.hunger = min(self.max_hunger, self.hunger + food)
-        return True
+        return bool(stack and stack.get('kind') == 'item' and items.FOOD_VALUES.get(stack['id'])
+                    and self.is_survival and self.hunger < self.max_hunger)
+
+    def _eat(self):
+        stack = self.held_stack
+        self.hunger = min(self.max_hunger, self.hunger + items.FOOD_VALUES[stack['id']])
+        stack['count'] -= 1
+        if stack['count'] <= 0:
+            self._use_up_held()
+        if stack['id'] == items.MUSHROOM_STEW:
+            self._give_item_stack(items.make_stack(items.BOWL, 1))
+
+    def _pick_block(self):
+        """Hold the block the player looks at: a new stack in creative, or one already carried."""
+        block, _ = self.aim()
+        if block is None:
+            return
+        block_id = self.model.world.get(block)
+        item_id = items.PICKS.get(block_id, block_id)
+        if item_id in blocks.NOT_ITEMS:
+            return
+        for index, stack in enumerate(self.inventory[:HOTBAR_SLOTS]):
+            if stack and stack['id'] == item_id:
+                self._select_slot(index)
+                return
+        while len(self.inventory) < HOTBAR_SLOTS:
+            self.inventory.append(None)
+        if self.is_creative:
+            free = [self.selected_slot] + list(range(HOTBAR_SLOTS))
+            slot = next((i for i in free if self.inventory[i] is None), self.selected_slot)
+            self.inventory[slot] = items.make_stack(item_id, 1)
+            self._select_slot(slot)
+            return
+        for index, stack in enumerate(self.inventory):
+            if stack and stack['id'] == item_id:
+                held = self.inventory[self.selected_slot]
+                self.inventory[self.selected_slot], self.inventory[index] = stack, held
+                self._select_slot(self.selected_slot)
+                return
+
+    def throw(self, stack):
+        """Drop a stack in front of the player."""
+        x, y, z = self.eye_position
+        ahead = self.get_sight_vector()
+        self.drop_stack((x, y - 0.3, z), stack)
+        self.dropped_items[-1].update(velocity=[c * 6.0 for c in ahead], delay=THROW_DELAY)
+        self.dropped_items[-1]['velocity'][1] += 2.0
+
+    def _throw_from(self, slots, index, whole):
+        """Throw one item, or all of them, from a slot."""
+        stack = slots[index]
+        if not stack:
+            return
+        count = stack['count'] if whole else 1
+        self.throw(dict(stack, count=count))
+        stack['count'] -= count
+        if stack['count'] <= 0:
+            slots[index] = None
 
     def _try_place(self, target, previous):
+        """Place the held block. Return whether it could be done."""
         stack = self.held_stack
         block_id = items.PLACES.get(stack['id']) if stack else None
         if block_id is None:
             if not items.is_placeable_block(stack):
-                return
+                return False
             block_id = stack['id']
         world = self.model.world
         cells = placement.plan(world, block_id, target, previous, self._facing())
         if cells is None:
-            return
+            return False
         low, high = self.body()
         for (x, y, z), block_id, meta in cells:
             for box in shapes.collision(block_id, meta):
                 corners = [c - 0.5 + b for c, b in zip((x, y, z) * 2, box)]
                 if all(high[a] > corners[a] + 1e-6 and low[a] < corners[a + 3] - 1e-6 for a in range(3)):
                     # Don't place inside the player.
-                    return
+                    return False
         for position, block_id, meta in cells:
             self.model.add_block(position, block_id, meta)
         if self.is_survival:
             stack['count'] -= 1
             if stack['count'] <= 0:
                 self._use_up_held()
+        return True
 
     def _facing(self):
         """Return the direction the player looks at, as numbered in ``shapes``."""
@@ -1230,6 +1391,9 @@ class Window(pyglet.window.Window):
             'stack': stack,
             'age': 0.0,
             'bob': random.random() * math.pi * 2,
+            'velocity': [random.uniform(-1, 1), 2.0, random.uniform(-1, 1)],
+            'delay': DROP_DELAY,
+            'rest': 0.0,
         })
 
     def _tick_dropped_items(self, dt):
@@ -1240,17 +1404,43 @@ class Window(pyglet.window.Window):
             x, y, z = item['pos']
             dx, dy, dz = px - x, py - y, pz - z
             dist = math.sqrt(dx*dx + dy*dy + dz*dz)
-            # Magnet/pickup after a short delay.
-            if item['age'] > 0.4 and dist < 1.6:
+            near = dist < 3.0 and item['age'] > item['delay'] and self._room_for(item['stack']) > 0
+            if near and dist < 1.6:
                 item['stack']['count'] = self._give_item_stack(item['stack'])
-            elif item['age'] > 0.4 and dist < 3.0:
+            elif near:
                 s = 3.0 * dt / max(0.1, dist)
-                item['pos'][0] += dx * s
-                item['pos'][1] += dy * s
-                item['pos'][2] += dz * s
+                item['pos'] = [x + dx * s, y + dy * s, z + dz * s]
+                item['rest'] = 0.0
+            else:
+                self._move_item(item, dt)
             # expire after 5 minutes
             if item['age'] > 300 or item['stack']['count'] <= 0:
                 self.dropped_items.remove(item)
+
+    def _move_item(self, item, dt):
+        """Let an item fly, fall and be carried by water."""
+        item['rest'] -= dt
+        if item['rest'] > 0 or not self.model.is_loaded(normalize(item['pos'])):
+            return
+        velocity = item['velocity']
+        liquid = blocks.is_liquid(self.model.world.get(normalize(item['pos'])))
+        glide = (LIQUID_GLIDE if liquid else 0.98) ** (dt * 20)
+        pull = self.fluids.current(item['pos']) if liquid else (0.0, 0.0)
+        velocity[0] = velocity[0] * glide
+        velocity[2] = velocity[2] * glide
+        velocity[1] = max(velocity[1] - GRAVITY * dt, -SINK_SPEED if liquid else -TERMINAL_VELOCITY)
+        wanted = ((velocity[0] + pull[0] * CURRENT_SPEED) * dt, velocity[1] * dt,
+                  (velocity[2] + pull[1] * CURRENT_SPEED) * dt)
+        moved = physics.move(self.model.world, *physics.body(item['pos'], *ITEM_BODY), wanted)
+        item['pos'] = [c + d for c, d in zip(item['pos'], moved)]
+        if moved[1] != wanted[1]:
+            if velocity[1] < 0:
+                slow = GROUND_GLIDE ** (dt * 20)
+                velocity[0], velocity[2] = velocity[0] * slow, velocity[2] * slow
+                if not liquid and abs(velocity[0]) + abs(velocity[2]) < 0.05:
+                    # Lying still: only look again from time to time.
+                    item['rest'] = 0.25
+            velocity[1] = 0.0
 
     def _light_at(self, position):
         """Return the brightness (0-1) at a float position."""
@@ -1264,24 +1454,9 @@ class Window(pyglet.window.Window):
 
     def _give_item_stack(self, stack):
         """Put a stack in the inventory. Return how many items didn't fit."""
-        remaining = stack.get('count', 1)
-        max_stack = items.max_stack_size(stack)
-        # Merge into existing stacks.
-        for held in self.inventory:
-            if remaining > 0 and self._can_stack(held, stack):
-                added = max(0, min(max_stack - held.get('count', 0), remaining))
-                held['count'] = held.get('count', 0) + added
-                remaining -= added
-        for i in range(INVENTORY_SLOTS):
-            if remaining <= 0:
-                break
-            if i >= len(self.inventory):
-                self.inventory.append(None)
-            if self.inventory[i] is None:
-                # A copy keeps the wear of tools.
-                self.inventory[i] = dict(stack, count=min(max_stack, remaining))
-                remaining -= self.inventory[i]['count']
-        return remaining
+        moving = dict(stack, count=stack.get('count', 1))
+        self._pour(moving, self._slots_of('inv', 0)[0], range(INVENTORY_SLOTS))
+        return moving['count']
 
     def _give_or_drop(self, stack):
         left = self._give_item_stack(stack)
@@ -1331,8 +1506,7 @@ class Window(pyglet.window.Window):
             return
         if self.mining_pos is None:
             if mouse.LEFT in self.mouse_buttons and self.exclusive:
-                vector = self.get_sight_vector()
-                block, _ = self.model.hit_test(self.eye_position, vector)
+                block, _ = self.aim()
                 if block:
                     self._start_mining(block)
             return
@@ -1342,8 +1516,7 @@ class Window(pyglet.window.Window):
             self.mining_progress = 0.0
             return
         # Must still be looking at the same block.
-        vector = self.get_sight_vector()
-        focused, _ = self.model.hit_test(self.eye_position, vector)
+        focused, _ = self.aim()
         if focused != self.mining_pos:
             self.mining_pos = None
             self.mining_progress = 0.0
@@ -1370,6 +1543,9 @@ class Window(pyglet.window.Window):
             self.rotation = (x, max(-90, min(90, y)))
 
     def on_key_press(self, symbol, modifiers):
+        if symbol == key.F11:
+            self.set_fullscreen(not self.fullscreen)
+            return
         if self.menu_screen is not None:
             self.menu_screen.key(symbol)
             return
@@ -1383,30 +1559,46 @@ class Window(pyglet.window.Window):
             else:
                 self.save_game()
                 self.open_screen(PauseScreen(self))
+        elif symbol == key.F1:
+            self.hide_hud = not self.hide_hud
+        elif symbol == key.F2:
+            # Taken when the next frame is ready.
+            self.wants_screenshot = True
+        elif symbol == key.F3:
+            self.show_debug = not self.show_debug
         elif symbol == key.E:
             self._toggle_inventory()
         elif self.inventory_ui.open:
-            return
-        elif symbol in (key.W, key.A, key.S, key.D):
-            self.keys_down.add(symbol)
-            self._update_strafe()
-        elif symbol == key.SPACE:
-            self.jumping = True
-            if self.on_ground:
-                self.dy = JUMP_SPEED
-        elif symbol == key.LSHIFT or symbol == key.RSHIFT:
-            self.sprinting = True
-        elif symbol == key.TAB:
-            if self.is_creative:
-                self.flying = not self.flying
-        elif symbol == key.V:
-            self.set_exclusive_mouse(not self.exclusive)
-        elif symbol == key.F5:
-            self.save_game()
+            self._inventory_key(symbol, modifiers)
         elif symbol in self.num_keys:
             self._select_slot(self.num_keys.index(symbol))
-        elif symbol == key.F3:
-            self.show_debug = not self.show_debug
+        elif symbol == key.Q:
+            self._throw_from(*self._slots_of('inv', self.selected_slot), bool(modifiers & key.MOD_CTRL))
+        else:
+            self.keys_down.add(symbol)
+            tapped = self.taps.pop(symbol, None) is not None
+            if not tapped:
+                self.taps[symbol] = DOUBLE_TAP
+            self._update_strafe()
+            if symbol == key.W and tapped:
+                self.sprinting = True
+            elif symbol == key.SPACE:
+                self.jumping = True
+                if tapped and self.is_creative:
+                    self.flying = not self.flying
+                    self.velocity[1] = 0.0
+                elif self.on_ground and not self.flying:
+                    self._jump()
+
+    def _take_screenshot(self):
+        folder = 'screenshots'
+        path = os.path.join(folder, time.strftime('%Y-%m-%d_%H.%M.%S.png'))
+        try:
+            os.makedirs(folder, exist_ok=True)
+            pyglet.image.get_buffer_manager().get_color_buffer().save(path)
+            self._show_message('Saved screenshot as %s' % path)
+        except OSError as exc:
+            self._show_message('Could not save the screenshot: %s' % exc)
 
     def _update_strafe(self):
         down = self.keys_down
@@ -1437,13 +1629,10 @@ class Window(pyglet.window.Window):
         self.on_mouse_motion(x, y, dx, dy)
 
     def on_key_release(self, symbol, modifiers):
-        if symbol in self.keys_down:
-            self.keys_down.discard(symbol)
-            self._update_strafe()
-        elif symbol == key.SPACE:
+        self.keys_down.discard(symbol)
+        self._update_strafe()
+        if symbol == key.SPACE:
             self.jumping = False
-        elif symbol == key.LSHIFT or symbol == key.RSHIFT:
-            self.sprinting = False
 
     def on_resize(self, width, height):
         self.gui.resize(width, height)
@@ -1522,31 +1711,120 @@ class Window(pyglet.window.Window):
         src['count'] = src.get('count', 0) - move
         return src.get('count', 0)
 
-    def _inventory_click(self, kind, value, button):
-        """Handle a click on a slot of the open window."""
+    def _throw_cursor(self, button):
+        """Drop what the cursor holds outside of the window: all of it, or one."""
+        slots = [self.cursor_stack]
+        self._throw_from(slots, 0, button == mouse.LEFT)
+        self.cursor_stack = slots[0]
+
+    def _slots_of(self, kind, value):
+        """Return the list or furnace that holds a slot, and its key there."""
+        if kind == 'chest':
+            cell, index = divmod(value, CHEST_SLOTS)
+            return self.model.get_chest(self.active_chest[cell]), index
+        if kind == 'furnace':
+            return self.model.get_furnace(self.active_furnace_pos), value
+        if kind == 'craft':
+            return self.craft_grid, value
+        while len(self.inventory) < INVENTORY_SLOTS:
+            self.inventory.append(None)
+        return self.inventory, value
+
+    def _inventory_key(self, symbol, modifiers):
+        """Throw what is under the mouse, or swap it with a hotbar slot."""
+        hovered = self.inventory_ui.payload_at(*self.gui.to_gui(*self.mouse_pos))
+        if hovered is None or self.cursor_stack is not None:
+            return
+        kind, value = hovered
+        if symbol in self.num_keys:
+            bar, index = self._slots_of('inv', self.num_keys.index(symbol))
+            if kind == 'pick':
+                bar[index] = items.make_stack(value['id'], items.max_stack_size(value), kind=value['kind'])
+            elif kind != 'result' and value != 'output':
+                slots, place = self._slots_of(kind, value)
+                slots[place], bar[index] = bar[index], slots[place]
+        elif symbol == key.Q and kind not in ('pick', 'result'):
+            slots, place = self._slots_of(kind, value)
+            self._throw_from(slots, place, bool(modifiers & key.MOD_CTRL))
+        if kind == 'craft':
+            self._update_craft_result()
+        self.inventory_ui.build()
+
+    def _send_away(self, kind, value):
+        """Move a stack to the other part of the window, as with a shift click."""
+        bag = self._slots_of('inv', 0)[0]
         if kind == 'pick':
+            self._give_item_stack(items.make_stack(value['id'], items.max_stack_size(value), kind=value['kind']))
+            return
+        if kind == 'result':
+            # Craft as many as possible.
+            made = self.craft_result
+            while made and self.craft_result and self.craft_result['id'] == made['id'] and (
+                    self._room_for(made) >= made['count']):
+                self._give_item_stack(self.craft_result)
+                self._use_up_craft()
+            return
+        slots, index = self._slots_of(kind, value)
+        stack = slots[index]
+        if not stack:
+            return
+        if kind != 'inv':
+            self._pour(stack, bag, range(INVENTORY_SLOTS))
+        elif self.active_chest is not None:
+            for cell in self.active_chest:
+                chest = self.model.get_chest(cell)
+                self._pour(stack, chest, range(len(chest)))
+        else:
+            if self.active_furnace_pos is not None:
+                furnace = self._slots_of('furnace', None)[0]
+                if recipes.smelt(stack) is not None:
+                    self._pour(stack, furnace, ('input',))
+                elif recipes.fuel_time(stack) > 0:
+                    self._pour(stack, furnace, ('fuel',))
+            if stack['count'] > 0:
+                self._pour(stack, bag, range(HOTBAR_SLOTS, INVENTORY_SLOTS) if index < HOTBAR_SLOTS
+                           else range(HOTBAR_SLOTS))
+        if stack['count'] <= 0:
+            slots[index] = None
+        if kind == 'craft':
+            self._update_craft_result()
+
+    def _room_for(self, stack):
+        """Return how many items like these still fit in the inventory."""
+        size = items.max_stack_size(stack)
+        held = self._slots_of('inv', 0)[0]
+        return sum(size if slot is None else size - slot['count'] if self._can_stack(slot, stack) else 0
+                   for slot in held[:INVENTORY_SLOTS])
+
+    def _pour(self, stack, slots, keys):
+        """Move as much of a stack as fits: first onto equal ones, then into empty slots."""
+        size = items.max_stack_size(stack)
+        for key_ in keys:
+            if stack['count'] > 0 and self._can_stack(slots[key_], stack):
+                self._stack_add(slots[key_], stack)
+        for key_ in keys:
+            if stack['count'] > 0 and slots[key_] is None:
+                # A copy keeps the wear of tools.
+                slots[key_] = dict(stack, count=min(size, stack['count']))
+                stack['count'] -= slots[key_]['count']
+
+    def _inventory_click(self, kind, value, button, shift=False):
+        """Handle a click on a slot of the open window."""
+        if shift and self.cursor_stack is None:
+            self._send_away(kind, value)
+        elif kind == 'pick':
             self._pick_from_palette(value, button)
         elif kind == 'result':
             self._inventory_take_craft(button)
-        elif kind == 'craft':
-            self._click_slot(self.craft_grid, value, button)
-            self._update_craft_result()
-        elif kind == 'chest':
-            cell, index = divmod(value, CHEST_SLOTS)
-            self._click_slot(self.model.get_chest(self.active_chest[cell]), index, button)
-        elif kind == 'furnace':
-            furnace = self.model.get_furnace(self.active_furnace_pos)
-            if value == 'output':
-                self._take_output(furnace)
-            else:
-                self._click_slot(furnace, value, button)
+        elif (kind, value) == ('furnace', 'output'):
+            self._take_output(self._slots_of(kind, value)[0])
         else:
-            while len(self.inventory) <= value:
-                self.inventory.append(None)
-            self._click_slot(self.inventory, value, button)
-            # Keep slot positions stable, dropping only the empty end.
-            while self.inventory and self.inventory[-1] is None:
-                self.inventory.pop()
+            self._click_slot(*self._slots_of(kind, value), button)
+            if kind == 'craft':
+                self._update_craft_result()
+        # Keep slot positions stable, dropping only the empty end.
+        while self.inventory and self.inventory[-1] is None:
+            self.inventory.pop()
         self.inventory_ui.build()
 
     def _pick_from_palette(self, stack, button):
@@ -1603,20 +1881,21 @@ class Window(pyglet.window.Window):
             return
         elif self.cursor_stack.get('count', 0) + result.get('count', 1) > items.max_stack_size(self.cursor_stack):
             return
-        # Consume one from each craft cell.
-        for i in range(len(self.craft_grid)):
-            cell = self.craft_grid[i]
-            if cell is None:
-                continue
-            cell['count'] = cell.get('count', 1) - 1
-            if cell['count'] <= 0:
-                self.craft_grid[i] = None
         if self.cursor_stack is None:
             self.cursor_stack = dict(result)
         else:
             self.cursor_stack['count'] = self.cursor_stack.get('count', 0) + result.get('count', 1)
-        self._update_craft_result()
+        self._use_up_craft()
         self.inventory_ui.build()
+
+    def _use_up_craft(self):
+        """Take one item from each cell of the crafting grid."""
+        for i, cell in enumerate(self.craft_grid):
+            if cell is not None:
+                cell['count'] = cell.get('count', 1) - 1
+                if cell['count'] <= 0:
+                    self.craft_grid[i] = None
+        self._update_craft_result()
 
     def _update_craft_result(self):
         self.craft_result = recipes.craft(self.craft_grid)
@@ -1688,12 +1967,16 @@ class Window(pyglet.window.Window):
             self._draw_game()
         self.gui.begin()
         if self.model is not None and self.menu_screen is None:
-            self._draw_hud()
+            if not self.hide_hud:
+                self._draw_hud()
             if self.inventory_ui.open:
                 self.inventory_ui.draw(*self.gui.to_gui(*self.mouse_pos))
         if self.menu_screen is not None:
             self.menu_screen.draw(*self.gui.to_gui(*self.mouse_pos))
         self.gui.end()
+        if self.wants_screenshot:
+            self.wants_screenshot = False
+            self._take_screenshot()
 
     def _draw_game(self):
         bob_amount = self.bob_amount if self.options['view_bobbing'] else 0.0
@@ -1705,6 +1988,7 @@ class Window(pyglet.window.Window):
             pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
+            zoom=1 + self.rush * 0.1,
         )
         daylight = sky.daylight(self.time_of_day)
         liquid = self.fluids.depth(self.eye_position)[0]
@@ -1726,19 +2010,17 @@ class Window(pyglet.window.Window):
             renderer.apply_fog_for_render_distance(self.render_distance)
             renderer.apply_sky_for_time(self.time_of_day)
 
-        vector = self.get_sight_vector()
-        focused, _ = self.model.hit_test(self.eye_position, vector)
-        if self.menu_screen is None:
-            if focused is not None:
-                renderer.draw_block_outline(focused, shapes.selection_at(self.model.world, focused))
+        focused, _ = self.aim()
+        if self.menu_screen is None and not self.hide_hud and focused is not None:
+            renderer.draw_block_outline(focused, shapes.selection_at(self.model.world, focused))
         if self.mining_pos is not None and self.mining_progress > 0:
             crack = self._crack_texture()
             if crack is not None:
                 renderer.draw_breaking(
                     self.mining_pos, shapes.selection_at(self.model.world, self.mining_pos), crack)
-        if self.menu_screen is None:
+        if self.menu_screen is None and not self.hide_hud:
             entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
-                               self.swing, self._light_at(self.eye_position))
+                               self.swing, self._light_at(self.eye_position), self.eating)
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""

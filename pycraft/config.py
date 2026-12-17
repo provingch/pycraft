@@ -9,12 +9,20 @@ TICKS_PER_SEC = 60
 SECTOR_SIZE = 16
 
 # Movement.
-WALKING_SPEED = 5
-FLYING_SPEED = 15
-SPRINT_MULTIPLIER = 1.8
+# Blocks per second, as in Minecraft.
+WALKING_SPEED = 4.317
+FLYING_SPEED = 10.92
+CLIMB_SPEED = 7.5
+SPRINT_MULTIPLIER = 1.3
+SNEAK_MULTIPLIER = 0.3
+# Speed left after a twentieth of a second without pushing: on the ground, in
+# the air and in liquids.
+GROUND_GLIDE, AIR_GLIDE, LIQUID_GLIDE = 0.546, 0.91, 0.8
+# Extra speed of a jump while sprinting.
+SPRINT_JUMP = 1.9
 
 # Physics.
-GRAVITY = 20.0
+GRAVITY = 28.0
 MAX_JUMP_HEIGHT = 1.25
 JUMP_SPEED = math.sqrt(2 * GRAVITY * MAX_JUMP_HEIGHT)
 TERMINAL_VELOCITY = 50

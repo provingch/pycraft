@@ -78,18 +78,26 @@ alike.
 | Key | Action |
 |---|---|
 | `W` `A` `S` `D` | Move; walk into a ladder to climb it |
+| `W` twice, or `Ctrl` | Sprint |
+| `Space` | Jump, or swim up; hold it to keep jumping |
+| `Shift` | Sneak: slower, but you never fall off a block |
+| `Space` twice | Fly (creative only); then `Space` goes up and `Shift` down |
 | Mouse | Look around |
-| Left click | Break a block or attack |
-| Right click | Place a block, eat, shear a sheep, till, sow, fill or empty a bucket, or use a door, lever, bed, chest, furnace or crafting table |
-| `Space` | Jump, or swim up |
-| `Shift` | Sprint |
-| `Tab` | Fly (creative only) |
-| `E` | Inventory |
+| Left click | Break a block or attack; hold it to keep breaking |
+| Right click | Place a block, till, sow, shear, use a bucket, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, or to eat |
+| `Shift` + right click | Place a block against one that could be used |
+| Middle click | Pick the block you look at |
 | `1`-`9`, mouse wheel | Choose a hotbar slot |
+| `Q`, `Ctrl` + `Q` | Throw one item, or the whole stack |
+| `E` | Inventory |
 | `Esc` | Pause menu; also saves the world |
+| `F1` | Hide the interface |
+| `F2` | Take a screenshot, saved in `screenshots/` |
 | `F3` | Debug information |
-| `F5` | Save |
-| `V` | Release or capture the mouse |
+| `F11` | Full screen |
+
+In the inventory, `Shift` + click sends a stack to the other side, `1`-`9` swap
+it with a hotbar slot, `Q` throws it, and so does clicking outside.
 
 ## Development
 

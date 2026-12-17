@@ -227,6 +227,10 @@ for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
 
 # Items that become a block with another ID.
 PLACES = {REDSTONE: blocks.REDSTONE_WIRE}
+# Block -> item that the middle button gives, if it is not the block itself.
+PICKS = {blocks.REDSTONE_WIRE: REDSTONE, blocks.REDSTONE_TORCH_OFF: blocks.REDSTONE_TORCH,
+         blocks.FARMLAND: blocks.DIRT, blocks.WHEAT_CROP: WHEAT_SEEDS, blocks.PUMPKIN_STEM: PUMPKIN_SEEDS,
+         blocks.MELON_STEM: MELON_SEEDS}
 # Full bucket -> the liquid in it.
 BUCKETS = {WATER_BUCKET: blocks.WATER, LAVA_BUCKET: blocks.LAVA}
 

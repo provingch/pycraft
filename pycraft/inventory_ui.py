@@ -38,7 +38,7 @@ class InventoryUI(object):
         self.gui = gui
         self.open = False
         self.get_state = get_state
-        self.on_click = on_click  # called with (kind of slot, which one, button)
+        self.on_click = on_click  # called with (kind of slot, which one, button, whether shift is held)
         self.palette = creative_palette()
         self.scroll_row = 0
         self.screen = 'inventory'
@@ -110,12 +110,22 @@ class InventoryUI(object):
                 return sx, sy, payload
         return None
 
-    def handle_click(self, x, y, button):
+    def payload_at(self, x, y):
+        """Return the (kind, which one) of the slot at a point, or None."""
+        hit = self._slot_at(x, y)
+        return hit and hit[2]
+
+    def contains(self, x, y):
+        """Return whether a point is inside the window."""
+        _, w, h = SCREENS[self.screen]
+        return self.x <= x < self.x + w and self.y <= y < self.y + h
+
+    def handle_click(self, x, y, button, shift=False):
         """Handle a click in GUI units. Return True if it hit a slot."""
         hit = self._slot_at(x, y)
         if hit is None or button not in (mouse.LEFT, mouse.RIGHT):
             return False
-        self.on_click(*hit[2], button)
+        self.on_click(*hit[2], button, shift)
         return True
 
     @staticmethod

@@ -168,7 +168,7 @@ def draw_dropped_item(gui, item, light):
     x, y, z = item['pos']
     size = 0.4 if is_flat(item['stack']) else 0.25
     glPushMatrix()
-    glTranslatef(x, y - 0.25 + math.sin(item['bob']) * 0.08, z)
+    glTranslatef(x, y + math.sin(item['bob']) * 0.06, z)
     glRotatef(math.degrees(item['bob']) * 0.5, 0, 1, 0)
     glScalef(size, size, size)
     draw_stack(gui, item['stack'], light)
@@ -217,10 +217,11 @@ def draw_tnt(gui, tnt, light):
     glPopMatrix()
 
 
-def draw_hand(gui, stack, bob_amount, bob_phase, swing, light):
+def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None):
     """Draw the held item, or the arm, in front of the camera.
 
-    ``swing`` goes from 0 to 1 during a punch.
+    ``swing`` goes from 0 to 1 during a punch; ``eating`` is how long the food
+    has been in the mouth, if it is.
     """
     # The hand must never be cut by nearby blocks.
     glClear(GL_DEPTH_BUFFER_BIT)
@@ -229,6 +230,9 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light):
     glLoadIdentity()
     renderer.apply_view_bob(bob_amount, bob_phase)
     glTranslatef(-punch * 0.25, punch * 0.1, -punch * 0.2)
+    if eating is not None:
+        near = min(1.0, eating * 6)
+        glTranslatef(-0.42 * near, (-0.02 + 0.04 * abs(math.sin(eating * 14))) * near, 0.12 * near)
     if stack is None:
         texture = gui.texture('entity/player/wide/steve')
         color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)

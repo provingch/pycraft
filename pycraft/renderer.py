@@ -59,6 +59,10 @@ def apply_liquid_view(lava, daylight):
     glFogf(GL_FOG_END, 2.0 if lava else 28.0)
 
 
+# Height of the view in degrees.
+FIELD_OF_VIEW = 70.0
+
+
 def far_plane(pad):
     """Camera far plane for a given render distance."""
     return pad * SECTOR_SIZE + SECTOR_SIZE * 2
@@ -101,14 +105,14 @@ def apply_view_bob(amount, phase):
 
 
 def set_3d(width, height, rotation, position, pad,
-           bob_amount=0.0, bob_phase=0.0):
+           bob_amount=0.0, bob_phase=0.0, zoom=1.0):
     """Configure OpenGL for 3D drawing."""
     glEnable(GL_DEPTH_TEST)
     viewport = get_viewport_size()
     glViewport(0, 0, max(1, viewport[0]), max(1, viewport[1]))
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    gluPerspective(65.0, width / float(height), 0.1, far_plane(pad))
+    gluPerspective(FIELD_OF_VIEW * zoom, width / float(height), 0.1, far_plane(pad))
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
     # Before the camera transform, so the view sways around the player's head.
