@@ -13,9 +13,10 @@ from pycraft.window import Window
 
 def main():
     parser = argparse.ArgumentParser(description='PyCraft')
-    parser.add_argument('--seed', type=int, default=SEED, help='World seed')
-    parser.add_argument('--mode', choices=[MODE_CREATIVE, MODE_SURVIVAL], default=MODE_CREATIVE,
-                        help='Game mode (creative or survival)')
+    parser.add_argument('--seed', type=int, default=None,
+                        help='Skip the title screen and play the world with this seed')
+    parser.add_argument('--mode', choices=[MODE_CREATIVE, MODE_SURVIVAL], default=None,
+                        help='Skip the title screen and play in this mode')
     parser.add_argument('--no-jar', action='store_true', help='Use local texture.png instead of Minecraft jar')
     args = parser.parse_args()
 
@@ -35,6 +36,11 @@ def main():
     else:
         set_atlas_grid(4)
 
+    world = None
+    if args.seed is not None or args.mode is not None:
+        seed = SEED if args.seed is None else args.seed
+        world = {'id': str(seed), 'name': 'World %d' % seed, 'seed': seed, 'mode': args.mode}
+
     window = Window(
         width=800,
         height=600,
@@ -42,10 +48,9 @@ def main():
         resizable=True,
         texture_group=texture_group,
         jar_path=jar_path if texture_group else None,
-        seed=args.seed,
-        mode=args.mode,
+        world=world,
     )
-    window.set_exclusive_mouse(True)
+    window.switch_to()
     setup()
     pyglet.app.run()
 

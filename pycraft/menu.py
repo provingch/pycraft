@@ -1,106 +1,461 @@
-"""Escape menu with Minecraft-style gray buttons."""
+"""Minecraft 1.0-style screens: title, worlds, options, pause and dialogs.
 
-import pyglet
-from pyglet.gl import GL_LINE_LOOP, GL_QUADS
-from pyglet.window import mouse
+Widget positions are in GUI units measured from the top left, as in Minecraft.
+Each screen talks to the game only through the window's public actions.
+"""
 
-from .config import MENU_FONT_NAME
+import math
+import random
+import time
 
-MENU_WIDTH = 400
-MENU_HEIGHT = 400
-BUTTON_WIDTH = 285
-BUTTON_HEIGHT = 51
+from pyglet.gl import glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
+from pyglet.window import key, mouse
+
+from . import storage
+from .config import MODE_CREATIVE, MODE_SURVIVAL
+from .geometry import tex_coord
+from .gui import GRAY, WHITE, YELLOW
+
+BUTTON_HEIGHT = 20
+
+LOGO = {
+    'P': ('####', '#..#', '#..#', '####', '#...', '#...', '#...'),
+    'Y': ('#..#', '#..#', '#..#', '####', '.##.', '.##.', '.##.'),
+    'C': ('####', '#...', '#...', '#...', '#...', '#...', '####'),
+    'R': ('####', '#..#', '#..#', '###.', '#..#', '#..#', '#..#'),
+    'A': ('####', '#..#', '#..#', '####', '#..#', '#..#', '#..#'),
+    'F': ('####', '#...', '#...', '###.', '#...', '#...', '#...'),
+    'T': ('####', '.##.', '.##.', '.##.', '.##.', '.##.', '.##.'),
+}
+DEFAULT_SPLASHES = ['Made with Python!', 'Blocks!', 'Also try Minecraft!']
 
 
-class Menu(object):
-    """Clickable menu driven by callbacks and a state provider."""
+class Button(object):
+    def __init__(self, x, top, w, text, action, enabled=True):
+        self.x, self.top, self.w = x, top, w
+        self.text, self.action, self.enabled = text, action, enabled
 
-    def __init__(self, callbacks, state_provider):
-        self.callbacks = callbacks
-        self.state_provider = state_provider
-        self.open = False
+
+class TextField(object):
+    def __init__(self, x, top, w, text='', limit=32):
+        self.x, self.top, self.w = x, top, w
+        self.text, self.limit = text, limit
+        self.focused = False
+
+    def type(self, text):
+        # The bitmap font only covers printable ASCII.
+        text = ''.join(c for c in text if ' ' <= c <= '~')
+        self.text = (self.text + text)[:self.limit]
+
+    def backspace(self):
+        self.text = self.text[:-1]
+
+
+class Screen(object):
+    """A menu page. Subclasses create their widgets in ``layout``."""
+
+    title = None
+
+    def __init__(self, window):
+        self.window = window
+        self.gui = window.gui
         self.buttons = []
+        self.fields = []
 
-    def build(self, width, height):
-        """Build button rectangles using current game state."""
-        state = self.state_provider()
-        x0 = (width - MENU_WIDTH) // 2
-        y0 = (height - MENU_HEIGHT) // 2
-        cx = x0 + (MENU_WIDTH - BUTTON_WIDTH) // 2
-        ys = [
-            y0 + MENU_HEIGHT - 90,
-            y0 + MENU_HEIGHT - 145,
-            y0 + MENU_HEIGHT - 200,
-            y0 + MENU_HEIGHT - 255,
-            y0 + MENU_HEIGHT - 310,
-            y0 + MENU_HEIGHT - 365,
-        ]
-        labels = [
-            'Resume',
-            'Mode: %s' % state.get('mode', 'creative').title(),
-            'Distance: %d' % state['distance'],
-            'Sprint: %s' % ('ON' if state['sprinting'] else 'OFF'),
-            'Block: %s' % state['block_name'],
-            'Save & Quit',
-        ]
-        actions = [
-            self.callbacks['resume'],
-            self.callbacks.get('mode', self.callbacks['resume']),
-            self.callbacks['distance'],
-            self.callbacks['sprint'],
-            self.callbacks['block'],
-            self.callbacks['quit'],
-        ]
-        self.buttons = []
-        for y, text, action in zip(ys, labels, actions):
-            label = pyglet.text.Label(
-                text,
-                font_name=MENU_FONT_NAME,
-                font_size=18,
-                x=cx + BUTTON_WIDTH // 2,
-                y=y + BUTTON_HEIGHT // 2,
-                anchor_x='center',
-                anchor_y='center',
-                color=(255, 255, 255, 255),
-            )
-            self.buttons.append(
-                ((cx, y, BUTTON_WIDTH, BUTTON_HEIGHT), label, action)
-            )
+    def layout(self):
+        """Create widgets for the current GUI size."""
 
-    def handle_click(self, x, y, button):
-        """Run the action under the cursor. Return True if a button was hit."""
+    def center(self, w=200):
+        return int(self.gui.width - w) // 2
+
+    def contains(self, widget, x, y):
+        top = self.gui.height - y
+        return (widget.x <= x < widget.x + widget.w and
+                widget.top <= top < widget.top + BUTTON_HEIGHT)
+
+    def draw_background(self):
+        if self.window.model is None:
+            self.gui.dirt_background()
+        else:
+            self.gui.rect(0, 0, self.gui.width, self.gui.height, (16, 16, 16, 208), (16, 16, 16, 192))
+
+    def draw(self, x, y):
+        self.draw_background()
+        self.draw_content(x, y)
+        self.draw_widgets(x, y)
+
+    def draw_content(self, x, y):
+        pass
+
+    def draw_widgets(self, x, y):
+        gui = self.gui
+        if self.title:
+            self.label(self.title, gui.width / 2, 15, align='center')
+        for field in self.fields:
+            bottom = gui.height - field.top - BUTTON_HEIGHT
+            gui.rect(field.x, bottom, field.w, BUTTON_HEIGHT, (0, 0, 0, 255))
+            gui.frame(field.x - 1, bottom - 1, field.w + 2, BUTTON_HEIGHT + 2,
+                      WHITE if field.focused else GRAY)
+            text = field.text
+            while gui.text_width(text + '_') > field.w - 8:
+                text = text[1:]
+            if field.focused and int(time.time() * 2) % 2:
+                text += '_'
+            gui.text(text, field.x + 4, bottom + 6)
+        for button in self.buttons:
+            gui.button(button.x, gui.height - button.top - BUTTON_HEIGHT, button.w, BUTTON_HEIGHT,
+                       button.text, self.contains(button, x, y), button.enabled)
+
+    def label(self, text, x, top, color=WHITE, align='left'):
+        self.gui.text(text, x, self.gui.height - top - 8, color, align)
+
+    def click(self, x, y, button):
         if button != mouse.LEFT:
-            return False
-        for (bx, by, bw, bh), _, action in self.buttons:
-            if bx <= x <= bx + bw and by <= y <= by + bh:
-                action()
-                return True
-        return False
+            return
+        for field in self.fields:
+            field.focused = self.contains(field, x, y)
+        for widget in self.buttons:
+            if widget.enabled and self.contains(widget, x, y):
+                widget.action()
+                return
 
-    def draw(self, width, height):
-        """Draw the menu title and buttons."""
-        title = pyglet.text.Label(
-            'MENU',
-            font_name=MENU_FONT_NAME,
-            font_size=28,
-            x=width // 2,
-            y=height // 2 + 200,
-            anchor_x='center',
-            anchor_y='center',
-            color=(255, 255, 255, 255),
-        )
-        title.draw()
-        for (bx, by, bw, bh), label, _ in self.buttons:
-            pyglet.graphics.draw(
-                4,
-                GL_QUADS,
-                ('v2i', (bx, by, bx + bw, by, bx + bw, by + bh, bx, by + bh)),
-                ('c4B', (110, 110, 110, 235) * 4),
-            )
-            pyglet.graphics.draw(
-                4,
-                GL_LINE_LOOP,
-                ('v2i', (bx, by, bx + bw, by, bx + bw, by + bh, bx, by + bh)),
-                ('c4B', (255, 255, 255, 255) * 4),
-            )
-            label.draw()
+    def type(self, text):
+        for field in self.fields:
+            if field.focused:
+                field.type(text)
+                self.changed()
+
+    def backspace(self):
+        for field in self.fields:
+            if field.focused:
+                field.backspace()
+                self.changed()
+
+    def changed(self):
+        """Called after a text field is edited."""
+
+    def key(self, symbol):
+        if symbol == key.ESCAPE:
+            self.back()
+        elif symbol == key.TAB and self.fields:
+            index = next((i for i, f in enumerate(self.fields) if f.focused), -1)
+            for i, field in enumerate(self.fields):
+                field.focused = i == (index + 1) % len(self.fields)
+
+    def scroll(self, amount):
+        pass
+
+    def back(self):
+        """Leave the screen with Escape."""
+
+
+class TitleScreen(Screen):
+    def __init__(self, window):
+        super(TitleScreen, self).__init__(window)
+        text = self.gui.read_text('texts/splashes.txt')
+        splashes = [s for s in (text or '').splitlines() if s and all(' ' <= c <= '~' for c in s)]
+        self.splash = random.choice(splashes or DEFAULT_SPLASHES)
+
+    def layout(self):
+        w = self.window
+        x, top = self.center(), int(self.gui.height) // 4 + 48
+        self.buttons = [
+            Button(x, top, 200, 'Singleplayer', lambda: w.open_screen(WorldScreen(w))),
+            Button(x, top + 24, 200, 'Multiplayer', None, enabled=False),
+            Button(x, top + 60, 98, 'Options...', lambda: w.open_screen(OptionsScreen(w, self))),
+            Button(x + 102, top + 60, 98, 'Quit Game', w.quit_app),
+        ]
+
+    def draw_background(self):
+        gui = self.gui
+        if not self.window.draw_panorama():
+            gui.dirt_background()
+            return
+        gui.rect(0, 0, gui.width, gui.height, (0, 0, 0, 130), (255, 255, 255, 40))
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        self._draw_logo()
+        glPushMatrix()
+        glTranslatef(gui.width / 2 + 92, gui.height - 74, 0)
+        glRotatef(20, 0, 0, 1)
+        pulse = 1.8 - abs(math.sin(time.time() * math.pi)) * 0.1
+        size = min(1.6, pulse * 100 / (gui.text_width(self.splash) + 32))
+        glScalef(size, size, 1)
+        gui.text(self.splash, 0, 0, YELLOW, 'center')
+        glPopMatrix()
+        gui.text('PyCraft', 2, 2)
+        gui.text('Not affiliated with Mojang', gui.width - 2, 2, align='right')
+
+    def _draw_logo(self):
+        """Draw the name as extruded cobblestone letters."""
+        gui = self.gui
+        size = 6
+        word = 'PYCRAFT'
+        left = (gui.width - (len(word) * 5 - 1) * size) / 2
+        top = gui.height - 28
+        cells = []
+        for i, letter in enumerate(word):
+            for row, line in enumerate(LOGO[letter]):
+                for col, mark in enumerate(line):
+                    if mark == '#':
+                        cells.append((i * 5 + col, row))
+        u0, v0, u1 = tex_coord(3, 1)[:3]
+        step = (u1 - u0) / 4
+
+        def layer(dy, shade, grow=0):
+            vertices, tex = [], []
+            for col, row in cells:
+                x, y = left + col * size - grow, top - (row + 1) * size + dy - grow
+                s = size + grow * 2
+                vertices += [x, y, x + s, y, x + s, y + s, x, y + s]
+                u, v = u0 + col % 4 * step, v0 + (3 - row % 4) * step
+                tex += [u, v, u + step, v, u + step, v + step, u, v + step]
+            gui._quads(vertices, (shade, shade, shade, 255) * (len(vertices) // 2), tex, gui.atlas)
+
+        for dy in (-4, -3, -2, -1, 0):
+            layer(dy, 0, grow=1)
+        for dy in (-4, -3, -2, -1):
+            layer(dy, 90)
+        layer(0, 255)
+
+
+class WorldScreen(Screen):
+    title = 'Select World'
+    ROW = 36
+    WIDTH = 220
+
+    def __init__(self, window):
+        super(WorldScreen, self).__init__(window)
+        self.worlds = storage.list_worlds()
+        self.selected = None
+        self.offset = 0
+        self.last_click = (None, 0.0)
+
+    def layout(self):
+        w = self.window
+        left, bottom = self.center(308), int(self.gui.height)
+        chosen = self.selected is not None
+        self.buttons = [
+            Button(left, bottom - 52, 150, 'Play Selected World', self.play, chosen),
+            Button(left + 158, bottom - 52, 150, 'Create New World',
+                   lambda: w.open_screen(CreateWorldScreen(w))),
+            Button(left, bottom - 28, 150, 'Delete', self.ask_delete, chosen),
+            Button(left + 158, bottom - 28, 150, 'Cancel', self.back),
+        ]
+        self.scroll(0)
+
+    def _list_height(self):
+        return self.gui.height - 32 - 64
+
+    def scroll(self, amount):
+        limit = max(0, len(self.worlds) * self.ROW + 8 - self._list_height())
+        self.offset = max(0, min(limit, self.offset - amount * self.ROW / 2))
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        bottom, top = 64, gui.height - 32
+        gui.dirt_background(self.offset, bottom, top, shade=32)
+        left = self.center(self.WIDTH)
+        for i, world in enumerate(self.worlds):
+            y1 = top - 4 - i * self.ROW + self.offset
+            y0 = y1 - self.ROW
+            if y1 < bottom or y0 > top:
+                continue
+            if i == self.selected:
+                gui.rect(left - 2, y0 + 2, self.WIDTH + 4, self.ROW, GRAY)
+                gui.rect(left - 1, y0 + 3, self.WIDTH + 2, self.ROW - 2, (0, 0, 0, 255))
+            gui.text(gui.fit(world['name'], self.WIDTH - 4), left + 2, y1 - 8)
+            when = time.strftime('%Y-%m-%d %H:%M', time.localtime(world['modified']))
+            gui.text(gui.fit('%s (%s)' % (world['id'], when), self.WIDTH - 4), left + 2, y1 - 19, GRAY)
+            gui.text(gui.fit('%s Mode, Seed: %s' % (world['mode'].title(), world['seed']), self.WIDTH - 4),
+                     left + 2, y1 - 30, GRAY)
+        if not self.worlds:
+            gui.text('No worlds yet', gui.width / 2, (top + bottom) / 2, GRAY, 'center')
+        # Cover rows that scrolled past the edges of the list.
+        gui.dirt_background(0, top, gui.height)
+        gui.dirt_background(0, 0, bottom)
+        gui.rect(0, top - 4, gui.width, 4, (0, 0, 0, 0), (0, 0, 0, 255))
+        gui.rect(0, bottom, gui.width, 4, (0, 0, 0, 255), (0, 0, 0, 0))
+
+    def click(self, x, y, button):
+        top = self.gui.height - 32
+        if button == mouse.LEFT and 64 < y < top and abs(x - self.gui.width / 2) < self.WIDTH / 2:
+            index = int((top - 4 + self.offset - y) // self.ROW)
+            if 0 <= index < len(self.worlds):
+                previous, when = self.last_click
+                now = time.time()
+                self.selected, self.last_click = index, (index, now)
+                self.layout()
+                if previous == index and now - when < 0.4:
+                    self.play()
+            return
+        super(WorldScreen, self).click(x, y, button)
+
+    def key(self, symbol):
+        if symbol in (key.RETURN, key.ENTER) and self.selected is not None:
+            self.play()
+        else:
+            super(WorldScreen, self).key(symbol)
+
+    def play(self):
+        self.window.start_world(self.worlds[self.selected])
+
+    def ask_delete(self):
+        w, world = self.window, self.worlds[self.selected]
+
+        def delete():
+            storage.delete_world(world['id'])
+            w.open_screen(WorldScreen(w))
+
+        w.open_screen(ConfirmScreen(
+            w, 'Are you sure you want to delete this world?',
+            "'%s' will be lost forever! (A long time!)" % world['name'],
+            'Delete', delete, 'Cancel', lambda: w.open_screen(WorldScreen(w))))
+
+    def back(self):
+        self.window.open_screen(TitleScreen(self.window))
+
+
+class CreateWorldScreen(Screen):
+    title = 'Create New World'
+
+    def __init__(self, window):
+        super(CreateWorldScreen, self).__init__(window)
+        self.mode = MODE_SURVIVAL
+        x = self.center()
+        self.name = TextField(x, 60, 200, 'New World')
+        self.seed = TextField(x, 140, 200)
+        self.name.focused = True
+        self.fields = [self.name, self.seed]
+
+    def layout(self):
+        x, bottom = self.center(), int(self.gui.height)
+        left = self.center(308)
+        for field in self.fields:
+            field.x = x
+        self.buttons = [
+            Button(x, 92, 200, 'Game Mode: %s' % self.mode.title(), self.toggle_mode),
+            Button(left, bottom - 28, 150, 'Create New World', self.create, bool(self.name.text.strip())),
+            Button(left + 158, bottom - 28, 150, 'Cancel', self.back),
+        ]
+
+    changed = layout
+
+    def draw_content(self, x, y):
+        left = self.name.x
+        self.label('World Name', left, 47, GRAY)
+        self.label('Seed for the World Generator', left, 127, GRAY)
+        self.label('Leave blank for a random seed', left, 165, GRAY)
+
+    def toggle_mode(self):
+        self.mode = MODE_CREATIVE if self.mode == MODE_SURVIVAL else MODE_SURVIVAL
+        self.layout()
+
+    def create(self):
+        name = self.name.text.strip()
+        if name:
+            self.window.start_world({
+                'id': storage.new_world_id(name),
+                'name': name,
+                'seed': storage.parse_seed(self.seed.text),
+                'mode': self.mode,
+            })
+
+    def key(self, symbol):
+        if symbol in (key.RETURN, key.ENTER):
+            self.create()
+        else:
+            super(CreateWorldScreen, self).key(symbol)
+
+    def back(self):
+        self.window.open_screen(WorldScreen(self.window))
+
+
+class OptionsScreen(Screen):
+    title = 'Options'
+
+    def __init__(self, window, parent):
+        super(OptionsScreen, self).__init__(window)
+        self.parent = parent
+
+    def layout(self):
+        w = self.window
+        left, top = self.center(308), int(self.gui.height) // 6 + 24
+        self.buttons = [
+            Button(left, top, 150, 'Render Distance: %d' % w.render_distance,
+                   lambda: self.change(w.cycle_render_distance)),
+            Button(left + 158, top, 150, 'Sensitivity: %d%%' % w.options['sensitivity'],
+                   lambda: self.change(w.cycle_sensitivity)),
+            Button(left, top + 24, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
+                   lambda: self.change(w.toggle_view_bobbing)),
+            Button(self.center(), top + 120, 200, 'Done', self.back),
+        ]
+
+    def change(self, action):
+        action()
+        self.layout()
+
+    def back(self):
+        self.window.open_screen(self.parent)
+
+
+class PauseScreen(Screen):
+    title = 'Game menu'
+
+    def layout(self):
+        w = self.window
+        x, top = self.center(), int(self.gui.height) // 4 + 8
+        self.buttons = [
+            Button(x, top, 200, 'Back to Game', self.back),
+            Button(x, top + 24, 200, 'Game Mode: %s' % w.mode.title(), self.toggle_mode),
+            Button(x, top + 48, 200, 'Options...', lambda: w.open_screen(OptionsScreen(w, self))),
+            Button(x, top + 84, 200, 'Save and Quit to Title', w.quit_to_title),
+        ]
+
+    def toggle_mode(self):
+        self.window.toggle_mode()
+        self.layout()
+
+    def back(self):
+        self.window.open_screen(None)
+
+
+class ConfirmScreen(Screen):
+    def __init__(self, window, message, detail, yes_text, yes, no_text, no):
+        super(ConfirmScreen, self).__init__(window)
+        self.message, self.detail = message, detail
+        self.yes_text, self.yes, self.no_text, self.no = yes_text, yes, no_text, no
+
+    def layout(self):
+        left, top = self.center(308), int(self.gui.height) // 6 + 96
+        self.buttons = [
+            Button(left, top, 150, self.yes_text, self.yes),
+            Button(left + 158, top, 150, self.no_text, self.no),
+        ]
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        for text, top in ((self.message, 70), (self.detail, 90)):
+            self.label(gui.fit(text, gui.width - 10), gui.width / 2, top, align='center')
+
+    def back(self):
+        self.no()
+
+
+class LoadingScreen(Screen):
+    """Shown while a world loads; the window starts loading after drawing it."""
+
+    def __init__(self, window, world):
+        super(LoadingScreen, self).__init__(window)
+        self.world = world
+        self.drawn = False
+
+    def draw_background(self):
+        self.gui.dirt_background()
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        gui.text('Loading level', gui.width / 2, gui.height / 2 + 8, align='center')
+        gui.text('Building terrain', gui.width / 2, gui.height / 2 - 12, GRAY, 'center')
+        self.drawn = True

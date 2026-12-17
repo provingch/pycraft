@@ -18,7 +18,7 @@ from .utils import sectorize, nearby_sectors, xrange
 class Model(object):
     """Stores block IDs and manages sector-based rendering."""
 
-    def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None):
+    def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None, generate=True):
         self.batch = pyglet.graphics.Batch()
         # Water is drawn last, blended over everything else.
         self.translucent_batch = pyglet.graphics.Batch()
@@ -59,7 +59,8 @@ class Model(object):
         self._light_cache = {}
         self._luminous_sources = set()
 
-        self._initialize()
+        if generate:
+            self._initialize()
 
     def _set_nearest_filter(self):
         """Use nearest-neighbor filtering to keep block textures pixelated."""

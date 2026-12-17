@@ -36,8 +36,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Hostile mobs improved a bit: zombie/skeleton variants, basic gravity/wall collision, different speed/damage, and simple drops.
 - Minecraft-style GUI built from the jar: bitmap font, hotbar, hearts, hunger, item icons, container screens, tooltips and mining cracks (plain fallback without a jar).
 - Scrollable creative palette with hotbar access, mouse wheel slot selection and `F3` debug info.
+- Minecraft 1.0-style title screen with a rotating world, splash texts, world list, world creation (name, seed, mode), deletion, options and loading screens.
+- Render distance, sensitivity and view bobbing are remembered.
 
 ### Changed
+- `--seed` and `--mode` skip the title screen; without them the game starts on it.
+- The escape menu is now a pause screen that saves and returns to the title.
+- New worlds spawn on dry land.
 - Block textures now use the jar properly: biome colors from its colormaps, tinted grass sides, cut-out leaves/glass, crossed plants, a real torch, furnace/crafting table fronts and translucent water.
 - Only visible block faces are drawn, and shadows near open sky are softer.
 - Texture coordinates are resolved lazily to support fallback (4x4) and jar (8x8) atlases.
@@ -54,6 +59,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Loading a save keeps tool durability and empty inventory slots.
 - Using up a stack no longer shifts the other hotbar slots, and empty slots can be selected.
 - The camera can be moved while holding a mouse button.
+- Opening a menu with a movement key held no longer leaves the player walking.
+- Closing the window saves the world; if saving fails, the game asks before quitting.
+- A damaged save is reported instead of being replaced by a new world.
 
 ## [0.1.0] - 2026-12-15
 

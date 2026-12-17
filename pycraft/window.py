@@ -5,9 +5,10 @@ import random
 import sys
 
 import pyglet
+from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import blocks, items, renderer, storage
+from . import assets, blocks, items, renderer, storage
 from .config import (
     DAY_LENGTH_SECONDS,
     FACES,
@@ -18,29 +19,85 @@ from .config import (
     MODE_SURVIVAL,
     PLAYER_HEIGHT,
     RENDER_DISTANCES,
+    SEA_LEVEL,
     SEED,
     TERMINAL_VELOCITY,
+    TEXTURE_PATH,
     TICKS_PER_SEC,
     WALKING_SPEED,
 )
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import Menu
+from .menu import ConfirmScreen, LoadingScreen, PauseScreen, TitleScreen, WorldScreen
 from .model import Model
 from .terrain import set_seed, terrain_height
 from .utils import nearby_sectors, xrange
 
+# Mouse sensitivity choices, in percent.
+SENSITIVITIES = [100, 125, 150, 200, 50, 75]
+
+# Render distance of the world behind the title screen.
+PANORAMA_RADIUS = 2
+
 
 class Window(pyglet.window.Window):
-    def __init__(self, *args, texture_group=None, jar_path=None, seed=SEED, mode=MODE_CREATIVE, **kwargs):
+    def __init__(self, *args, texture_group=None, jar_path=None, world=None, **kwargs):
+        """Open the title screen, or go straight into ``world`` if given."""
         super(Window, self).__init__(*args, **kwargs)
 
-        self.seed = int(seed)
-        set_seed(self.seed)
-        self.save_error = None
-        self.mode = mode
+        if texture_group is None:
+            texture_group = TextureGroup(pyglet.image.load(TEXTURE_PATH).get_texture())
+        self.texture_group = texture_group
+        self.options = self._load_options()
+        self.gui = Gui(jar_path, texture_group.texture)
+        self.gui.resize(self.width, self.height)
+        self.hud = HUD(self.gui)
+        self.show_debug = False
+        self.num_keys = [
+            key._1, key._2, key._3, key._4, key._5,
+            key._6, key._7, key._8, key._9,
+        ]
         self.exclusive = False
+        self.mouse_pos = (0, 0)
+        self.mouse_buttons = set()
+        self.keys_down = set()
+        self.max_health = 20
+        self.max_hunger = 20
+
+        # The open world. There is no model while in the title screens.
+        self.model = None
+        self.world_id = self.world_name = None
+        self.seed = SEED
+        self.save_error = None
+        self._reset_player(MODE_CREATIVE)
+
+        self.inventory_ui = InventoryUI(
+            self.gui,
+            get_state=self._inventory_state,
+            on_pick=self._inventory_pick,
+            on_craft=self._inventory_craft_click,
+            on_take_craft=self._inventory_take_craft,
+        )
+
+        # Small world rotating behind the title screen.
+        self.panorama = None
+        self.panorama_tasks = []
+        self.panorama_position = (0, 0, 0)
+        self.panorama_angle = 0.0
+
+        # The current menu screen, or None while playing.
+        self.menu_screen = None
+        if world is not None:
+            self.start_world(world)
+        else:
+            self.open_screen(TitleScreen(self))
+
+        pyglet.clock.schedule_interval(self.update, 1.0 / TICKS_PER_SEC)
+
+    def _reset_player(self, mode):
+        """Reset everything that belongs to the player or the current session."""
+        self.mode = mode
         self.flying = False
         self.strafe = [0, 0]
         self.position = (0, 0, 0)
@@ -49,10 +106,8 @@ class Window(pyglet.window.Window):
         self.dy = 0
 
         # Survival stats.
-        self.health = 20
-        self.max_health = 20
-        self.hunger = 20
-        self.max_hunger = 20
+        self.health = self.max_health
+        self.hunger = self.max_hunger
         self.fall_start_y = None
         self.hurt_cooldown = 0.0
         self.attack_cooldown = 0.0
@@ -73,68 +128,203 @@ class Window(pyglet.window.Window):
             items.make_stack(items.WOODEN_SHOVEL, 1),
         ])
         self.selected_slot = 0
-        self.num_keys = [
-            key._1, key._2, key._3, key._4, key._5,
-            key._6, key._7, key._8, key._9, key._0,
-        ]
+        self.item_name_timer = 0.0
+        self.craft_size = 2
+        self.craft_grid = [None] * 4
+        self.craft_result = None
+        self.active_furnace_pos = None
+        self.cursor_stack = None
 
         # Mining state (survival).
         self.mining_pos = None
         self.mining_progress = 0.0
         self.mining_target_hardness = 0.0
-        self.mouse_buttons = set()
 
         self.bob_phase = 0.0
         self.bob_amount = 0.0
         self.sprinting = False
-        self.render_distance_index = 0
 
-        save_data = storage.load_world(self.seed)
-        deltas = save_data.get("deltas") if save_data else None
-        self.model = Model(texture_group=texture_group, deltas=deltas)
-        if save_data and isinstance(save_data.get("furnaces"), dict):
-            self.model.furnaces = save_data["furnaces"]
-        spawn_height = terrain_height(0, 0)
-        self.position = (0, spawn_height + 3, 0)
+    # ------------------------------------------------------------------
+    # Screens and worlds
+    # ------------------------------------------------------------------
+
+    def open_screen(self, screen):
+        """Show a menu screen, or return to the game with None."""
+        self.menu_screen = screen
+        self._release_controls()
+        if screen is not None:
+            screen.layout()
+        self.set_exclusive_mouse(screen is None and not self.inventory_ui.open)
+
+    def _release_controls(self):
+        """Forget held keys: their release events may go to a menu instead."""
+        self.keys_down.clear()
+        self.mouse_buttons.clear()
+        self.strafe = [0, 0]
+        self.sprinting = False
+        self.bob_amount = 0.0
+        self.mining_pos = None
+        self.mining_progress = 0.0
+
+    def start_world(self, world):
+        """Load or create a world (id, name, seed, mode) behind a loading screen."""
+        self.panorama = None
+        self.open_screen(LoadingScreen(self, world))
+
+    def _load_world(self, world):
+        try:
+            save_data = storage.load_world(world['id'])
+        except (OSError, ValueError) as exc:
+            print('Could not load the world: %s' % exc, file=sys.stderr)
+            back = lambda: self.open_screen(TitleScreen(self))
+            self.open_screen(ConfirmScreen(self, 'Could not load the world', str(exc),
+                                           'Title Screen', back, 'Select World',
+                                           lambda: self.open_screen(WorldScreen(self))))
+            return
+        self.world_id, self.world_name = world['id'], world['name']
+        self.seed = int((save_data or world).get('seed', world['seed']))
+        set_seed(self.seed)
+        self.save_error = None
+        self._reset_player(world.get('mode') or MODE_CREATIVE)
+        self.model = Model(texture_group=self.texture_group,
+                           deltas=save_data.get('deltas') if save_data else None)
+        if save_data:
+            self.world_name = save_data.get('name') or self.world_name
+            self.model.furnaces = save_data['furnaces']
+        self.position = self._spawn_point()
         self._load_player_state(save_data)
+        if world.get('mode') and world['mode'] != self.mode:
+            self.toggle_mode()
+        if not save_data:
+            self.save_game()
+        self.open_screen(None)
 
-        self.gui = Gui(jar_path, self.model.group.texture)
-        self.gui.resize(self.width, self.height)
-        self.hud = HUD(self.gui)
-        self.show_debug = False
-        self.item_name_timer = 0.0
-        self.menu = Menu(
-            callbacks={
-                'resume': self.toggle_menu,
-                'mode': self._toggle_mode,
-                'distance': self._cycle_render_distance,
-                'sprint': self._toggle_sprint,
-                'block': self._cycle_block,
-                'quit': self._quit_game,
-            },
-            state_provider=self._menu_state,
-        )
-        self.menu.build(self.width, self.height)
+    def _spawn_point(self):
+        """Return a dry place close to the origin."""
+        for radius in xrange(0, 400, 8):
+            for x, z in ((radius, 0), (0, radius), (-radius, 0), (0, -radius)):
+                height = terrain_height(x, z)
+                if height > SEA_LEVEL:
+                    return (x, height + 3, z)
+        return (0, SEA_LEVEL + 3, 0)
 
-        self.craft_size = 2
-        self.craft_grid = [None] * (self.craft_size * self.craft_size)
-        self.craft_result = None
-        self.active_furnace_pos = None
-        self.cursor_stack = None
-        self.mouse_pos = (0, 0)
-        self.inventory_ui = InventoryUI(
-            self.gui,
-            get_state=self._inventory_state,
-            on_pick=self._inventory_pick,
-            on_craft=self._inventory_craft_click,
-            on_take_craft=self._inventory_take_craft,
-        )
+    def quit_to_title(self):
+        self._save_then(self._leave_world)
 
-        pyglet.clock.schedule_interval(self.update, 1.0 / TICKS_PER_SEC)
+    def _leave_world(self):
+        self.model = None
+        self.world_id = self.world_name = None
+        self.save_error = None
+        self._reset_player(MODE_CREATIVE)
+        self.open_screen(TitleScreen(self))
+
+    def quit_app(self):
+        self._save_then(pyglet.app.exit)
+
+    def on_close(self):
+        self.quit_app()
+
+    def _save_then(self, action):
+        """Save the open world and run ``action``, asking first if saving fails."""
+        if self.model is not None:
+            if self.inventory_ui.open:
+                # Put crafting and cursor items back before saving.
+                self._toggle_inventory()
+            self.save_game()
+            if self.save_error:
+                self.open_screen(ConfirmScreen(
+                    self, 'Could not save the world', str(self.save_error),
+                    'Quit without saving', action,
+                    'Cancel', lambda: self.open_screen(PauseScreen(self))))
+                return
+        action()
+
+    # ------------------------------------------------------------------
+    # Title panorama
+    # ------------------------------------------------------------------
+
+    def _update_panorama(self, dt):
+        """Build the title world a little per frame so the menu stays responsive."""
+        if self.panorama is None:
+            set_seed(random.randrange(1, 2 ** 31))
+            self.panorama = Model(texture_group=self.texture_group, generate=False)
+            # Generate every sector, then show the ones inside the radius.
+            self.panorama_tasks = (
+                [(self.panorama.show_sector, s) for s in nearby_sectors((0, 0, 0), PANORAMA_RADIUS)] +
+                [(self.panorama.generate_sector, s)
+                 for s in nearby_sectors((0, 0, 0), PANORAMA_RADIUS + 1)])
+            self.panorama_position = (0, max(SEA_LEVEL, terrain_height(0, 0)) + 14, 0)
+            self.panorama_angle = random.uniform(0, 360)
+        if self.panorama_tasks:
+            task, sector = self.panorama_tasks.pop()
+            task(sector)
+        else:
+            self.panorama.process_queue()
+        self.panorama_angle = (self.panorama_angle + dt * 4) % 360
+
+    def draw_panorama(self):
+        """Draw the title world. Return False while it is not ready."""
+        if self.panorama is None or self.panorama_tasks or self.panorama.queue:
+            return False
+        self.gui.end()
+        renderer.apply_sky_for_time(0.25)
+        renderer.apply_fog_for_render_distance(PANORAMA_RADIUS)
+        self.clear()
+        renderer.set_3d(self.width, self.height, (self.panorama_angle, -18),
+                        self.panorama_position, pad=PANORAMA_RADIUS)
+        renderer.draw_world(self.panorama)
+        renderer.draw_translucent(self.panorama)
+        self.gui.begin()
+        return True
+
+    # ------------------------------------------------------------------
+    # Options
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _load_options():
+        options = {'render_distance': RENDER_DISTANCES[0], 'sensitivity': 100, 'view_bobbing': True}
+        saved = assets.load_config().get('options')
+        if isinstance(saved, dict):
+            if saved.get('render_distance') in RENDER_DISTANCES:
+                options['render_distance'] = saved['render_distance']
+            if saved.get('sensitivity') in SENSITIVITIES:
+                options['sensitivity'] = saved['sensitivity']
+            options['view_bobbing'] = bool(saved.get('view_bobbing', True))
+        return options
+
+    def _set_option(self, name, value):
+        self.options[name] = value
+        try:
+            assets.save_config(dict(assets.load_config(), options=self.options))
+        except OSError as exc:
+            print('Could not save the options: %s' % exc, file=sys.stderr)
+
+    @staticmethod
+    def _next(values, current):
+        return values[(values.index(current) + 1) % len(values)]
+
+    def cycle_render_distance(self):
+        # The world is updated on the next game tick.
+        self._set_option('render_distance', self._next(RENDER_DISTANCES, self.render_distance))
+
+    def cycle_sensitivity(self):
+        self._set_option('sensitivity', self._next(SENSITIVITIES, self.options['sensitivity']))
+
+    def toggle_view_bobbing(self):
+        self._set_option('view_bobbing', not self.options['view_bobbing'])
+
+    def toggle_mode(self):
+        self.mode = MODE_SURVIVAL if self.is_creative else MODE_CREATIVE
+        if self.is_creative:
+            self.health = self.max_health
+            self.hunger = self.max_hunger
+        else:
+            self.flying = False
 
     @property
     def render_distance(self):
-        return RENDER_DISTANCES[self.render_distance_index]
+        return self.options['render_distance']
 
     @property
     def held_stack(self):
@@ -161,15 +351,6 @@ class Window(pyglet.window.Window):
     @property
     def is_survival(self):
         return self.mode == MODE_SURVIVAL
-
-    def _menu_state(self):
-        held = self.held_stack
-        return {
-            'distance': self.render_distance,
-            'sprinting': self.sprinting,
-            'block_name': items.stack_name(held),
-            'mode': self.mode,
-        }
 
     def _player_state(self):
         return {
@@ -232,7 +413,7 @@ class Window(pyglet.window.Window):
 
     def save_game(self):
         try:
-            storage.save_world(self.seed, self.model, self._player_state())
+            storage.save_world(self.world_id, self.world_name, self.seed, self.model, self._player_state())
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -288,7 +469,12 @@ class Window(pyglet.window.Window):
 
     def update(self, dt):
         """Game loop tick."""
-        if self.menu.open:
+        if self.menu_screen is not None:
+            if isinstance(self.menu_screen, LoadingScreen):
+                if self.menu_screen.drawn:
+                    self._load_world(self.menu_screen.world)
+            elif self.model is None:
+                self._update_panorama(dt)
             return
         self.model.process_queue()
 
@@ -415,8 +601,7 @@ class Window(pyglet.window.Window):
         self.hurt_cooldown = 0.0
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
-        spawn_height = terrain_height(0, 0)
-        self.position = (0, spawn_height + 3, 0)
+        self.position = self._spawn_point()
         self.fall_start_y = None
         self.hostile_mobs.clear()
         self.dropped_items.clear()
@@ -527,8 +712,8 @@ class Window(pyglet.window.Window):
             self._spawn_dropped_item((int(mob['pos'][0]), int(mob['pos'][1]), int(mob['pos'][2])), drop)
 
     def on_mouse_press(self, x, y, button, modifiers):
-        if self.menu.open:
-            self.menu.handle_click(x, y, button)
+        if self.menu_screen is not None:
+            self.menu_screen.click(*self.gui.to_gui(x, y), button)
             return
         if self.inventory_ui.open:
             self.inventory_ui.handle_click(*self.gui.to_gui(x, y), button)
@@ -778,7 +963,7 @@ class Window(pyglet.window.Window):
         if not self.is_survival:
             return
         if self.mining_pos is None:
-            if mouse.LEFT in self.mouse_buttons and self.exclusive and not self.menu.open:
+            if mouse.LEFT in self.mouse_buttons and self.exclusive:
                 vector = self.get_sight_vector()
                 block, _ = self.model.hit_test(self.position, vector)
                 if block:
@@ -812,28 +997,31 @@ class Window(pyglet.window.Window):
     def on_mouse_motion(self, x, y, dx, dy):
         self.mouse_pos = (x, y)
         if self.exclusive:
-            m = 0.15
+            m = 0.15 * self.options['sensitivity'] / 100.0
             x, y = self.rotation
             x, y = x + dx * m, y + dy * m
             self.rotation = (x, max(-90, min(90, y)))
 
     def on_key_press(self, symbol, modifiers):
-        if symbol == key.W:
-            self.strafe[0] -= 1
-        elif symbol == key.S:
-            self.strafe[0] += 1
-        elif symbol == key.A:
-            self.strafe[1] -= 1
-        elif symbol == key.D:
-            self.strafe[1] += 1
-        elif symbol == key.SPACE:
-            if self.dy == 0:
-                self.dy = JUMP_SPEED
-        elif symbol == key.ESCAPE:
+        if self.menu_screen is not None:
+            self.menu_screen.key(symbol)
+            return
+        if symbol == key.ESCAPE:
             if self.inventory_ui.open:
                 self._toggle_inventory()
             else:
-                self.toggle_menu()
+                self.save_game()
+                self.open_screen(PauseScreen(self))
+        elif symbol == key.E:
+            self._toggle_inventory()
+        elif self.inventory_ui.open:
+            return
+        elif symbol in (key.W, key.A, key.S, key.D):
+            self.keys_down.add(symbol)
+            self._update_strafe()
+        elif symbol == key.SPACE:
+            if self.dy == 0:
+                self.dy = JUMP_SPEED
         elif symbol == key.LSHIFT or symbol == key.RSHIFT:
             self.sprinting = True
         elif symbol == key.TAB:
@@ -843,22 +1031,31 @@ class Window(pyglet.window.Window):
             self.set_exclusive_mouse(not self.exclusive)
         elif symbol == key.F5:
             self.save_game()
-        elif symbol == key.E:
-            self._toggle_inventory()
         elif symbol in self.num_keys:
-            index = (symbol - self.num_keys[0]) % 9
-            self._select_slot(index)
+            self._select_slot(self.num_keys.index(symbol))
         elif symbol == key.F3:
             self.show_debug = not self.show_debug
+
+    def _update_strafe(self):
+        down = self.keys_down
+        self.strafe = [(key.S in down) - (key.W in down), (key.D in down) - (key.A in down)]
+
+    def on_text(self, text):
+        if self.menu_screen is not None:
+            self.menu_screen.type(text)
+
+    def on_text_motion(self, motion):
+        if self.menu_screen is not None and motion == key.MOTION_BACKSPACE:
+            self.menu_screen.backspace()
 
     def _select_slot(self, index):
         self.selected_slot = index % HOTBAR_SLOTS
         self.item_name_timer = 2.0
 
     def on_mouse_scroll(self, x, y, scroll_x, scroll_y):
-        if self.menu.open:
-            return
-        if self.inventory_ui.open:
+        if self.menu_screen is not None:
+            self.menu_screen.scroll(scroll_y)
+        elif self.inventory_ui.open:
             self.inventory_ui.scroll(scroll_y)
         elif scroll_y:
             self._select_slot(self.selected_slot + (1 if scroll_y < 0 else -1))
@@ -868,44 +1065,24 @@ class Window(pyglet.window.Window):
         self.on_mouse_motion(x, y, dx, dy)
 
     def on_key_release(self, symbol, modifiers):
-        if symbol == key.W:
-            self.strafe[0] += 1
-        elif symbol == key.S:
-            self.strafe[0] -= 1
-        elif symbol == key.A:
-            self.strafe[1] += 1
-        elif symbol == key.D:
-            self.strafe[1] -= 1
+        if symbol in self.keys_down:
+            self.keys_down.discard(symbol)
+            self._update_strafe()
         elif symbol == key.LSHIFT or symbol == key.RSHIFT:
             self.sprinting = False
 
     def on_resize(self, width, height):
         self.gui.resize(width, height)
-        self.menu.build(width, height)
+        if self.menu_screen is not None:
+            self.menu_screen.layout()
         if self.inventory_ui.open:
             self.inventory_ui.build()
 
     # ------------------------------------------------------------------
-    # Menu actions
+    # Inventory and crafting
     # ------------------------------------------------------------------
 
-    def toggle_menu(self):
-        self.menu.open = not self.menu.open
-        self.strafe = [0, 0]
-        self.sprinting = False
-        self.bob_amount = 0.0
-        self.mining_pos = None
-        self.mining_progress = 0.0
-        if self.menu.open:
-            self.inventory_ui.open = False
-        self.set_exclusive_mouse(not self.menu.open and not self.inventory_ui.open)
-        if self.menu.open:
-            self.save_game()
-            self.menu.build(self.width, self.height)
-
     def _toggle_inventory(self, craft_size=2, furnace_pos=None):
-        if self.menu.open:
-            return
         if self.inventory_ui.open:
             # Close: return craft grid items and cursor to inventory.
             self._return_craft_items()
@@ -923,9 +1100,7 @@ class Window(pyglet.window.Window):
             self.craft_result = None
             self.active_furnace_pos = tuple(furnace_pos) if furnace_pos is not None else None
             self.inventory_ui.open = True
-        self.strafe = [0, 0]
-        self.mining_pos = None
-        self.mining_progress = 0.0
+        self._release_controls()
         self.set_exclusive_mouse(not self.inventory_ui.open)
         if self.inventory_ui.open:
             self.inventory_ui.build()
@@ -1534,56 +1709,34 @@ class Window(pyglet.window.Window):
 
         return None
 
-    def _toggle_mode(self):
-        self.mode = MODE_SURVIVAL if self.is_creative else MODE_CREATIVE
-        if self.is_creative:
-            self.health = self.max_health
-            self.hunger = self.max_hunger
-        else:
-            self.flying = False
-        self.menu.build(self.width, self.height)
-
-    def _cycle_render_distance(self):
-        self.render_distance_index = (
-            self.render_distance_index + 1
-        ) % len(RENDER_DISTANCES)
-        renderer.apply_fog_for_render_distance(self.render_distance)
-        self.model.ensure_world(self.sector, pad=self.render_distance)
-        self.model.change_sectors(
-            self.sector, self.sector, pad=self.render_distance
-        )
-        self.model.process_entire_queue()
-        self.menu.build(self.width, self.height)
-
-    def _toggle_sprint(self):
-        self.sprinting = not self.sprinting
-        self.menu.build(self.width, self.height)
-
-    def _cycle_block(self):
-        if self.inventory:
-            self._select_slot(self.selected_slot + 1)
-        self.menu.build(self.width, self.height)
-
-    def _quit_game(self):
-        self.save_game()
-        pyglet.app.exit()
-
     # ------------------------------------------------------------------
     # Drawing
     # ------------------------------------------------------------------
 
     def on_draw(self):
         self.clear()
+        if self.model is not None:
+            self._draw_game()
+        self.gui.begin()
+        if self.model is not None and self.menu_screen is None:
+            self._draw_hud()
+            if self.inventory_ui.open:
+                self.inventory_ui.draw(*self.gui.to_gui(*self.mouse_pos))
+        if self.menu_screen is not None:
+            self.menu_screen.draw(*self.gui.to_gui(*self.mouse_pos))
+        self.gui.end()
 
+    def _draw_game(self):
+        bob_amount = self.bob_amount if self.options['view_bobbing'] else 0.0
         renderer.set_3d(
             self.width,
             self.height,
             self.rotation,
             self.position,
             pad=self.render_distance,
-            bob_amount=self.bob_amount,
+            bob_amount=bob_amount,
             bob_phase=self.bob_phase,
-            menu_open=self.menu.open,
+            menu_open=self.menu_screen is not None,
         )
         renderer.draw_world(self.model)
         if self.is_survival:
@@ -1593,30 +1746,20 @@ class Window(pyglet.window.Window):
 
         vector = self.get_sight_vector()
         focused, _ = self.model.hit_test(self.position, vector)
-        if not self.menu.open:
+        if self.menu_screen is None:
             renderer.draw_block_outline(focused)
         if self.mining_pos is not None and self.mining_progress > 0:
             crack = self._crack_texture()
             if crack is not None:
                 renderer.draw_breaking(self.mining_pos, crack)
-        if not self.menu.open:
+        if self.menu_screen is None:
             held = self.held_stack
             held_kind = None
             if items.is_placeable_block(held):
                 held_kind = 'block'
             elif items.is_tool(held):
                 held_kind = 'tool'
-            renderer.draw_hand(self.bob_amount, self.bob_phase, held_kind=held_kind)
-
-        self.gui.begin()
-        if not self.menu.open:
-            self._draw_hud()
-        if self.inventory_ui.open:
-            self.inventory_ui.draw(*self.gui.to_gui(*self.mouse_pos))
-        self.gui.end()
-        if self.menu.open:
-            renderer.set_2d(self.width, self.height)
-            self.menu.draw(self.width, self.height)
+            renderer.draw_hand(bob_amount, self.bob_phase, held_kind=held_kind)
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""

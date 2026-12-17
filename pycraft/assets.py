@@ -201,7 +201,7 @@ def select_jar_interactive():
             idx = int(choice) - 1
             if 0 <= idx < len(jars):
                 selected = jars[idx]
-                save_config({'minecraft_jar': str(selected)})
+                save_config(dict(load_config(), minecraft_jar=str(selected)))
                 print(f'Usando texturas de: {selected}')
                 return selected
         print('Opción inválida.')
