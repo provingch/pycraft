@@ -321,6 +321,7 @@ RECIPES = {
     'slime_jump': (lambda r: _tone(0.2, [130, 220, 140]) * _fade(0.2, 0.07) + 0.4 * _splash(r, 0.2), 0.35),
     'slime_hurt': (lambda r: _splash(r, 0.3) * 0.5 + _tone(0.3, [240, 160]) * _fade(0.3, 0.1) * 0.5, 0.5),
     'slime_death': (lambda r: _splash(r, 0.5) * 0.5 + _tone(0.5, [220, 90]) * _fade(0.5, 0.18) * 0.5, 0.5),
+    'squid_hurt': (lambda r: _splash(r, 0.3), 0.4), 'squid_death': (lambda r: _splash(r, 0.6), 0.45),
     'villager': (lambda r: _voice(r, 0.45, [190, 240, 170], [(600, 250, 1), (1400, 400, 0.5)], 0.05, (5, 0.3)), 0.45),
     'villager_hurt': (lambda r: _voice(r, 0.3, [260, 330, 240], [(700, 250, 1), (1600, 400, 0.5)], 0.1), 0.55),
     'villager_death': (lambda r: _voice(r, 0.7, [240, 180, 120], [(600, 250, 1), (1400, 400, 0.5)], 0.1), 0.55),

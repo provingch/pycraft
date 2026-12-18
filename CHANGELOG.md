@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Dungeons next to caves, with a monster spawner and chests.
 - Lakes: ponds of water on flat land and pools of lava deep underground. Old worlds only get them where the player hasn't been.
 - Slimes: they hop around deep underground in one chunk out of ten, come in three sizes and split when they die. The smallest ones are harmless and drop slimeballs.
+- Squids: they swim in deep water by opening and closing their tentacles, dry out on land and drop ink sacs.
 - Weather: rain every now and then, snow in snowy biomes that covers the ground and freezes water, and thunderstorms with lightning that starts fires and turns pigs into zombie pigmen. Rain darkens the sky, puts out fires and keeps zombies and skeletons from burning.
 - Maps: made of paper around a compass, they draw the land around you while you hold them, 1024 blocks across.
 - Furnace minecart: give it coal and it pushes itself, and the carts in front, for three minutes.

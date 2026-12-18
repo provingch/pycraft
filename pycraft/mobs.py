@@ -6,7 +6,7 @@ import random
 from . import blocks, items, physics, potions, shapes, sky, structures
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .fire import BURNING, HEAT
-from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, TERMINAL_VELOCITY
+from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, SEA_LEVEL, TERMINAL_VELOCITY
 from .utils import normalize
 
 # Mobs further than this stand still; monsters disappear.
@@ -50,6 +50,12 @@ HOP_SECONDS = (0.6, 1.5), (2.0, 5.0)
 # Seconds between the sounds a mob makes, and blocks between its steps.
 TALK_SECONDS = 6.0, 20.0
 STRIDE = 1.2
+# Squids around the player at most, how often more come, and how they swim:
+# a push every few seconds that fades.
+MAX_SQUIDS, SQUID_SECONDS, SQUID_LOWEST = 5, 4.0, 46
+SQUID_PUSH, SQUID_GLIDE, SQUID_WAIT = 2.6, 0.35, (1.0, 4.0)
+# Squids out of the water lose health each second.
+DRY_DAMAGE = 1.0
 # Villagers walk back home from further than this.
 HOME_DISTANCE = 14.0
 
@@ -62,7 +68,7 @@ def _turn(angle, wanted, most):
 class Kind(object):
     def __init__(self, health, speed, half_width, height, drops, hostile=False, damage=0, burns=False, climbs=False, weight=1,
                  home=OVERWORLD, fireproof=False, flies=False, hop=0.0, splits=None, voice=None, reach=MONSTER_DISTANCE,
-                 points=5):
+                 points=5, swims=False):
         self.health, self.speed = health, speed
         self.half_width, self.height = half_width, height
         # (item, fewest, most)
@@ -81,6 +87,9 @@ class Kind(object):
         self.reach = reach
         # Experience of a monster.
         self.points = points
+        # It lives in water and, like monsters, goes away when far.
+        self.swims = swims
+        self.despawns = hostile or swims
 
 
 # Seconds after a hit in which a dying mob still gives its experience to the player.
@@ -116,6 +125,7 @@ KINDS = {
     'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
     'villager': Kind(20, 0.9, 0.3, 1.95, [], weight=0),
+    'squid': Kind(10, 2.5, 0.4, 0.95, [(items.INK_SAC, 1, 3)], weight=0, swims=True, reach=64),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
 }
 
@@ -158,6 +168,7 @@ class Mobs(object):
         self.spawn_timer = 0.0
         self.animal_timer = 0.0
         self.populate_timer = 0.0
+        self.squid_timer = 0.0
 
     # ------------------------------------------------------------------
     # Saving
@@ -168,7 +179,7 @@ class Mobs(object):
         kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects', 'job', 'style', 'home')
         return {
             'animals': [dict({k: mob[k] for k in kept if k in mob}, pos=[round(c, 3) for c in mob['pos']])
-                        for mob in self.all if not KINDS[mob['kind']].hostile],
+                        for mob in self.all if not KINDS[mob['kind']].despawns],
             'populated': sorted(self.populated),
         }
 
@@ -314,12 +325,29 @@ class Mobs(object):
     def _bring_animals(self):
         """Replace hunted animals, out of the player's sight."""
         px, _, pz = self.game.position
-        near = sum(1 for mob in self.all if not KINDS[mob['kind']].hostile and self._away(mob) < ACTIVE_DISTANCE)
+        near = sum(1 for mob in self.all if not KINDS[mob['kind']].despawns and self._away(mob) < ACTIVE_DISTANCE)
         if near < FEW_ANIMALS:
             angle = random.uniform(0, 2 * math.pi)
             key = int(px + 36 * math.cos(angle)) >> 4, int(pz + 36 * math.sin(angle)) >> 4
             if key in self.game.model.world.chunks:
                 self._spawn_herd(key, random)
+
+    def _bring_squids(self):
+        """Put a few squids in deep water near the player, out of sight, while there are few."""
+        room = MAX_SQUIDS - sum(mob['kind'] == 'squid' for mob in self.all)
+        if room <= 0:
+            return
+        world, model = self.game.model.world, self.game.model
+        px, _, pz = self.game.position
+        angle, away = random.uniform(0, 2 * math.pi), random.uniform(20, 40)
+        x, z = int(round(px + away * math.cos(angle))), int(round(pz + away * math.sin(angle)))
+        y = random.randint(SQUID_LOWEST, SEA_LEVEL - 2)
+        if not model.is_loaded((x, y, z)) or any(world.get((x, y + dy, z)) != blocks.WATER for dy in (-1, 0, 1)):
+            return
+        for _ in range(min(room, random.randint(2, 4))):
+            pos = x + random.uniform(-1.5, 1.5), y - 0.4, z + random.uniform(-1.5, 1.5)
+            if world.get(normalize((pos[0], pos[1] + 0.5, pos[2]))) == blocks.WATER and self._fits('squid', pos):
+                self.spawn('squid', pos)
 
     # ------------------------------------------------------------------
     # Each tick
@@ -349,6 +377,10 @@ class Mobs(object):
         if wild and self.animal_timer >= 60.0:
             self.animal_timer = 0.0
             self._bring_animals()
+        self.squid_timer += dt
+        if wild and self.squid_timer >= SQUID_SECONDS:
+            self.squid_timer = 0.0
+            self._bring_squids()
 
         for mob in list(self.dying):
             mob['dying'] += dt
@@ -364,7 +396,7 @@ class Mobs(object):
             kind = KINDS[mob['kind']]
             away = self._away(mob)
             loaded = self.game.model.is_loaded(normalize(mob['pos']))
-            if kind.hostile and (away > kind.reach or not loaded
+            if kind.despawns and (away > kind.reach or not loaded
                                  or abs(mob['pos'][1] - self.game.position[1]) > max(24, kind.reach - 16)):
                 self.all.remove(mob)
             elif loaded and away < max(ACTIVE_DISTANCE, kind.reach):
@@ -379,14 +411,16 @@ class Mobs(object):
                 if mob['talk'] <= 0:
                     mob['talk'] = random.uniform(*TALK_SECONDS)
                     self._sound(mob)
-                if kind.hostile:
+                if kind.swims:
+                    self._tick_squid(mob, kind, dt)
+                elif kind.hostile:
                     self._tick_monster(mob, kind, dt)
                 else:
                     self._tick_animal(mob, kind, dt)
 
     def _sound(self, mob, what=''):
-        """Play a mob's own voice, or how it complains or dies. Creepers are silent."""
-        if what or mob['kind'] != 'creeper':
+        """Play a mob's own voice, or how it complains or dies. Creepers and squids are silent."""
+        if what or mob['kind'] not in ('creeper', 'squid'):
             self.game.sounds.play((KINDS[mob['kind']].voice or mob['kind']) + what, mob['pos'])
 
     def _look(self, mob, kind, dt):
@@ -686,6 +720,49 @@ class Mobs(object):
         feet = normalize((x, y + 0.5, z))
         return (self.game.model.open_sky(feet) and self.game.model.world.get(feet) != blocks.WATER
                 and not self.game.weather.rains_at(feet))
+
+    def _tick_squid(self, mob, kind, dt):
+        """Swim by pushes in water, opening the tentacles each time; out of it, fall and dry out."""
+        world = self.game.model.world
+        x, y, z = mob['pos']
+        mob['head'] = mob['tilt'] = 0.0
+        wet = world.get(normalize((x, y + 0.5, z))) == blocks.WATER
+        mob['wait'] = mob.get('wait', 0.0) - dt
+        if not wet:
+            mob['dry'] = mob.get('dry', 0.0) + dt
+            if mob['dry'] >= 1.0:
+                mob['dry'] = 0.0
+                self.hurt(mob, DRY_DAMAGE, mob['pos'], push=0.0)
+                if mob['health'] <= 0:
+                    return
+            mob['flap'] = max(0.0, mob.get('flap', 0.0) - dt * 60)
+            mob['swim'] = [0.0, 0.0, 0.0]
+            self._walk(mob, None, 0.0, dt)
+            return
+        mob['dry'] = 0.0
+        if mob['wait'] <= 0 or mob.get('panic', 0.0) > 0 and mob['wait'] > 0.8:
+            mob['wait'] = 0.8 if mob.get('panic', 0.0) > 0 else random.uniform(*SQUID_WAIT)
+            up, angle = random.uniform(-0.5, 0.5), random.uniform(0, 2 * math.pi)
+            flat = math.sqrt(1 - up * up)
+            mob['swim'] = [flat * math.cos(angle) * SQUID_PUSH, up * SQUID_PUSH, flat * math.sin(angle) * SQUID_PUSH]
+            mob['flap'] = 60.0
+        mob['panic'] = max(0.0, mob.get('panic', 0.0) - dt)
+        # The tentacles close as it pushes, and open again slowly.
+        mob['flap'] = max(0.0, mob.get('flap', 0.0) - dt * 45)
+        fade = SQUID_GLIDE ** dt
+        swim = [v * fade for v in mob.get('swim', (0.0, 0.0, 0.0))]
+        push = [p * AIR_GLIDE ** (dt * 20) for p in mob.get('push', (0.0, 0.0))]
+        step = [(swim[0] + push[0]) * dt, swim[1] * dt, (swim[2] + push[1]) * dt]
+        # It stays in the water.
+        ahead = normalize((x + step[0] * 8, y + 0.5 + step[1] * 8, z + step[2] * 8))
+        if world.get(ahead) != blocks.WATER:
+            swim, step = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+            mob['wait'] = min(mob['wait'], 0.3)
+        moved = physics.move(world, *self.body(mob), step)
+        mob['pos'] = [p + d for p, d in zip(mob['pos'], moved)]
+        mob['swim'], mob['push'], mob['vel_y'], mob['grounded'] = swim, push, 0.0, False
+        if math.hypot(swim[0], swim[2]) > 0.2:
+            mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(swim[0], swim[2])), 120.0 * dt)
 
     def _tick_animal(self, mob, kind, dt):
         if mob['kind'] == 'chicken':

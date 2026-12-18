@@ -172,6 +172,12 @@ MODELS = {
             Part((0, 0, 0), (0, 0, -4, 16, -4, 8, 8, 8)),
         ], size=(64, 32), clear=True),
     ],
+    # A squid: a body and eight tentacles around the bottom of it, that open outwards.
+    'squid': [Layer(('entity/squid/squid', 'entity/squid'), (0.25, 0.3, 0.45), [
+        Part((0, 16, 0), (0, 0, -6, -8, -6, 12, 16, 12))] + [
+        Part((math.cos(i * math.pi / 4) * 5, 23, math.sin(i * math.pi / 4) * 5), (48, 0, -1, 0, -1, 2, 18, 2),
+             turn=(0, i * -45 + 90, 0), axis=(math.sin(i * math.pi / 4), 0, math.cos(i * math.pi / 4)))
+        for i in range(8)], size=(64, 32))],
     'zombie': [Layer(('entity/zombie/zombie', 'entity/zombie'), (0.25, 0.5, 0.25), _person(4, True))],
     'skeleton': [Layer(('entity/skeleton/skeleton', 'entity/skeleton'), (0.8, 0.8, 0.8), _person(2, False))],
     'creeper': [Layer(('entity/creeper/creeper', 'entity/creeper'), (0.35, 0.75, 0.3), [
@@ -376,6 +382,8 @@ def draw(gui, mob, light):
                 glRotatef(mob.get('tilt', 0.0), 1, 0, 0)
             elif kind == 'ghast':
                 glRotatef(math.sin(age * 6 + part_index) * 11.5 + 23, 1, 0, 0)
+            elif kind == 'squid':
+                glRotatef(mob.get('flap', 0.0), *part.axis)
             elif kind in ('zombie', 'skeleton', 'pigman') and part_index in (2, 3):
                 side = 1 if part_index == 2 else -1
                 # Both hands go to the bow.

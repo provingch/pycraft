@@ -51,7 +51,7 @@
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
   the game itself.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
-  wool.
+  wool, and squids swim in deep water.
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
   dark, and slimes hop around deep underground.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
