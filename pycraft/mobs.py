@@ -63,7 +63,7 @@ GOLEM_REACH, GOLEM_SECONDS, MELT_DAMAGE = 16.0, 1.0, 1.0
 # Wolves live in forests and snowy places. One bone in three tames one, which
 # then has more health, bites harder, follows its owner from further than
 # the first distance, and jumps next to them from further than the second.
-WOLF_BIOMES = (terrain.BIRCH_FOREST, terrain.SNOWY)
+WOLF_BIOMES = (terrain.BIRCH_FOREST, terrain.SNOWY, terrain.FOREST, terrain.TAIGA)
 TAME_CHANCE, TAME_HEALTH, TAME_DAMAGE = 1 / 3.0, 20, 4
 FOLLOW_DISTANCE, CATCH_UP_DISTANCE, STAY_DISTANCE = 6.0, 12.0, 2.5
 # Meat that heals a tamed wolf, by as many points as it feeds.

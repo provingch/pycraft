@@ -139,6 +139,7 @@ class Window(pyglet.window.Window):
         self.options = self._load_options()
         self.sounds = Sounds(self)
         self.gui = Gui(jar_path, texture_group.texture)
+        shader.set_tints(assets.biome_tints(jar_path))
         self.gui.resize(self.width, self.height)
         self.hud = HUD(self.gui)
         self.show_debug = False
@@ -1081,7 +1082,7 @@ class Window(pyglet.window.Window):
             else:
                 self.dy -= dt * GRAVITY
                 self.dy = max(self.dy, -TERMINAL_VELOCITY)
-            climbing = self.model.world.get(normalize((x, y - PLAYER_FEET + 0.01, z))) == blocks.LADDER
+            climbing = self.model.world.get(normalize((x, y - PLAYER_FEET + 0.01, z))) in blocks.CLIMBABLE
             if climbing:
                 self.dy = max(self.dy, -CLIMBING_SPEED)
                 self.fall_start_y = None
@@ -1598,7 +1599,8 @@ class Window(pyglet.window.Window):
             if items.tool_kind(self.held_stack) == items.LIGHTER:
                 self._strike(block, previous)
                 return
-            if self._use_bucket(vector, block, previous) or self._fill_bottle(vector) or self._throw_potion() or self._throw_ball():
+            if (self._use_bucket(vector, block, previous) or self._fill_bottle(vector) or self._float_pad(vector)
+                    or self._throw_potion() or self._throw_ball()):
                 return
             if block and self._try_farm(block, previous):
                 return
@@ -1711,6 +1713,24 @@ class Window(pyglet.window.Window):
             self.inventory[self.selected_slot] = bottle
         else:
             self._give_or_drop(bottle)
+        return True
+
+    def _float_pad(self, vector):
+        """Put the held lily pad on still water. Return whether it is one."""
+        held = self.held_stack
+        if not held or held['id'] != blocks.LILY_PAD or held.get('kind', 'block') != 'block':
+            return False
+        reach = CREATIVE_REACH if self.is_creative else REACH
+        source, _ = self.model.hit_test(self.eye_position, vector, reach, sources=True)
+        if source is None or self.model.world.state(source) != (blocks.WATER, 0):
+            return True
+        above = (source[0], source[1] + 1, source[2])
+        if self.model.world.get(above) not in (None, blocks.AIR):
+            return True
+        self.model.add_block(above, blocks.LILY_PAD)
+        self.sounds.block('break', blocks.LILY_PAD, above, 0.7)
+        if self.is_survival:
+            self._use_one_held()
         return True
 
     def _throw_potion(self):
@@ -2176,7 +2196,7 @@ class Window(pyglet.window.Window):
                     blocks.SPRUCE_LEAVES: blocks.SPRUCE_SAPLING}
         if items.tool_kind(tool) == items.SHEAR and (
                 block_id in blocks.LEAF_BLOCKS
-                or block_id in (blocks.TALL_GRASS, blocks.FERN, blocks.DEAD_BUSH, blocks.COBWEB)):
+                or block_id in (blocks.TALL_GRASS, blocks.FERN, blocks.DEAD_BUSH, blocks.COBWEB, blocks.VINE)):
             return [block_id]
         if block_id in saplings:
             if chance < 0.05:

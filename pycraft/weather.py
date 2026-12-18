@@ -85,7 +85,7 @@ class Weather(object):
     # ------------------------------------------------------------------
 
     def biome(self, x, z):
-        key = x, z
+        key = x, z, terrain.era
         if key not in self.biomes:
             if len(self.biomes) > 50000:
                 self.biomes.clear()
@@ -95,7 +95,7 @@ class Weather(object):
     def kind_at(self, x, z):
         """Return what falls in a column: 'rain', 'snow' or None."""
         biome = self.biome(x, z)
-        return None if biome == terrain.DESERT else 'snow' if biome == terrain.SNOWY else 'rain'
+        return None if biome == terrain.DESERT else 'snow' if biome in terrain.COLD else 'rain'
 
     def top(self, x, z):
         """Return the height where drops stop in a column, or None if it isn't loaded."""

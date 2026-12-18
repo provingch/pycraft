@@ -196,6 +196,7 @@ for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 
     EXTRA_TEXTURES['redstone_dot_%d' % _level] = (['redstone_dust_dot', 'redstone_dust_cross'], _tint)
     EXTRA_TEXTURES['redstone_line_%d' % _level] = (['redstone_dust_line0', 'redstone_dust_line'], _tint)
 EXTRA_TEXTURES.update((name, ([], None)) for name in ('mushroom_stem', 'mushroom_block_inside'))
+EXTRA_TEXTURES.update({'vine': ([], 'foliage'), 'lily_pad': (['waterlily'], (32, 128, 48))})
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)
@@ -380,18 +381,55 @@ _TEMPERATURE = 0.8
 _RAINFALL = 0.4
 
 
-def _biome_color(zf, name):
-    """Return the plains color stored in the JAR's grass/foliage colormap."""
+def _biome_color(zf, name, temperature=_TEMPERATURE, rainfall=_RAINFALL):
+    """Return the color of a climate in the JAR's grass/foliage colormap; plains by default."""
     try:
         width, height, pixels = _read_texture_rgba(
             zf, 'assets/minecraft/textures/colormap/', name + '.png')
     except Exception:
         return DEFAULT_BIOME_COLORS[name]
-    x = int((1.0 - _TEMPERATURE) * (width - 1))
-    y = int((1.0 - _TEMPERATURE * _RAINFALL) * (height - 1))
+    temperature = min(max(temperature, 0.0), 1.0)
+    rainfall = min(max(rainfall, 0.0), 1.0)
+    x = int((1.0 - temperature) * (width - 1))
+    y = int((1.0 - temperature * rainfall) * (height - 1))
     # Rows are stored bottom-to-top; the colormap is addressed from the top.
     i = ((height - 1 - y) * width + x) * 4
     return tuple(pixels[i:i + 3])
+
+
+# Climate of each biome of ``terrain``, as (temperature, rainfall), to look up
+# the colormaps, and the colors that they give, for when there is no JAR.
+BIOME_CLIMATES = ((0.8, 0.4), (0.6, 0.6), (2.0, 0.0), (0.0, 0.5), (0.7, 0.8), (0.05, 0.8), (0.2, 0.3), (0.8, 0.9))
+DEFAULT_CLIMATE_COLORS = (
+    ((145, 189, 89), (119, 171, 47)), ((136, 187, 103), (107, 169, 65)), ((191, 183, 85), (174, 164, 42)),
+    ((128, 180, 151), (96, 161, 123)), ((121, 192, 90), (89, 174, 48)), ((130, 181, 147), (99, 162, 119)),
+    ((138, 182, 137), (109, 163, 107)), ((106, 196, 78), (69, 180, 33)),
+)
+# Swamps have their own murky color.
+SWAMP_COLOR = (106, 112, 57)
+SWAMP = 7
+
+
+def biome_tints(jar_path=None):
+    """Return what turns the plains grass and leaves of the atlas into those of each biome.
+
+    The first 16 are for grass and the next 16 for leaves, as RGB factors.
+    """
+    colors = list(DEFAULT_CLIMATE_COLORS)
+    if jar_path:
+        try:
+            with zipfile.ZipFile(jar_path) as zf:
+                colors = [tuple(_biome_color(zf, name, *climate) for name in ('grass', 'foliage'))
+                          for climate in BIOME_CLIMATES]
+        except Exception:
+            pass
+    colors[SWAMP] = (SWAMP_COLOR, SWAMP_COLOR)
+    plains = colors[0]
+    tints = []
+    for kind in range(2):
+        tints += [tuple(c / float(p) for c, p in zip(color[kind], plains[kind])) for color in colors]
+        tints += [(1.0, 1.0, 1.0)] * (16 - len(colors))
+    return tints
 
 
 def _apply_tint(rgba, tint):

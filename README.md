@@ -18,8 +18,9 @@
 
 ## Features
 
-- **World:** endless terrain from a seed, with biomes, caves, ravines, ores,
-  lakes, trees and plants.
+- **World:** endless terrain from a seed, with caves, ravines, ores, lakes,
+  trees and plants. Its biomes are plains, forests, birch forests, deserts,
+  tundra, taiga, extreme hills and swamps, each with its own grass color.
 - **Building:** over 100 blocks, including doors, stairs, slabs, fences, glass
   panes and ladders that keep their orientation. Sand and gravel fall.
 - **Water and lava:** they flow, carry you along and make rock where they meet.

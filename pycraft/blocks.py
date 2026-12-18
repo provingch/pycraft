@@ -152,6 +152,8 @@ CAKE = 217
 SIGN = 218
 WALL_SIGN = 219
 MUSHROOM_STEM = 220
+VINE = 221
+LILY_PAD = 222
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -305,6 +307,8 @@ _def(OAK_DOOR, "Oak Door", (slot("oak_door_top"), slot("oak_door_bottom"), slot(
      transparent=True, hardness=3.0, shape="door")
 _def(OAK_TRAPDOOR, "Oak Trapdoor", (slot("oak_trapdoor"),) * 3, transparent=True, hardness=3.0, shape="trapdoor")
 _def(LADDER, "Ladder", (slot("ladder"),) * 3, transparent=True, hardness=0.4, shape="ladder")
+_def(VINE, "Vines", (slot("vine"),) * 3, solid=False, transparent=True, hardness=0.2, drop=None, shape="vine")
+_def(LILY_PAD, "Lily Pad", (slot("lily_pad"),) * 3, transparent=True, hardness=0.0, shape="pad")
 _def(CHEST, "Chest", (slot("chest_top"), slot("chest_top"), slot("chest_side"), slot("chest_front")),
      transparent=True, hardness=2.5, shape="chest")
 _def(RED_BED, "Red Bed", (slot("red_bed_foot_up"), slot("bed_down"), slot("red_bed_foot_east")),
@@ -425,7 +429,9 @@ OPAQUE = {bid for bid, b in BLOCKS.items() if b["solid"] and not b["transparent"
 
 LEAF_BLOCKS = frozenset((LEAVES, BIRCH_LEAVES, SPRUCE_LEAVES))
 # Building over these replaces them.
-REPLACEABLE = frozenset((TALL_GRASS, FERN, DEAD_BUSH, SNOW_LAYER, WATER, LAVA, FIRE))
+REPLACEABLE = frozenset((TALL_GRASS, FERN, DEAD_BUSH, SNOW_LAYER, WATER, LAVA, FIRE, VINE))
+# Blocks that the player climbs.
+CLIMBABLE = frozenset((LADDER, VINE))
 
 # Default hotbar contents.
 INVENTORY = [BRICK, GRASS, SAND, STONE, OAK_LOG, OAK_PLANKS, GLASS, COBBLESTONE, DIRT]
@@ -510,7 +516,8 @@ def is_liquid(block_id):
 
 def needs_ground(block_id):
     """Return whether a block falls off when the one below is removed."""
-    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater", "rail", "cake", "sign") and block_id != COBWEB
+    return shape(block_id) in ("cross", "layer", "crop", "stem", "wire", "plate", "repeater", "rail", "cake", "sign",
+                               "pad") and block_id != COBWEB
 
 
 def is_opaque(block_id):

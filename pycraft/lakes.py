@@ -47,7 +47,7 @@ def _shape(center, blobs):
 
 def lake(rx, rz):
     """Return the lake of a region as (kind, level, {(x, z): depth}), or None."""
-    key = terrain._seed, rx, rz
+    key = terrain._seed, terrain.era, rx, rz
     if key in _cache:
         return _cache[key]
     result = None
@@ -71,6 +71,12 @@ def _ground(columns):
 
 def _water(rx, rz, center):
     shape = _shape(center, _blobs(rx, rz, 7100))
+    # One that reaches chunks with the old rules of the land follows them too.
+    with terrain.old_rules(terrain.touches_old(_chunks(shape))):
+        return _water_in(center, shape)
+
+
+def _water_in(center, shape):
     columns = list(shape)
     rim = sorted({(x + dx, z + dz) for x, z in columns for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))} - set(shape))
     height, xs, zs = _ground(columns + rim)
@@ -85,12 +91,13 @@ def _water(rx, rz, center):
         if terrain.carved(xs, np.full(xs.shape, y), zs, height).any():
             # A cave below would empty it.
             return None
-    return 'water', level, shape, biome == terrain.SNOWY
+    return 'water', level, shape, biome in terrain.COLD
 
 
 def _lava(rx, rz, center, h):
     shape = _shape(center, _blobs(rx, rz, 7200))
-    height, _, _ = _ground(list(shape))
+    with terrain.old_rules(terrain.touches_old(_chunks(shape))):
+        height, _, _ = _ground(list(shape))
     level = 12 + h // 997 % 20
     if height.min() < level + 8:
         return None

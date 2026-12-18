@@ -17,10 +17,10 @@ SIZE = WORLD_HEIGHT * 256
 
 class Chunk(object):
     __slots__ = ('x', 'z', 'blocks', 'meta', 'sky', 'glow', 'heights',
-                 'block_array', 'meta_array', 'sky_array', 'glow_array', 'lit',
+                 'block_array', 'meta_array', 'sky_array', 'glow_array', 'lit', 'biomes',
                  'west', 'east', 'north', 'south')
 
-    def __init__(self, x, z, block_array, heights, meta=b''):
+    def __init__(self, x, z, block_array, heights, meta=b'', biomes=None):
         self.x, self.z = x, z
         self.blocks = bytearray(block_array.tobytes())
         # State of each block: orientation, open or closed...
@@ -33,6 +33,8 @@ class Chunk(object):
         self.glow_array = np.frombuffer(self.glow, np.uint8).reshape(SHAPE)
         # y of the highest block that dims light, by ``z << 4 | x``.
         self.heights = heights
+        # The biome of each column, indexed by [z, x].
+        self.biomes = biomes if biomes is not None else np.zeros((16, 16), np.uint8)
         self.lit = False
         # Neighbors at -x, +x, -z and +z.
         self.west = self.east = self.north = self.south = None

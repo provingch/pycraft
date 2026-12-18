@@ -164,6 +164,8 @@ def parts(block_id, meta, links):
         return [box if partner is None else rotate(_px(1, 0, 0, 15, 14, 15), partner)]
     if shape == 'ladder':
         return [rotate(_px(0, 0, 14, 16, 16, 16), meta)]
+    if shape == 'pad':
+        return [_px(0, 0, 0, 16, 0.25, 16)]
     if shape == 'button':
         return [rotate(_px(5, 6, 15 if meta & 8 else 14, 11, 10, 16), meta)]
     if shape == 'plate':
@@ -456,10 +458,12 @@ def faces(block_id, meta=0, links=0):
         return _piston_faces(block_id, meta)
     if shape in ('sign', 'wall_sign'):
         return _sign_faces(block_id, meta)
-    if shape == 'ladder':
+    if shape in ('ladder', 'vine'):
         # A flat picture close to the wall, visible from both sides.
         box = _px(0, 0, 15.2, 16, 16, 15.2)
-        return [face.rotated(meta) for face in _box_faces(box, spec, (0, 1, 2, 3))]
+        return [face.rotated(meta & 3) for face in _box_faces(box, spec, (0, 1, 2, 3))]
+    if shape == 'pad':
+        return _box_faces(_px(0, 0.25, 0, 16, 0.25, 16), spec, (2, 3, 4, 5))
     if shape == 'cake':
         result = _box_faces(parts(block_id, meta, links)[0], spec)
         if meta:
@@ -638,6 +642,10 @@ def selection(block_id, meta=0, links=0):
         return rotate(_px(0, 0, 6, 16, 16, 10), meta)
     if shape == 'wire':
         return _px(0, 0, 0, 16, 1, 16)
+    if shape == 'vine':
+        return rotate(_px(0, 0, 15, 16, 16, 16), meta & 3)
+    if shape == 'pad':
+        return _px(0, 0, 0, 16, 1.5, 16)
     if shape == 'sign':
         return _px(4, 0, 4, 12, 16, 12)
     if shape == 'wall_sign':
@@ -668,6 +676,9 @@ def support(block_id, meta=0):
         return 0, -1, 0
     if shape in ('ladder', 'trapdoor', 'lever', 'button', 'wall_sign'):
         return offset(meta + 2)
+    if shape == 'vine':
+        # Held by the wall behind, or hanging from the vine above.
+        return (0, 1, 0) if meta & 4 else offset((meta & 3) + 2)
     if shape == 'door':
         return None if meta & UPPER else (0, -1, 0)
     return (0, -1, 0) if blocks.needs_ground(block_id) else None

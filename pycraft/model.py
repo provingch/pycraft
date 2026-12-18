@@ -7,8 +7,8 @@ import numpy as np
 from pyglet import image
 from pyglet.graphics import TextureGroup
 
-from . import blocks, nether, shapes, structures
-from .chunks import BlockStore, Chunk
+from . import blocks, nether, shapes, structures, terrain
+from .chunks import SHAPE, BlockStore, Chunk
 from .config import CHEST_SLOTS, DISPENSER_SLOTS, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, LAKES_SINCE, generate
 from .lighting import LightMap
@@ -36,6 +36,8 @@ class Model(object):
         self.dimension = dimension
         # Generator version -> chunks that existed before it, which can't get its buildings.
         self.kept = {int(version): frozenset(tuple(key) for key in chunks) for version, chunks in (kept or {}).items()}
+        if dimension == OVERWORLD:
+            terrain.set_rules(generator, self.kept.get(terrain.RULES_SINCE, ()))
 
         # Loaded blocks, readable like a {position: block ID} dict.
         self.world = BlockStore()
@@ -163,17 +165,20 @@ class Model(object):
         if self.dimension == NETHER:
             array = nether.generate(*key)
             meta = nether.falls(array)
+            biome = None
         else:
             # Chunks known before lakes came keep the land they had.
-            array = generate(key[0], key[1], self.generator, self.kept.get(LAKES_SINCE, frozenset()))
-            meta = np.zeros(array.shape, np.uint8)
+            meta = np.zeros(SHAPE, np.uint8)
+            array = generate(key[0], key[1], self.generator, self.kept.get(LAKES_SINCE, frozenset()), meta)
+            zs, xs = np.mgrid[key[1] * 16:key[1] * 16 + 16, key[0] * 16:key[0] * 16 + 16]
+            biome = terrain.biomes(xs, zs).astype(np.uint8)
         structures.build(array, meta, key[0], key[1], self.dimension, self.generator, self.kept)
         meta = bytearray(meta.tobytes())
         for (x, y, z), value in self._chunk_deltas.get(key, {}).items():
             if 0 <= y < WORLD_HEIGHT:
                 array[y, z & 15, x & 15] = value & 255
                 meta[y << 8 | (z & 15) << 4 | x & 15] = value >> 8
-        return Chunk(key[0], key[1], array, self.light.column_heights(array), meta)
+        return Chunk(key[0], key[1], array, self.light.column_heights(array), meta, biome)
 
     def is_loaded(self, position):
         """Return whether the chunk containing a block position is loaded."""

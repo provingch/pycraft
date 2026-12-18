@@ -85,6 +85,10 @@ class Mesher(object):
         # The ones that are seen through, drawn with the water.
         self.clear = np.zeros(256, bool)
         self.clear[blocks.NETHER_PORTAL] = True
+        # Colored by biome: 1 like grass, 2 like leaves. Only the top of grass blocks.
+        self.tinted = np.zeros(256, np.uint8)
+        self.tinted[[blocks.GRASS, blocks.TALL_GRASS, blocks.FERN]] = 1
+        self.tinted[[blocks.LEAVES, blocks.VINE]] = 2
         for block_id in blocks.BLOCKS:
             texture = blocks.texture(block_id)
             if texture is None:
@@ -142,7 +146,8 @@ class Mesher(object):
 
         solid, water = [], []
         if cells.size:
-            quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin, surface)
+            quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin, surface,
+                                            chunk.biomes)
             wet = kinds == blocks.WATER
             if wet.any():
                 water.append(quads[wet].ravel())
@@ -153,7 +158,8 @@ class Mesher(object):
             clear = self.clear[core.ravel()[models]]
             for found, parts in ((models[~clear], solid), (models[clear], water)):
                 parts += self._shapes(found, core, own_meta, ids, sky, glow, origin, opaque,
-                                      lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel())
+                                      lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel(),
+                                      chunk.biomes)
         solid, water = [np.concatenate(parts) if parts else None for parts in (solid, water)]
         return solid if solid is not None and solid.size else None, water
 
@@ -187,7 +193,12 @@ class Mesher(object):
             wide[1 + dy:19 + dy, 1 + dz:19 + dz, 1 + dx:19 + dx] for dx, dy, dz in FACES])
         return np.where(dark, best.ravel(), levels)
 
-    def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin, surface):
+    def _tint(self, kinds, biomes, z, x):
+        """Return the alpha of some vertices: which biome color they take, or 255 for none."""
+        tinted = self.tinted[kinds]
+        return np.where(tinted > 0, biomes[z, x] + (tinted == 2) * 16, 255).astype(np.uint8)
+
+    def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin, surface, biomes):
         y, z, x = cells >> 8, cells >> 4 & 15, cells & 15
         padded = _offset(x + 1, y + 1, z + 1)
         kinds = ids[padded]
@@ -212,7 +223,10 @@ class Mesher(object):
             total = levels[front][:, None] + (levels[around] * counted).sum(-1)
             color[..., channel] = total / count * 17
         color[..., 2] = FACE_SHADE[faces][:, None] * CORNER_SHADE[depth] * 255
-        color[..., 3] = 255
+        tint = self._tint(kinds, biomes, z, x)
+        # Only the top of a grass block, since its sides are mostly dirt.
+        tint[(kinds == blocks.GRASS) & (faces != 0)] = 255
+        color[..., 3] = tint[:, None]
 
         position = _CUBE[faces] + np.stack((x, y, z), -1)[:, None, :]
         corners = _CUBE[faces]
@@ -253,7 +267,7 @@ class Mesher(object):
             looks |= joined.astype(np.int64) << 16 + turn | climbs.astype(np.int64) << 20 + turn
         return looks
 
-    def _shapes(self, cells, core, own_meta, ids, sky, glow, origin, opaque, get_meta):
+    def _shapes(self, cells, core, own_meta, ids, sky, glow, origin, opaque, get_meta, biomes):
         """Return the vertices of blocks that are not cubes, grouped by look."""
         kinds = core.ravel()[cells]
         looks = kinds.astype(np.int64) | own_meta.ravel()[cells].astype(np.int64) << 8
@@ -279,6 +293,6 @@ class Mesher(object):
             part['color'][..., 0] = (glow[padded] * 17)[:, None]
             part['color'][..., 1] = (sky[padded] * 17)[:, None]
             part['color'][..., 2] = shades * 255
-            part['color'][..., 3] = 255
+            part['color'][..., 3] = self._tint(np.full(found.size, look & 255), biomes, z, x)[:, None]
             result.append(part.ravel())
         return result

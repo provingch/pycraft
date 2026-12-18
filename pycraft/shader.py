@@ -2,7 +2,8 @@
 
 Block vertices carry light instead of a color: red is block light, green is
 sunlight and blue is the fixed shade of the corner. Combining them here lets
-day and night change without rebuilding any mesh.
+day and night change without rebuilding any mesh. Alpha, below 32, chooses the
+color of the grass (0-15) or leaves (16-31) of a biome.
 """
 
 from ctypes import POINTER, byref, c_char, cast, create_string_buffer, pointer
@@ -16,12 +17,16 @@ MOON_COLOR = (0.13, 0.17, 0.27)
 
 VERTEX = '''
 #version 120
+uniform vec3 tints[32];
 varying vec3 light;
+varying vec3 tint;
 varying vec2 uv;
 varying float visibility;
 void main() {
     gl_Position = ftransform();
     light = gl_Color.rgb;
+    int kind = int(gl_Color.a * 255.0 + 0.5);
+    tint = kind < 32 ? tints[kind] : vec3(1.0);
     uv = gl_MultiTexCoord0.xy;
     float distance = length((gl_ModelViewMatrix * gl_Vertex).xyz);
     visibility = clamp((gl_Fog.end - distance) * gl_Fog.scale, 0.0, 1.0);
@@ -34,11 +39,13 @@ uniform sampler2D atlas;
 uniform float daylight;
 uniform float ambient;
 varying vec3 light;
+varying vec3 tint;
 varying vec2 uv;
 varying float visibility;
 float curve(float level) { return level / (2.5 - 1.5 * level); }
 void main() {
     vec4 color = texture2D(atlas, uv);
+    color.rgb *= tint;
     vec3 sun = curve(light.g) * mix(vec3(%f, %f, %f), vec3(1.0), daylight);
     vec3 torch = curve(light.r) * vec3(%f, %f, %f);
     vec3 total = 1.0 - (1.0 - sun) * (1.0 - torch);
@@ -49,6 +56,14 @@ void main() {
 
 _program = None
 _locations = {}
+# The colors of biomes: see ``assets.biome_tints``.
+_tints = [(1.0, 1.0, 1.0)] * 32
+_tints_sent = False
+
+
+def set_tints(tints):
+    global _tints, _tints_sent
+    _tints, _tints_sent = list(tints), False
 
 
 def _curve(level):
@@ -87,12 +102,16 @@ def _build():
 
 def begin(daylight, ambient=AMBIENT):
     """Use the world shader. The atlas is read from texture unit 0."""
-    global _program
+    global _program, _tints_sent
     if _program is None:
         _program = _build()
-        for name in (b'daylight', b'ambient'):
+        for name in (b'daylight', b'ambient', b'tints'):
             _locations[name] = glGetUniformLocation(_program, create_string_buffer(name))
     glUseProgram(_program)
+    if not _tints_sent:
+        values = (GLfloat * 96)(*[c for tint in _tints for c in tint])
+        glUniform3fv(_locations[b'tints'], 32, values)
+        _tints_sent = True
     glUniform1f(_locations[b'daylight'], daylight)
     glUniform1f(_locations[b'ambient'], ambient)
 

@@ -259,7 +259,19 @@ def mineshaft_at(x, z, kept=frozenset()):
 
 
 @lru_cache(maxsize=64)
-def _village(seed, rx, rz):
+def _village(seed, era, rx, rz):
+    # One that reaches chunks with the old rules of the land stays as it was;
+    # with the new rules, it can't reach them.
+    with terrain.old_rules():
+        found = _place_village(rx, rz)
+    if found is not None and terrain.touches_old(found.chunks):
+        return found
+    with terrain.old_rules(False):
+        found = _place_village(rx, rz)
+    return None if found is None or terrain.touches_old(found.chunks) else found
+
+
+def _place_village(rx, rz):
     region = villages.REGION
     rng = _random(rx, rz, 404)
     if rng.random() >= villages.CHANCE:
@@ -273,7 +285,7 @@ def _village(seed, rx, rz):
 
 
 def village_at(x, z, kept=frozenset()):
-    found = _village(terrain._seed, int(x) // villages.REGION, int(z) // villages.REGION)
+    found = _village(terrain._seed, terrain.era, int(x) // villages.REGION, int(z) // villages.REGION)
     return found if found is not None and (not kept or kept.isdisjoint(found.chunks)) else None
 
 
