@@ -88,6 +88,10 @@ from .utils import normalize, sectorize, xrange
 # Mouse sensitivity choices, in percent.
 # How far behind or in front of the player the camera goes, seen from outside.
 THIRD_PERSON_DISTANCE = 4.0
+# How far the head turns from the body before the body follows it, in degrees.
+BODY_TWIST = 50
+# The textures of each material of armor, in the order of their items.
+ARMOR_TEXTURES = ('leather', 'gold', 'chainmail', 'iron', 'diamond')
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
 # Sound volumes, in percent.
 VOLUMES = [100, 75, 50, 25, 0]
@@ -149,6 +153,8 @@ class Window(pyglet.window.Window):
         self.show_debug = False
         # 0 from the eyes, 1 from behind, 2 from the front.
         self.view = 0
+        # Where the body faces, seen from outside, which follows the head; and when it last turned.
+        self.body_yaw, self.body_turned = None, 0.0
         self.num_keys = [
             key._1, key._2, key._3, key._4, key._5,
             key._6, key._7, key._8, key._9,
@@ -3144,10 +3150,26 @@ class Window(pyglet.window.Window):
     def _draw_player(self):
         """Draw the player, as seen from outside."""
         x, y, z = self.position
-        pitch = self.rotation[1]
-        me = {'kind': 'player', 'pos': (x, y - PLAYER_FEET - self.crouch * 0.1, z), 'yaw': 180 - self.rotation[0],
-              'tilt': -pitch, 'walk': self.bob_phase / 3, 'stride': min(1.0, self.bob_amount * 1.5),
-              'punch': math.sin(self.swing * math.pi)}
+        head = 180 - self.rotation[0]
+        now = time.perf_counter()
+        dt, self.body_turned = min(0.1, now - self.body_turned), now
+        if self.body_yaw is None:
+            self.body_yaw = head
+        apart = (head - self.body_yaw + 180) % 360 - 180
+        # Walking, the body turns to where the head looks; standing, only when the head goes too far.
+        if self.bob_amount > 0.1:
+            self.body_yaw += apart * min(1.0, dt * 10)
+        elif abs(apart) > BODY_TWIST:
+            self.body_yaw = head - math.copysign(BODY_TWIST, apart)
+        armor = []
+        for stack in self.armor:
+            if stack is not None and items.LEATHER_ARMOR <= stack['id'] < items.DIAMOND_ARMOR + 4:
+                material, piece = divmod(stack['id'] - items.LEATHER_ARMOR, 4)
+                armor.append(models.armor_model(ARMOR_TEXTURES[material], piece))
+        me = {'kind': 'player', 'pos': (x, y - PLAYER_FEET - self.crouch * 0.1, z), 'yaw': self.body_yaw,
+              'head': (head - self.body_yaw + 180) % 360 - 180, 'tilt': -self.rotation[1],
+              'walk': self.bob_phase / 3, 'stride': min(1.0, self.bob_amount * 1.5),
+              'punch': math.sin(self.swing * math.pi), 'crouch': self.crouch, 'age': now % 1000, 'armor': armor}
         held, light = self.held_stack, self._light_at(self.eye_position)
         hand = None if held is None else lambda: entities.draw_held(self.gui, held, light)
         models.draw(self.gui, me, light, hand)

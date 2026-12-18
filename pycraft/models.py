@@ -49,6 +49,8 @@ class Layer(object):
         self.clear = clear
         # A color that the texture takes, as a collar does.
         self.tint = tint
+        # The parts drawn, when not all of them are: armor covers some.
+        self.only = None
 
 
 def _legs(u, v, size, length, x, back, front, top, left=0):
@@ -154,7 +156,20 @@ def villager_kind(mob):
 # Mobs that are another one with a different size.
 SCALES = {'ghast': ('ghast', 4.0), 'magma_cube': ('magma_cube', 4.08), 'medium_magma_cube': ('magma_cube', 2.04),
           'small_magma_cube': ('magma_cube', 1.02), 'slime': ('slime', 4.08), 'medium_slime': ('slime', 2.04),
-          'small_slime': ('slime', 1.02), 'cave_spider': ('cave_spider', 0.7)}
+          'small_slime': ('slime', 1.02), 'cave_spider': ('cave_spider', 0.7), 'player': ('player', 0.9375)}
+
+def _crouch(part_index, crouch):
+    """Bend a part of the player as they crouch: the body forward, the head and arms down, the legs back."""
+    if part_index == 0:
+        glTranslatef(0, -4.2 * crouch * PIXEL, 0)
+    elif part_index == 1:
+        glTranslatef(0, -3.2 * crouch * PIXEL, 0)
+        glRotatef(28.6 * crouch, 1, 0, 0)
+    elif part_index in (2, 3):
+        glTranslatef(0, -3.2 * crouch * PIXEL, 0)
+    else:
+        glTranslatef(0, -0.2 * crouch * PIXEL, -4 * crouch * PIXEL)
+
 
 def _player(outer):
     """Return the player: the skin, or ``outer``, its second layer of hair and clothes."""
@@ -173,6 +188,41 @@ def _player(outer):
         Part((-1.9, 12, 0), box(0, 16, (0, 16, cloth), -2, 0, -2, 4, 12, 4), swing=-1),
         Part((1.9, 12, 0), box(16, 48, (-16, 0, cloth), -2, 0, -2, 4, 12, 4), swing=1),
     ]
+
+
+def _armor_parts(grow):
+    """Return the boxes of armor around a person, in the order of the parts of the player."""
+    return [
+        Part((0, 0, 0), (0, 0, -4, -8, -4, 8, 8, 8, grow)),
+        Part((0, 0, 0), (16, 16, -4, 0, -2, 8, 12, 4, grow)),
+        Part((-5, 2, 0), (40, 16, -3, -2, -2, 4, 12, 4, grow)),
+        Part((5, 2, 0), (40, 16, -1, -2, -2, 4, 12, 4, grow)),
+        Part((-1.9, 12, 0), (0, 16, -2, 0, -2, 4, 12, 4, grow)),
+        Part((1.9, 12, 0), (0, 16, -2, 0, -2, 4, 12, 4, grow)),
+    ]
+
+
+# Armor: the parts each piece covers, how far out, and the color of each material without its texture.
+ARMOR_COVERS = ({0}, {1, 2, 3}, {1, 4, 5}, {4, 5})
+ARMOR_MATERIALS = {'leather': (0.63, 0.4, 0.25), 'gold': (0.95, 0.8, 0.25), 'chainmail': (0.55, 0.55, 0.58),
+                   'iron': (0.82, 0.82, 0.82), 'diamond': (0.4, 0.88, 0.85)}
+
+
+def armor_model(material, piece):
+    """Return the name of the model of a piece of armor, making it the first time."""
+    name = 'armor_%s_%d' % (material, piece)
+    if name not in MODELS:
+        folder = 'humanoid_leggings' if piece == 2 else 'humanoid'
+        path = 'entity/equipment/%s/%s' % (folder, material)
+        grow = 0.5 if piece == 2 else 1.0
+        # Leather comes dyed brown already, from where textures are loaded.
+        layers = [Layer((path,), ARMOR_MATERIALS[material], _armor_parts(grow), size=(64, 32))]
+        if material == 'leather':
+            layers.append(Layer((path + '_overlay',), None, _armor_parts(grow + 0.01), size=(64, 32)))
+        for layer in layers:
+            layer.only = ARMOR_COVERS[piece]
+        MODELS[name] = layers
+    return name
 
 
 MODELS = {
@@ -469,7 +519,10 @@ def draw(gui, mob, light, hand=None):
     wide, tall = scale * (1 + swell * 0.15) / math.sqrt(1 + squash), scale * (1 + swell * 0.05) * (1 + squash)
     glScalef(wide, tall, wide)
     glTranslatef(0, 24 * PIXEL, 0)
-    for layer_index, layer in enumerate(MODELS[kind]):
+    layers = [(kind, index, layer) for index, layer in enumerate(MODELS[kind])]
+    layers += [(worn, index, layer) for worn in mob.get('armor', ()) for index, layer in enumerate(MODELS[worn])]
+    crouch = mob.get('crouch', 0.0)
+    for model, layer_index, layer in layers:
         if layer.wool and mob.get('sheared'):
             continue
         names = layer.shooting if layer.shooting and mob.get('shooting') else layer.textures
@@ -490,9 +543,13 @@ def draw(gui, mob, light, hand=None):
             glEnable(GL_BLEND)
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         for part_index, part in enumerate(layer.parts):
+            if layer.only is not None and part_index not in layer.only:
+                continue
             glPushMatrix()
             x, y, z = _blaze_rod(part_index - 1, age) if kind == 'blaze' and part_index else part.pivot
             glTranslatef(x * PIXEL, -y * PIXEL, -z * PIXEL)
+            if kind == 'player' and crouch:
+                _crouch(part_index, crouch)
             if part_index == 0:
                 # The first part of every model is the head.
                 glRotatef(mob.get('head', 0.0), 0, 1, 0)
@@ -508,14 +565,21 @@ def draw(gui, mob, light, hand=None):
                 # Both hands go to the bow.
                 glRotatef(mob.get('aim', 0.0) * (8 if side > 0 else -35), 0, 1, 0)
                 glRotatef(arm_angle(mob, side), 1, 0, 0)
-            elif kind == 'player' and part_index == 2:
-                # The right arm: forward when it holds something, and swung to hit.
-                glRotatef(step * part.swing - mob.get('punch', 0.0) * 80 - (12 if hand else 0), 1, 0, 0)
-                glRotatef(mob.get('punch', 0.0) * 20, 0, 1, 0)
+            elif kind == 'player' and part_index in (2, 3):
+                # The arms hang a little open and sway. The right one goes forward when it holds
+                # something, and swings to hit.
+                side = 1 if part_index == 2 else -1
+                idle = mob.get('age', 0.0)
+                glRotatef(-side * (math.cos(idle * 1.8) * 2.9 + 2.9), 0, 0, 1)
+                lift = step * part.swing + side * math.sin(idle * 1.34) * 2.9 - crouch * 23
+                if side > 0:
+                    lift -= mob.get('punch', 0.0) * 80 + (12 if hand else 0)
+                    glRotatef(mob.get('punch', 0.0) * 20, 0, 1, 0)
+                glRotatef(lift, 1, 0, 0)
             elif part.swing:
                 glRotatef(step * part.swing, *part.axis)
-            glCallList(_part_list(kind, layer_index, part_index, texture, color))
-            if hand is not None and kind == 'player' and part_index == 2 and layer_index == 0:
+            glCallList(_part_list(model, layer_index, part_index, texture, color))
+            if hand is not None and model == 'player' and part_index == 2 and layer_index == 0:
                 glTranslatef(-1 * PIXEL, -10 * PIXEL, -1 * PIXEL)
                 hand()
                 glDisable(GL_CULL_FACE)
