@@ -1,90 +1,90 @@
 <p align="center">
-  <img src="docs/logo.png" alt="PyCraft logo: the Python logo built out of blocks" width="220">
-</p>
-
-<h1 align="center">PyCraft</h1>
-
-<p align="center">
-  A Minecraft 1.0-style voxel game written in Python with pyglet and numpy.
+  <img src="docs/logo.png" alt="PyCraft logo: the Python logo built out of blocks" width="260">
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#controls">Controls</a> ·
-  <a href="#minecraft-textures">Textures</a> ·
-  <a href="#development">Development</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <b>Minecraft 1.0, rewritten from scratch in Python.</b><br>
+  Endless worlds, the Nether, the End and its dragon, on pyglet and numpy.
 </p>
 
-## Features
+<p align="center">
+  <a href="#play-it"><b>Play it</b></a> ·
+  <a href="#controls"><b>Controls</b></a> ·
+  <a href="#minecraft-textures"><b>Textures</b></a> ·
+  <a href="#development"><b>Development</b></a> ·
+  <a href="CHANGELOG.md"><b>Changelog</b></a> ·
+  <a href="docs/pruebas-manuales.md"><b>Checklist</b></a>
+</p>
 
-- **World:** endless terrain from a seed, with caves, ravines, ores, lakes,
-  trees and plants. Its biomes are plains, forests, birch forests, deserts,
-  tundra, taiga, extreme hills, swamps, rivers, oceans and mushroom islands,
-  each with its own grass color.
-- **Building:** over 100 blocks, including doors, stairs, slabs, fences, glass
-  panes and ladders that keep their orientation. Sand and gravel fall.
-- **Water and lava:** they flow, carry you along and make rock where they meet.
-  Move them with buckets.
-- **Survival:** health, hunger, mining with the right tool, crafting, smelting,
-  chests, and beds that skip the night.
+<p align="center">
+  <sub>Type <code>pruebas</code> as the seed for a world with every block, item and machine ready to try.</sub>
+</p>
+
+<h2 align="center">What you get</h2>
+
+<h3>The world</h3>
+
+- **Terrain:** endless land from a seed, with caves, ravines, ores, lakes, trees and plants.
+- **Biomes:** plains, forests, birch forests, deserts, tundra, taiga, extreme hills, swamps, rivers, oceans and
+  mushroom islands, each with its own grass color.
+- **Buildings:** villages with villagers, abandoned mineshafts, dungeons, fortresses in the Nether and strongholds
+  deep underground, all with chests to find.
+- **Light and weather:** sunlight and torches spread block by block, with a 20-minute day; rain, snow in cold
+  places and thunderstorms with lightning.
+- **Water and lava:** they flow, carry you along and make rock where they meet. Move them with buckets.
+
+<h3>Playing</h3>
+
+- **Survival:** health, hunger, mining with the right tool, crafting, smelting, chests, and beds that skip the
+  night. If you die, go back for your things: they last five minutes.
 - **Creative:** flight, instant mining and every block and item at hand.
-- **Farming:** till the ground near water and grow wheat, pumpkins and melons.
-  Saplings turn into trees.
-- **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
-  open doors, light TNT and move pistons, which push up to 12 blocks. Sticky ones pull one back.
-- **Dispensers:** load them with arrows, snowballs, eggs, splash potions, buckets or
-  anything else, and a redstone pulse throws one out.
-- **Note blocks:** tune them with the right button and play them with a punch or
-  redstone. The block below them picks the instrument.
-- **Jukeboxes:** put in a music disc from a dungeon, or from a creeper that a
-  skeleton shot. The tunes are made up by the game.
-- **Bow:** hold the right button to draw it. Skeletons shoot back.
-- **Experience:** levels from fighting, mining and smelting. If you die, go back for your things: they last five minutes.
-- **Nether:** build a 4x5 obsidian frame (the corners are optional), light it with flint and steel and stand inside.
-  Leave the zombie pigmen alone, and hit the fireballs of ghasts to send them back.
-- **Fire:** flint and steel lights it, and TNT. Keep it away from wood; hit it or use water to put it out.
-- **Enchanting:** put bookshelves around the table, two blocks away, to spend up to 30 levels.
-- **Potions:** fill glass bottles with water and put them in a brewing stand with nether wart, and then another
-  ingredient. Redstone makes them last, glowstone makes them stronger and gunpowder lets you throw them.
-- **Rails:** they join into curves and slopes by themselves. Right click a minecart to get in,
-  `W` pushes it and `Shift` gets you out. Powered rails need redstone to push it, and stop it without it.
-- **Boats:** put one on water and right click it to get in; `W` takes it where you look. Crash it fast and it breaks.
-- **Fishing:** cast the rod on water and right click again when the bobber dips.
-- **Little things:** signs you can write on, cake to share, milk that takes away effects, a compass, a clock and a map that draws what you explore.
-- **Buildings:** villages with villagers, abandoned mineshafts and dungeons,
-  fortresses in the Nether and strongholds deep underground, all with chests to
-  find. Eyes of ender show the way to the strongholds, and light the portal to
-  the End that waits in each one.
-- **The End:** an island floating in the void, its crystals on pillars of
-  obsidian and the ender dragon. Beat it to go home and see the credits.
-- **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
-  puts them on.
-- **Sound:** steps, digging, mobs, doors, explosions, water and more, and some
-  quiet music now and then, all made by the game itself.
-- **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
-  wool, squids swim in deep water and mooshrooms live on mushroom islands.
-  Snow golems, made of snow and a pumpkin, throw snowballs at monsters.
-- **Wolves:** tame one with bones and it follows you, sits when told and fights
-  for you. Hit a wild one and its pack comes for you.
-- **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
-  dark, and slimes hop around deep underground. Endermen move blocks around and
-  leave you alone, unless you look them in the eyes. Their ender pearls teleport
-  you where you throw them. Cave spiders guard the mineshafts, and their bite
-  poisons.
-- **Light:** sunlight and torches spread block by block, with a 20-minute day.
-- **Weather:** rain, snow in cold places, and thunderstorms with lightning.
+- **Building:** over 100 blocks, including doors, stairs, slabs, fences, glass panes and ladders that keep their
+  orientation. Sand and gravel fall.
+- **Farming:** till the ground near water and grow wheat, pumpkins and melons. Saplings turn into trees.
+- **Fighting:** swords, a bow you draw by holding the right button, and four pieces of armor in leather, gold,
+  chainmail, iron or diamond.
+- **Experience, enchanting and potions:** levels from fighting, mining and smelting; an enchanting table among
+  bookshelves spends up to 30 of them; a brewing stand turns nether wart and other ingredients into potions,
+  some to throw.
+- **Third person:** `F5` shows you from behind or from the front, wearing your armor and holding what you hold.
+- **Little things:** fishing, boats, signs, cake, milk, a compass, a clock and maps that draw what you explore.
+
+<h3>Machines</h3>
+
+- **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates open doors and light TNT.
+- **Pistons:** push up to 12 blocks; sticky ones pull one back.
+- **Dispensers:** a redstone pulse throws out arrows, snowballs, eggs, splash potions, buckets or anything else.
+- **Music:** note blocks you tune and play, and jukeboxes for the discs found in dungeons or dropped by creepers.
+- **Rails:** they join into curves and slopes by themselves. Powered rails push minecarts along.
+
+<h3>Creatures</h3>
+
+- **Animals:** cows, pigs, sheep and chickens; squids in deep water and mooshrooms on mushroom islands.
+- **Friends:** tame wolves with bones and they fight for you; build snow golems to throw snowballs at monsters.
+- **Monsters:** zombies, skeletons, spiders and creepers in the dark, slimes deep underground, cave spiders in
+  mineshafts and silverfish in strongholds. Endermen move blocks around, unless you look them in the eyes.
+- **The Nether:** light a frame of obsidian to reach it. Ghasts, zombie pigmen, magma cubes and blazes live there.
+- **The End:** eyes of ender lead to the portal in a stronghold. Beyond it, an island floats in the void, with
+  crystals on pillars of obsidian and the ender dragon. Beat it to go home and see the credits.
+
+<h3>Sound and saves</h3>
+
+- **Sound:** steps, digging, mobs, doors, explosions, water and quiet music now and then, all made from noise and
+  tones.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
-- **A world to try everything:** type `pruebas` (or `test`) as the seed. You
-  start on a flat square with chests holding every item, one of each block,
-  redstone, a farm, animals, a dark room for monsters, rails, and lit portals
-  to the Nether and the End.
 
-Not there yet: trading with villagers and multiplayer.
+<p align="center">
+  <sub>Not there yet: multiplayer.</sub>
+</p>
 
-## Quick start
+<h2 align="center">What you need</h2>
 
-You need Python 3 and a graphics driver with OpenGL 2.1 or later.
+- **Python 3** and a graphics driver with **OpenGL 2.1** or later.
+- **Minecraft**, optional: if you own it, PyCraft reads its textures from your installed copy. See
+  [Minecraft textures](#minecraft-textures).
+
+<a name="play-it"></a>
+<h2 align="center">Play it</h2>
 
 ```bash
 git clone https://github.com/provingch/pycraft.git
@@ -100,22 +100,23 @@ python3 -m venv .venv
 | `--mode survival` | Skip the title screen and play in `survival` or `creative` |
 | `--no-jar` | Use the bundled `texture.png` instead of Minecraft's textures |
 
-## Minecraft textures
+<a name="minecraft-textures"></a>
+<h2 align="center">Minecraft textures</h2>
 
-PyCraft doesn't include any Minecraft files. If you own the game, it reads the
-textures, font and interface from your installed copy while it runs.
+PyCraft doesn't include any Minecraft files. If you own the game, it reads the textures, font and interface
+from your installed copy while it runs.
 
-The first time you start it from a terminal, it lists the versions it finds and
-asks which one to use. To choose another one later, edit `.pycraft_config.json`:
+The first time you start it from a terminal, it lists the versions it finds and asks which one to use. To
+choose another one later, edit `.pycraft_config.json`:
 
 ```json
 {"minecraft_jar": "/path/to/version.jar"}
 ```
 
-Without a jar, the game still works with simple textures, and many blocks look
-alike.
+Without a jar, the game still works with simple textures, and many blocks look alike.
 
-## Controls
+<a name="controls"></a>
+<h2 align="center">Controls</h2>
 
 | Key | Action |
 |---|---|
@@ -142,9 +143,10 @@ alike.
 In the inventory, `Shift` + click sends a stack to the other side, `1`-`9` swap
 it with a hotbar slot, `Q` throws it, and so does clicking outside.
 
-## Development
+<a name="development"></a>
+<h2 align="center">Development</h2>
 
-### Project layout
+<h3>Project layout</h3>
 
 ```text
 main.py            Entry point
@@ -218,7 +220,7 @@ docs/pruebas-manuales.md  Checklist to try the game by hand
 texture.png        Fallback texture atlas (4x4 layout)
 ```
 
-### Adding a block
+<h3>Adding a block</h3>
 
 Each cell of the world stores a block ID (up to 255) and one byte of state. To
 add a block:
@@ -239,8 +241,24 @@ add a block:
 
 It then shows up in the creative inventory. Recipes go in `pycraft/recipes.py`.
 
-## Credits
+<h2 align="center">Made by</h2>
 
-PyCraft is a fan project, not affiliated with Mojang, Microsoft or the Python
-Software Foundation. Minecraft is a trademark of Mojang, and the Python logo is
-a trademark of the Python Software Foundation.
+<table align="center">
+  <tr>
+    <td align="center" width="140">
+      <a href="https://github.com/provingch"><img src="https://github.com/provingch.png?size=160" width="80" alt="provingch"><br><b>provingch</b></a>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="#play-it"><b>Play it</b></a> ·
+  <a href="CHANGELOG.md"><b>Changelog</b></a> ·
+  <a href="docs/pruebas-manuales.md"><b>Checklist</b></a> ·
+  <a href="https://github.com/provingch/pycraft/issues"><b>Issues</b></a>
+</p>
+
+<p align="center">
+  <sub>PYCRAFT IS A FAN PROJECT, NOT AFFILIATED WITH MOJANG, MICROSOFT OR THE PYTHON SOFTWARE FOUNDATION.
+  MINECRAFT IS A TRADEMARK OF MOJANG, AND THE PYTHON LOGO IS A TRADEMARK OF THE PYTHON SOFTWARE FOUNDATION.</sub>
+</p>
