@@ -535,6 +535,22 @@ def draw_tnt(gui, tnt, light):
     glPopMatrix()
 
 
+def _draw_arm(gui, light, place, lift):
+    """Draw the right arm of the player, raised toward the middle of the view."""
+    texture = gui.texture('entity/player/wide/steve')
+    color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)
+    glPushMatrix()
+    glTranslatef(*place)
+    glRotatef(lift, 1, 0, 0)
+    glRotatef(20, 0, 0, 1)
+    glRotatef(35, 0, 1, 0)
+    _begin(texture)
+    glScalef(0.75, -0.75, 0.75)
+    _skin_box(texture, 40, 16, 4, 12, 4, -2, -8, -2, color)
+    _end(texture)
+    glPopMatrix()
+
+
 def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0):
     """Draw the held item, or the arm, in front of the camera.
 
@@ -552,20 +568,13 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull
         near = min(1.0, eating * 6)
         glTranslatef(-0.42 * near, (-0.02 + 0.04 * abs(math.sin(eating * 14))) * near, 0.12 * near)
     if stack is None:
-        texture = gui.texture('entity/player/wide/steve')
-        color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)
-        glTranslatef(0.62, -0.62, -0.75)
-        glRotatef(-60 - punch * 25, 1, 0, 0)
-        glRotatef(20, 0, 0, 1)
-        glRotatef(35, 0, 1, 0)
-        _begin(texture)
-        glScalef(0.75, -0.75, 0.75)
-        _skin_box(texture, 40, 16, 4, 12, 4, -2, -8, -2, color)
-        _end(texture)
+        _draw_arm(gui, light, (0.62, -0.62, -0.75), -60 - punch * 25)
     elif is_flat(stack):
         # A bow comes to the middle, shaking when it is fully drawn.
         shake = math.sin(time.time() * 45) * 0.004 if pull >= 1 else 0.0
         raised = min(1.0, pull * 4)
+        # The hand that holds it, under it.
+        _draw_arm(gui, light, (0.64 - 0.2 * raised, -0.68 + 0.08 * raised, -0.8 + 0.12 * pull), -60 - punch * 40)
         glTranslatef(0.52 - 0.2 * raised, -0.3 + 0.08 * raised + shake, -0.85 + 0.12 * pull)
         glRotatef(-punch * 50, 1, 0, 0)
         glRotatef(-70 - 12 * raised, 0, 1, 0)
@@ -575,6 +584,7 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull
         glScalef(0.48, 0.48, 0.48)
         draw_stack(gui, stack, light, pull)
     else:
+        _draw_arm(gui, light, (0.56, -0.74, -0.84), -60 - punch * 40)
         glTranslatef(0.6, -0.48, -0.95)
         glRotatef(-punch * 40, 1, 0, 0)
         glRotatef(45, 0, 1, 0)
