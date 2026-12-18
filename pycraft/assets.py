@@ -195,6 +195,7 @@ EXTRA_TEXTURES.update(('nether_wart_stage%d' % n, (['nether_wart_stage_%d' % n],
 for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 10))):
     EXTRA_TEXTURES['redstone_dot_%d' % _level] = (['redstone_dust_dot', 'redstone_dust_cross'], _tint)
     EXTRA_TEXTURES['redstone_line_%d' % _level] = (['redstone_dust_line0', 'redstone_dust_line'], _tint)
+EXTRA_TEXTURES.update((name, ([], None)) for name in ('mushroom_stem', 'mushroom_block_inside'))
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)

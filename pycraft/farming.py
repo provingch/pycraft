@@ -33,6 +33,12 @@ SAPLINGS = frozenset((blocks.OAK_SAPLING, blocks.BIRCH_SAPLING, blocks.SPRUCE_SA
 
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
+MUSHROOMS = {blocks.BROWN_MUSHROOM: blocks.BROWN_MUSHROOM_BLOCK, blocks.RED_MUSHROOM: blocks.RED_MUSHROOM_BLOCK}
+# Mushrooms spread in the dark, until there are this many of a kind close together.
+MUSHROOM_CROWD = 5
+MUSHROOM_DARK = 13
+MUSHROOM_GROUND = (blocks.DIRT, blocks.GRASS, blocks.MYCELIUM)
+
 
 def drops(block_id, meta):
     """Return the [(item, count)] of a crop."""
@@ -58,6 +64,7 @@ class Farming(object):
                         blocks.SUGAR_CANE: self._tall_plant, blocks.CACTUS: self._tall_plant}
         self.actions[blocks.LAVA] = game.fire.lava
         self.actions[blocks.NETHER_WART_PLANT] = self._wart
+        self.actions.update((mushroom, self._mushroom) for mushroom in MUSHROOMS)
         self.actions.update((crop, self._crop) for crop in CROPS)
         self.actions.update((sapling, self._sapling) for sapling in SAPLINGS)
         self.grows = np.zeros(256, bool)
@@ -133,6 +140,55 @@ class Farming(object):
         """Nether wart grows without light, but only in the Nether."""
         if meta < WART_RIPE and self.game.model.dimension == NETHER and random.random() < 0.1:
             self.game.model.set_meta(cell, meta + 1)
+
+    def _mushroom(self, cell, block_id, meta):
+        """Sometimes spread to a dark place nearby, if there are not many already."""
+        if random.random() >= 1 / 25.0:
+            return
+        world = self.game.model.world
+        x, y, z = cell
+        crowd = sum(world.get((x + dx, y + dy, z + dz)) == block_id
+                    for dx in range(-4, 5) for dy in (-1, 0, 1) for dz in range(-4, 5))
+        if crowd >= MUSHROOM_CROWD:
+            return
+        # A few steps, each to a free place where a mushroom could stay.
+        for _ in range(4):
+            spot = x + random.randint(-1, 1), y + random.randint(0, 1) - random.randint(0, 1), z + random.randint(-1, 1)
+            if spot not in world and self.mushroom_can_stay(spot):
+                x, y, z = spot
+        if (x, y, z) != cell:
+            self.game.model.add_block((x, y, z), block_id)
+
+    def mushroom_can_stay(self, cell):
+        x, y, z = cell
+        return (blocks.is_opaque(self.game.model.world.get((x, y - 1, z)))
+                and self.game.mobs.light_level(cell) < MUSHROOM_DARK)
+
+    def grow_huge_mushroom(self, cell, mushroom):
+        """Turn a mushroom into a huge one, if there is room. Return whether it grew."""
+        world, model = self.game.model.world, self.game.model
+        x, y, z = cell
+        if world.get((x, y - 1, z)) not in MUSHROOM_GROUND:
+            return False
+        height = random.randint(4, 6)
+        cap = MUSHROOMS[mushroom]
+        if mushroom == blocks.BROWN_MUSHROOM:
+            # A flat cap at the top, seven wide without its corners.
+            parts = [((dx, height, dz), cap) for dx in range(-3, 4) for dz in range(-3, 4)
+                     if abs(dx) + abs(dz) < 6]
+        else:
+            # A dome: the top, and a ring of sides below it.
+            parts = [((dx, height, dz), cap) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+            parts += [((dx, dy, dz), cap) for dy in range(height - 3, height) for dx in range(-2, 3)
+                      for dz in range(-2, 3) if max(abs(dx), abs(dz)) == 2 and abs(dx) + abs(dz) < 4]
+        parts += [((0, dy, 0), blocks.MUSHROOM_STEM) for dy in range(height)]
+        cells = [((x + dx, y + dy, z + dz), block_id) for (dx, dy, dz), block_id in parts]
+        if y + height + 1 >= WORLD_HEIGHT or any(
+                spot != cell and world.get(spot) not in (None, blocks.TALL_GRASS, blocks.LEAVES) for spot, _ in cells):
+            return False
+        for spot, block_id in cells:
+            model.add_block(spot, block_id)
+        return True
 
     def growth_chance(self, cell, block_id):
         """Return the chance to grow. Wet ground and separate rows help."""
@@ -243,6 +299,10 @@ class Farming(object):
             return self.grow_tree(cell, block_id)
         if block_id == blocks.GRASS:
             return self._flourish(cell)
+        if block_id in MUSHROOMS:
+            # The bone meal is used even if it doesn't grow.
+            self.grow_huge_mushroom(cell, block_id)
+            return True
         return False
 
     def _flourish(self, cell):

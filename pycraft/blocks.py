@@ -151,6 +151,7 @@ PISTON_HEAD = 216
 CAKE = 217
 SIGN = 218
 WALL_SIGN = 219
+MUSHROOM_STEM = 220
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -267,6 +268,8 @@ _def(MOSSY_STONE_BRICKS, "Mossy Stone Bricks", (slot("mossy_stone_bricks"),) * 3
 _def(CRACKED_STONE_BRICKS, "Cracked Stone Bricks", (slot("cracked_stone_bricks"),) * 3, hardness=1.5)
 _def(BROWN_MUSHROOM_BLOCK, "Brown Mushroom Block", (slot("brown_mushroom_block"),) * 3, hardness=0.2, drop=None)
 _def(RED_MUSHROOM_BLOCK, "Red Mushroom Block", (slot("red_mushroom_block"),) * 3, hardness=0.2, drop=None)
+_def(MUSHROOM_STEM, "Mushroom Stem", (slot("mushroom_block_inside"), slot("mushroom_block_inside"), slot("mushroom_stem")),
+     hardness=0.2, drop=None)
 _def(SNOW_LAYER, "Snow Layer", ((3, 3), (3, 3), (3, 3)), solid=False, hardness=0.1, transparent=True,
      drop=None, shape="layer")
 
@@ -398,7 +401,7 @@ _AXE_BLOCKS = {
     BOOKSHELF: (0, "axe"), PUMPKIN: (0, "axe"), MELON: (0, "axe"),
     BIRCH_LOG: (0, "axe"), BIRCH_PLANKS: (0, "axe"), SPRUCE_LOG: (0, "axe"), SPRUCE_PLANKS: (0, "axe"),
     JACK_O_LANTERN: (0, "axe"), NOTE_BLOCK: (0, "axe"), JUKEBOX: (0, "axe"),
-    BROWN_MUSHROOM_BLOCK: (0, "axe"), RED_MUSHROOM_BLOCK: (0, "axe"),
+    BROWN_MUSHROOM_BLOCK: (0, "axe"), RED_MUSHROOM_BLOCK: (0, "axe"), MUSHROOM_STEM: (0, "axe"),
     OAK_SLAB: (0, "axe"), OAK_STAIRS: (0, "axe"), OAK_FENCE: (0, "axe"), OAK_FENCE_GATE: (0, "axe"),
     OAK_DOOR: (0, "axe"), OAK_TRAPDOOR: (0, "axe"), LADDER: (0, "axe"), CHEST: (0, "axe"),
     SIGN: (0, "axe"), WALL_SIGN: (0, "axe"),
