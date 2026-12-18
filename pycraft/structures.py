@@ -18,7 +18,7 @@ from .shapes import DIRECTIONS
 SINCE = {'fortress': 2, 'dungeon': 4, 'mineshaft': 5, 'village': 5, 'stronghold': 8}
 
 # Monsters of a spawner, by its state.
-SPAWNER_KINDS = ('zombie', 'skeleton', 'spider', 'blaze', 'silverfish')
+SPAWNER_KINDS = ('zombie', 'skeleton', 'spider', 'blaze', 'silverfish', 'cave_spider')
 
 # Blocks from one possible fortress to the next, and how many exist.
 REGION = 256

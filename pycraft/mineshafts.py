@@ -10,7 +10,7 @@ CHANCE = 0.5
 # Most pieces, and most pieces between the first room and the end of a branch.
 MOST_PIECES, DEPTH = 70, 10
 LOWEST = 12
-SPIDERS = 2
+SPIDERS = 5
 # How many corridors have rails.
 RAILS = 0.7
 

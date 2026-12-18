@@ -103,7 +103,7 @@ def draw_mob(gui, mob, light):
     if mob['kind'] == 'snow_golem':
         _draw_pumpkin(gui, mob, light)
     if mob.get('burning') or (mob['kind'] == 'blaze' and mob.get('shooting')):
-        _draw_fire(gui, mob['pos'], 0.75 if mob['kind'] == 'spider' else 0.45)
+        _draw_fire(gui, mob['pos'], {'spider': 0.75, 'cave_spider': 0.5}.get(mob['kind'], 0.45))
 
 
 def _draw_bow(gui, mob, light):
@@ -225,7 +225,7 @@ def draw_flask(gui, flask, rotation, light):
 
 def draw_spawner(gui, cell, kind, light):
     """Draw the small monster that turns inside a spawner."""
-    size = 0.22 if kind == 'spider' else 0.4
+    size = 0.22 if kind in ('spider', 'cave_spider') else 0.4
     glPushMatrix()
     glTranslatef(cell[0], cell[1] - 0.4, cell[2])
     glScalef(size, size, size)

@@ -70,7 +70,8 @@
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
   dark, and slimes hop around deep underground. Endermen move blocks around and
   leave you alone, unless you look them in the eyes. Their ender pearls teleport
-  you where you throw them.
+  you where you throw them. Cave spiders guard the mineshafts, and their bite
+  poisons.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.

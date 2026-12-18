@@ -154,7 +154,7 @@ def villager_kind(mob):
 # Mobs that are another one with a different size.
 SCALES = {'ghast': ('ghast', 4.0), 'magma_cube': ('magma_cube', 4.08), 'medium_magma_cube': ('magma_cube', 2.04),
           'small_magma_cube': ('magma_cube', 1.02), 'slime': ('slime', 4.08), 'medium_slime': ('slime', 2.04),
-          'small_slime': ('slime', 1.02)}
+          'small_slime': ('slime', 1.02), 'cave_spider': ('cave_spider', 0.7)}
 
 MODELS = {
     'pigman': [Layer(('entity/piglin/zombified_piglin',), (0.85, 0.5, 0.5), _pigman(), size=(64, 64))],
@@ -197,6 +197,16 @@ MODELS = {
     ] + _legs(0, 16, 4, 6, 2, 4, -4, 18))],
     'spider': [
         Layer(('entity/spider/spider', 'entity/spider'), (0.2, 0.17, 0.15), [
+            Part((0, 15, -3), (32, 4, -4, -4, -8, 8, 8, 8)),
+            Part((0, 15, 0), (0, 0, -3, -3, -3, 6, 6, 6)),
+            Part((0, 15, 9), (0, 12, -5, -4, -6, 10, 8, 12)),
+        ] + _spider_legs()),
+        Layer(('entity/spider/spider_eyes', 'entity/spider_eyes'), None, [
+            Part((0, 15, -3), (32, 4, -4, -4, -8, 8, 8, 8, 0.02)),
+        ], glows=True),
+    ],
+    'cave_spider': [
+        Layer(('entity/spider/cave_spider', 'entity/cave_spider'), (0.1, 0.25, 0.28), [
             Part((0, 15, -3), (32, 4, -4, -4, -8, 8, 8, 8)),
             Part((0, 15, 0), (0, 0, -3, -3, -3, 6, 6, 6)),
             Part((0, 15, 9), (0, 12, -5, -4, -6, 10, 8, 12)),
@@ -408,7 +418,7 @@ def draw(gui, mob, light):
     light = math.ceil(light * 24) / 24.0
     tint = (light, light * 0.45, light * 0.45) if mob.get('hurt', 0) > 0 else (light,) * 3
     # What shines only changes when it is hit, except for eyes.
-    glow = (1.0, 0.45, 0.45) if mob.get('hurt', 0) > 0 and mob['kind'] != 'spider' else (1.0, 1.0, 1.0)
+    glow = (1.0, 0.45, 0.45) if mob.get('hurt', 0) > 0 and mob['kind'] not in ('spider', 'cave_spider') else (1.0, 1.0, 1.0)
     # Legs swing with the distance walked, so fast ones don't slide.
     step = math.sin(mob.get('walk', 0.0) * 3) * 42 * mob.get('stride', 1.0)
     kind, scale = SCALES.get(mob['kind'], (mob['kind'], 1.0))

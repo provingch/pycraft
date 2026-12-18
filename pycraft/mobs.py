@@ -116,6 +116,9 @@ KINDS = {
     'creeper': Kind(20, 1.2, 0.3, 1.7, [(items.GUNPOWDER, 0, 2)], hostile=True, weight=20),
     'spider': Kind(16, 1.7, 0.7, 0.9, [(items.STRING, 0, 2), (items.SPIDER_EYE, 0, 1)],
                    hostile=True, damage=2, climbs=True, weight=20),
+    # Smaller, through gaps of one block, and its bite poisons. Only from the cages of mineshafts.
+    'cave_spider': Kind(12, 1.9, 0.35, 0.5, [(items.STRING, 0, 2), (items.SPIDER_EYE, 0, 1)],
+                        hostile=True, damage=2, climbs=True, weight=0, voice='spider'),
     'pigman': Kind(20, 1.2, 0.3, 1.9, [(items.ROTTEN_FLESH, 0, 1), (items.GOLD_NUGGET, 0, 1)], hostile=True, damage=5,
                    weight=70, home=NETHER, fireproof=True),
     'ghast': Kind(10, 3.0, 2.0, 4.0, [(items.GUNPOWDER, 0, 2), (items.GHAST_TEAR, 0, 1)], hostile=True,
@@ -182,6 +185,11 @@ WAKE_REACH = 5
 # How far it notices being looked at, and for how long it stays angry.
 STARE_DISTANCE, STARE_RAGE = 64.0, 30.0
 
+
+# Both spiders: calm in the light, and poison does them nothing.
+SPIDERS = ('spider', 'cave_spider')
+# How long the bite of a cave spider poisons.
+POISON_BITE = 7.0
 
 # The dragon flies around the middle of the island, and now and then at the player.
 CIRCLE_RADIUS, CIRCLE_HEIGHT = 60.0, 74.0
@@ -541,7 +549,7 @@ class Mobs(object):
                 return
         if mob['kind'] == 'creeper' and self._burn_fuse(mob, dt):
             return
-        if mob['kind'] == 'spider' and not mob.get('angry') and self.light_level(normalize(mob['pos'])) >= 12:
+        if mob['kind'] in SPIDERS and not mob.get('angry') and self.light_level(normalize(mob['pos'])) >= 12:
             # Spiders are calm in the light until someone hits them.
             self._wander(mob, kind, dt)
             return
@@ -1042,6 +1050,8 @@ class Mobs(object):
             mob['attack_cooldown'] = 1.0
             mob['bite'] = 0.3
             self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
+            if mob['kind'] == 'cave_spider' and self.game.is_survival and self.game.alive:
+                potions.give(self.game.effects, 'poison', 1, POISON_BITE)
             self.defend(mob)
 
     def _in_sunlight(self, mob):
@@ -1480,7 +1490,7 @@ class Mobs(object):
             else:
                 mob['health'] = max(mob['health'], min(KINDS[mob['kind']].health, mob['health'] + health))
         elif potion.seconds * strength > 1 and not (undead and potion.effect in ('poison', 'regeneration')) and not (
-                mob['kind'] == 'spider' and potion.effect == 'poison'):
+                mob['kind'] in SPIDERS and potion.effect == 'poison'):
             potions.give(mob.setdefault('effects', {}), potion.effect, potion.level, potion.seconds * strength)
 
     def _tick_effects(self, mob, kind, dt):

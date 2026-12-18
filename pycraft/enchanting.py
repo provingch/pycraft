@@ -5,7 +5,7 @@ import random
 from . import blocks, items
 
 UNDEAD = ('zombie', 'skeleton', 'pigman')
-ARTHROPODS = ('spider',)
+ARTHROPODS = ('spider', 'cave_spider', 'silverfish')
 
 MOST_SHELVES = 15
 WORDS = ('ancient', 'ash', 'bind', 'bright', 'deep', 'ember', 'even', 'fathom', 'gale', 'hollow', 'iron', 'keen',
