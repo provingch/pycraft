@@ -4,7 +4,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-18
+
+Everything of Minecraft 1.0: the Overworld with its biomes and buildings, the Nether, the End and its
+dragon, redstone, enchanting, potions, and every mob.
 
 ### Added
 - World seed support (`--seed`) and 128-block world height with sea level.

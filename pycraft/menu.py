@@ -12,7 +12,7 @@ from pyglet.gl import glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslat
 from pyglet.window import key, mouse
 
 from . import storage, testworld
-from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER
+from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, VERSION
 from .geometry import tex_coord
 from .gui import GRAY, WHITE, YELLOW
 
@@ -185,7 +185,7 @@ class TitleScreen(Screen):
         glScalef(size, size, 1)
         gui.text(self.splash, 0, 0, YELLOW, 'center')
         glPopMatrix()
-        gui.text('PyCraft', 2, 2)
+        gui.text('PyCraft %s' % VERSION.rsplit('.0', 1)[0], 2, 2)
         gui.text('Not affiliated with Mojang', gui.width - 2, 2, align='right')
 
     def _draw_logo(self):

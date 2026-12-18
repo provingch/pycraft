@@ -63,6 +63,9 @@ DAY_LENGTH_SECONDS = 20 * 60
 MODE_SURVIVAL = 'survival'
 MODE_CREATIVE = 'creative'
 
+# The version of PyCraft: everything of Minecraft 1.0.
+VERSION = '1.0.0'
+
 # Rendering / UI.
 ATLAS_GRID = 32  # 32x32 tiles in the atlas built from the Minecraft jar
 MENU_FONT_NAME = 'DejaVu Sans Mono'

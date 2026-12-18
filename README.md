@@ -8,6 +8,10 @@
 </p>
 
 <p align="center">
+  <sub>Version 1.0.0 · <a href="CHANGELOG.md">What's in it</a></sub>
+</p>
+
+<p align="center">
   <a href="#play-it"><b>Play it</b></a> ·
   <a href="#controls"><b>Controls</b></a> ·
   <a href="#minecraft-textures"><b>Textures</b></a> ·
