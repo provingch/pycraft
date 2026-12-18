@@ -8,7 +8,7 @@ import re
 import zlib
 from pathlib import Path
 
-from .config import CHEST_SLOTS, DISPENSER_SLOTS, MODE_CREATIVE, NETHER, OVERWORLD, SAVE_DIR
+from .config import CHEST_SLOTS, DISPENSER_SLOTS, END, MODE_CREATIVE, NETHER, OVERWORLD, SAVE_DIR
 
 
 SAVE_VERSION = 1
@@ -78,7 +78,7 @@ def _read(path):
 
 
 # What is kept of each dimension just as it is.
-_PLAIN = ('generator', 'kept', 'mobs', 'carts', 'boats', 'fluids', 'redstone', 'tnt', 'items', 'orbs')
+_PLAIN = ('generator', 'kept', 'mobs', 'carts', 'boats', 'fluids', 'redstone', 'tnt', 'items', 'orbs', 'dragon')
 
 
 def _pack(world):
@@ -126,8 +126,9 @@ def load_world(world_id):
     if data is None:
         # Never start a fresh world over a damaged save.
         raise ValueError('%s is damaged' % target)
-    if isinstance(data.get(NETHER), dict):
-        _unpack(data[NETHER])
+    for other in (NETHER, END):
+        if isinstance(data.get(other), dict):
+            _unpack(data[other])
     return _unpack(data)
 
 

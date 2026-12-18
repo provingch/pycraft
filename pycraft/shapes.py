@@ -28,6 +28,9 @@ UPPER = 8
 RIGHT_HINGE = 16
 # An end portal frame with an eye of ender.
 EYE = 4
+# The layers of the dragon egg, from the top.
+EGG = ((6, 15, 6, 10, 16, 10), (5, 14, 5, 11, 15, 11), (5, 13, 5, 11, 14, 11), (3, 11, 3, 13, 13, 13),
+       (2, 8, 2, 14, 11, 14), (1, 3, 1, 15, 8, 15), (2, 1, 2, 14, 3, 14), (3, 0, 3, 13, 1, 13))
 # Held open by redstone.
 POWERED = 32
 # The half of a bed with the pillow.
@@ -184,6 +187,8 @@ def parts(block_id, meta, links):
         return [_px(0, 0, 0, 16, 13, 16)] + ([_px(4, 13, 4, 12, 16, 12)] if meta & EYE else [])
     if shape == 'end_portal':
         return [_px(0, 0, 0, 16, 12, 16)]
+    if shape == 'egg':
+        return [_px(*box) for box in EGG]
     if shape in ('piston', 'piston_head'):
         return [_turn_box(box, meta & FACING) for box in _piston_boxes(block_id, meta)]
     return []
@@ -473,6 +478,8 @@ def faces(block_id, meta=0, links=0):
         return _box_faces(_px(0, 0.25, 0, 16, 0.25, 16), spec, (2, 3, 4, 5))
     if shape == 'end_portal':
         return _box_faces(_px(0, 12, 0, 16, 12, 16), spec, (1, 2, 3, 4, 5))
+    if shape == 'egg':
+        return [face for box in EGG for face in _box_faces(_px(*box), spec)]
     if shape == 'frame':
         result = _box_faces(_px(0, 0, 0, 16, 13, 16), spec)
         if meta & EYE:

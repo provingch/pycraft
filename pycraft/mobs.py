@@ -7,15 +7,16 @@ from . import blocks, items, physics, potions, shapes, sky, structures, terrain
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .throwables import GRAVITY as THROW_GRAVITY, SPEED as THROW_SPEED
 from .fire import BURNING, HEAT
-from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, SEA_LEVEL, TERMINAL_VELOCITY
+from .config import (CURRENT_SPEED, END, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, SEA_LEVEL,
+                     TERMINAL_VELOCITY)
 from .utils import normalize
 
 # Mobs further than this stand still; monsters disappear.
 ACTIVE_DISTANCE = 48
 MONSTER_DISTANCE = 40
 # Most monsters at once, and seconds between new ones, in each dimension.
-MAX_MONSTERS = {OVERWORLD: 6, NETHER: 10}
-SPAWN_SECONDS = {OVERWORLD: 12.0, NETHER: 5.0}
+MAX_MONSTERS = {OVERWORLD: 6, NETHER: 10, END: 14}
+SPAWN_SECONDS = {OVERWORLD: 12.0, NETHER: 5.0, END: 3.0}
 MAX_GHASTS = 2
 # Chunks around the player that get their animals, and how many do.
 POPULATE_RADIUS = 4
@@ -149,7 +150,13 @@ KINDS = {
     'silverfish': Kind(8, 1.7, 0.2, 0.3, [], hostile=True, damage=1, weight=0, points=5),
     # Calm until looked in the eyes or hit.
     'enderman': Kind(40, 1.3, 0.3, 2.9, [(items.ENDER_PEARL, 0, 1)], hostile=True, damage=7, weight=4, reach=64),
+    # The End: its dragon, and the crystals on the pillars that heal it.
+    'ender_dragon': Kind(200, 14.0, 3.5, 3.0, [], hostile=True, damage=10, weight=0, home=END, fireproof=True,
+                         flies=True, reach=512, points=20000),
+    'end_crystal': Kind(1, 0.0, 1.0, 2.0, [], weight=0, home=END, fireproof=True, reach=512),
 }
+# They stay where they are, however far the player goes.
+KINDS['ender_dragon'].despawns = False
 
 # What animals that die on fire drop.
 ROASTED = {items.RAW_BEEF: items.STEAK, items.RAW_PORKCHOP: items.COOKED_PORKCHOP,
@@ -174,6 +181,18 @@ TELEPORT_REACH = 32
 WAKE_REACH = 5
 # How far it notices being looked at, and for how long it stays angry.
 STARE_DISTANCE, STARE_RAGE = 64.0, 30.0
+
+
+# The dragon flies around the middle of the island, and now and then at the player.
+CIRCLE_RADIUS, CIRCLE_HEIGHT = 60.0, 74.0
+CIRCLE_SECONDS, CHARGE_SECONDS, LEAVE_SECONDS = (6.0, 14.0), 8.0, 4.0
+# Crystals this close heal it, a point every so often. Losing the one that heals it hurts.
+HEAL_REACH, HEAL_SECONDS, CRYSTAL_LOSS = 32.0, 0.5, 10
+# What it doesn't break as it flies.
+DRAGON_PROOF = frozenset((blocks.END_STONE, blocks.OBSIDIAN, blocks.BEDROCK, blocks.END_PORTAL, blocks.DRAGON_EGG,
+                          blocks.END_PORTAL_FRAME))
+# How long it takes to die, rising and bursting.
+DRAGON_DEATH = 8.0
 
 
 # Slimes appear below this height, in about one chunk in ten.
@@ -243,7 +262,7 @@ class Mobs(object):
         return [mob for mob in self.all if KINDS[mob['kind']].hostile]
 
     def remove_monsters(self):
-        self.all = [mob for mob in self.all if not KINDS[mob['kind']].hostile]
+        self.all = [mob for mob in self.all if not KINDS[mob['kind']].hostile or not KINDS[mob['kind']].despawns]
 
     def _fits(self, kind, pos):
         return physics.is_free(self.game.model.world, *self._body(kind, pos))
@@ -264,7 +283,10 @@ class Mobs(object):
 
     def _spawn_monster(self):
         dimension = self.game.model.dimension
-        kind = _pick(random, {name: k.weight for name, k in KINDS.items() if k.hostile and k.home == dimension})
+        if dimension == END:
+            kind = 'enderman'
+        else:
+            kind = _pick(random, {name: k.weight for name, k in KINDS.items() if k.hostile and k.home == dimension})
         if kind == 'ghast':
             if sum(mob['kind'] == 'ghast' for mob in self.all) >= MAX_GHASTS:
                 return
@@ -427,7 +449,9 @@ class Mobs(object):
 
         for mob in list(self.dying):
             mob['dying'] += dt
-            if mob['dying'] >= DEATH_SECONDS:
+            if mob['kind'] == 'ender_dragon':
+                self._dragon_dies(mob, dt)
+            elif mob['dying'] >= DEATH_SECONDS:
                 self.dying.remove(mob)
                 self.game.puff(mob['pos'], KINDS[mob['kind']].height)
             else:
@@ -437,12 +461,15 @@ class Mobs(object):
         for mob in list(self.all):
             mob['claimed'] = max(0.0, mob.get('claimed', 0.0) - dt)
             kind = KINDS[mob['kind']]
+            if mob['kind'] == 'end_crystal':
+                mob['age'] = mob.get('age', 0.0) + dt
+                continue
             away = self._away(mob)
             loaded = self.game.model.is_loaded(normalize(mob['pos']))
             if kind.despawns and (away > kind.reach or not loaded
                                  or abs(mob['pos'][1] - self.game.position[1]) > max(24, kind.reach - 16)):
                 self.all.remove(mob)
-            elif loaded and away < max(ACTIVE_DISTANCE, kind.reach):
+            elif (loaded or mob['kind'] == 'ender_dragon') and away < max(ACTIVE_DISTANCE, kind.reach):
                 mob['hurt'] = max(0.0, mob.get('hurt', 0.0) - dt)
                 mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
                 if mob.get('effects'):
@@ -467,7 +494,7 @@ class Mobs(object):
 
     def _sound(self, mob, what=''):
         """Play a mob's own voice, or how it complains or dies. Some are silent."""
-        if what or mob['kind'] not in ('creeper', 'squid', 'snow_golem'):
+        if what or mob['kind'] not in ('creeper', 'squid', 'snow_golem', 'end_crystal'):
             self.game.sounds.play((KINDS[mob['kind']].voice or mob['kind']) + what, mob['pos'])
 
     def _look(self, mob, kind, dt):
@@ -492,6 +519,9 @@ class Mobs(object):
             mob[name] = mob.get(name, 0.0) + (wanted - mob.get(name, 0.0)) * ease
 
     def _tick_monster(self, mob, kind, dt):
+        if mob['kind'] == 'ender_dragon':
+            self._tick_dragon(mob, kind, dt)
+            return
         if mob['kind'] == 'enderman':
             self._tick_enderman(mob, kind, dt)
             return
@@ -650,6 +680,124 @@ class Mobs(object):
     def dodge(self, mob):
         """An enderman that a projectile is about to hit goes elsewhere instead. Return whether it did."""
         return mob['kind'] == 'enderman' and self.teleport(mob)
+
+    # ------------------------------------------------------------------
+    # The End
+    # ------------------------------------------------------------------
+
+    def _tick_dragon(self, mob, kind, dt):
+        """Fly around the island, now and then at the player, healing from the crystals."""
+        game = self.game
+        x, y, z = mob['pos']
+        mob['flap'] = mob.get('flap', 0.0) + dt
+        mob['bump'] = max(0.0, mob.get('bump', 0.0) - dt)
+        self._heal_dragon(mob, dt)
+        phase = mob.setdefault('phase', 'circle')
+        mob['timer'] = mob.get('timer', random.uniform(*CIRCLE_SECONDS)) - dt
+        px, py, pz = game.position
+        hunting = game.is_survival and game.alive and math.hypot(px, pz) < CIRCLE_RADIUS * 2.5
+        if phase == 'circle':
+            mob['circle'] = mob.get('circle', math.atan2(z, x)) + dt * kind.speed / CIRCLE_RADIUS
+            turn = mob['circle']
+            target = (math.cos(turn) * CIRCLE_RADIUS, CIRCLE_HEIGHT + 6 * math.sin(turn * 2),
+                      math.sin(turn) * CIRCLE_RADIUS)
+            if mob['timer'] <= 0:
+                mob['timer'] = CHARGE_SECONDS if hunting else random.uniform(*CIRCLE_SECONDS)
+                mob['phase'] = 'charge' if hunting else 'circle'
+        elif phase == 'charge':
+            target = px, py - PLAYER_FEET, pz
+            if mob['timer'] <= 0 or not hunting or math.dist(target, (x, y + 1.5, z)) < 3:
+                self._dragon_leaves(mob)
+        else:
+            target = mob['away']
+            if mob['timer'] <= 0:
+                mob['phase'], mob['timer'] = 'circle', random.uniform(*CIRCLE_SECONDS)
+                mob['circle'] = math.atan2(z, x)
+        speed = kind.speed * (1.4 if phase == 'charge' else 1.0)
+        dx, dy, dz = target[0] - x, target[1] - y, target[2] - z
+        far = max(0.1, math.sqrt(dx * dx + dy * dy + dz * dz))
+        velocity = mob.setdefault('velocity', [0.0, 0.0, 0.0])
+        ease = min(1.0, dt * 1.2)
+        for a, want in enumerate((dx, dy, dz)):
+            velocity[a] += (want / far * speed - velocity[a]) * ease
+        mob['pos'] = [x + velocity[0] * dt, max(8.0, min(118.0, y + velocity[1] * dt)), z + velocity[2] * dt]
+        if math.hypot(velocity[0], velocity[2]) > 0.5:
+            mob['yaw'] = math.degrees(math.atan2(velocity[0], velocity[2]))
+        mob['climb'] = math.degrees(math.atan2(velocity[1], math.hypot(velocity[0], velocity[2]) + 0.1))
+        mob['crush'] = mob.get('crush', 0.0) - dt
+        if mob['crush'] <= 0:
+            mob['crush'] = 0.2
+            self._dragon_breaks(mob)
+        self._dragon_hits(mob)
+
+    def _dragon_leaves(self, mob):
+        """Fly away and up for a while, then back to circling."""
+        x, y, z = mob['pos']
+        out = math.atan2(z, x) + random.uniform(-0.6, 0.6)
+        mob.update(phase='leave', timer=LEAVE_SECONDS,
+                   away=(x + math.cos(out) * 40, min(110.0, y + 20), z + math.sin(out) * 40))
+
+    def _dragon_box(self, mob, grow=0.0):
+        low, high = self.body(mob)
+        return [c - grow for c in low], [c + grow for c in high]
+
+    def _dragon_breaks(self, mob):
+        """Break what is in the way of the dragon, except the stone of the End."""
+        model = self.game.model
+        low, high = self._dragon_box(mob)
+        for x in range(int(math.floor(low[0] + 0.5)), int(math.floor(high[0] + 0.5)) + 1):
+            for y in range(int(math.floor(low[1] + 0.5)), int(math.floor(high[1] + 0.5)) + 1):
+                for z in range(int(math.floor(low[2] + 0.5)), int(math.floor(high[2] + 0.5)) + 1):
+                    block_id = model.world.get((x, y, z))
+                    if block_id and block_id not in DRAGON_PROOF:
+                        model.remove_block((x, y, z))
+
+    def _dragon_hits(self, mob):
+        """Hit and throw the player when it flies into them."""
+        game = self.game
+        if mob['bump'] > 0 or not game.alive:
+            return
+        (a0, a1), (b0, b1) = self._dragon_box(mob, 0.5), game.body()
+        if all(a0[i] < b1[i] and a1[i] > b0[i] for i in range(3)):
+            mob['bump'] = 1.0
+            game.damage_player(KINDS['ender_dragon'].damage, source=mob['pos'])
+            game.dy = max(game.dy, 9.0)
+            if mob['phase'] == 'charge':
+                self._dragon_leaves(mob)
+
+    def _heal_dragon(self, mob, dt):
+        """Take health from the nearest crystal, if one is close."""
+        crystals = [c for c in self.all if c['kind'] == 'end_crystal' and math.dist(c['pos'], mob['pos']) < HEAL_REACH]
+        nearest = min(crystals, key=lambda c: math.dist(c['pos'], mob['pos']), default=None)
+        mob['healer'] = None if nearest is None else [round(c, 2) for c in nearest['pos']]
+        mob['heal'] = mob.get('heal', 0.0) + dt
+        if nearest is not None and mob['heal'] >= HEAL_SECONDS:
+            mob['heal'] = 0.0
+            mob['health'] = min(KINDS['ender_dragon'].health, mob['health'] + 1)
+
+    def _shatter(self, crystal):
+        """Blow up a crystal. The dragon it was healing gets hurt."""
+        place = [round(c, 2) for c in crystal['pos']]
+        for dragon in [m for m in self.all if m['kind'] == 'ender_dragon' and m.get('healer') == place]:
+            dragon['healer'] = None
+            self.hurt(dragon, CRYSTAL_LOSS, crystal['pos'], push=0.0, by_player=crystal.get('claimed', 0) > 0)
+        x, y, z = crystal['pos']
+        self.game.explode((x, y + 1.0, z), 6.0)
+
+    def _dragon_dies(self, mob, dt):
+        """Rise, bursting with light, and then leave the way out of the End."""
+        x, y, z = mob['pos']
+        mob['pos'] = [x, min(120.0, y + dt * 1.5), z]
+        mob['hurt'] = 1.0
+        mob['flap'] = mob.get('flap', 0.0) + dt * 0.3
+        if random.random() < dt * 10:
+            self.game.puff([x + random.uniform(-4, 4), y + random.uniform(0, 4), z + random.uniform(-4, 4)],
+                           1.0, size=0.6, count=4, color=(255, 230, 255), spread=1.5)
+        if mob['dying'] >= DRAGON_DEATH:
+            self.dying.remove(mob)
+            self.game.sounds.play('explode', mob['pos'])
+            self.game.orbs.drop(mob['pos'], KINDS['ender_dragon'].points)
+            self.game.dragon_killed(mob)
 
     # ------------------------------------------------------------------
     # The Nether
@@ -898,7 +1046,7 @@ class Mobs(object):
 
     def _in_sunlight(self, mob):
         """Return whether daylight reaches a mob: outdoors and not in water."""
-        if self.game.is_night():
+        if self.game.is_night() or self.game.model.dimension != OVERWORLD:
             return False
         x, y, z = mob['pos']
         feet = normalize((x, y + 0.5, z))
@@ -1244,10 +1392,18 @@ class Mobs(object):
         return best
 
     def _die(self, mob, looting=0):
+        if mob not in self.all:
+            # Already gone, as a crystal in a chain of explosions.
+            return
         self.all.remove(mob)
+        if mob['kind'] == 'end_crystal':
+            self._shatter(mob)
+            return
         self.dying.append(mob)
         self._sound(mob, '_death')
         mob['dying'] = 0.0
+        if mob['kind'] == 'ender_dragon':
+            return
         if mob.get('claimed', 0.0) > 0:
             self.game.orbs.drop(mob['pos'], KINDS[mob['kind']].points if KINDS[mob['kind']].hostile else random.randint(1, 3))
         mob['swell'] = 0.0
@@ -1287,6 +1443,8 @@ class Mobs(object):
                 mob['rage'] = STARE_RAGE
             elif mob['kind'] == 'silverfish':
                 self.wake_silverfish(mob['pos'])
+            elif mob['kind'] == 'ender_dragon' and damage > 0:
+                self._dragon_leaves(mob)
             else:
                 self.defend(mob)
         mob['hurt'] = 0.3

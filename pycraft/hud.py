@@ -172,6 +172,17 @@ class HUD(object):
             self.gui.rect(x, y, 100, 4, (40, 40, 40, 200))
             self.gui.rect(x, y, 100 * min(1.0, progress), 4, (220, 220, 220, 230))
 
+    def draw_boss(self, name, health):
+        """Show the name of a boss and how much health it has left, at the top."""
+        gui = self.gui
+        x, y = gui.width / 2 - 91, gui.height - 24
+        if not gui.sprite('gui/sprites/boss_bar/purple_background', x, y, 182, 5):
+            gui.rect(x, y, 182, 5, (60, 20, 70, 230))
+        if health > 0 and not gui.sprite('gui/sprites/boss_bar/purple_progress', x, y, 182 * health, 5,
+                                         (0, 0, 182 * health, 5)):
+            gui.rect(x, y, 182 * health, 5, (200, 60, 220, 255))
+        gui.text(name, gui.width / 2, y + 8, WHITE, 'center')
+
     def draw_debug(self, lines):
         for i, line in enumerate(lines):
             self.gui.text(line, 2, self.gui.height - 10 - i * 10)

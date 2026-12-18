@@ -12,6 +12,8 @@ from pyglet.gl import *
 
 # The least light there is, in the open world and in the Nether.
 AMBIENT, NETHER_AMBIENT = 0.05, 0.32
+# The End has no sun, but is evenly lit, dimly.
+END_AMBIENT = 0.45
 TORCH_COLOR = (1.0, 0.88, 0.68)
 MOON_COLOR = (0.13, 0.17, 0.27)
 

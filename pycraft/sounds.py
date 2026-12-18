@@ -340,6 +340,13 @@ RECIPES = {
     'eye_place': (lambda r: _tone(0.5, np.linspace(500, 800, len(_times(0.5)))) * _fade(0.5, 0.4, 0.01), 0.4),
     'portal_open': (lambda r: _tone(2.5, np.linspace(120, 420, len(_times(2.5)))) * _fade(2.5, 1.5, 0.3)
                     + 0.4 * _noise(r, 2.5, (700, 400, 1)) * _fade(2.5, 1.5, 0.3), 0.8),
+    # The dragon: a deep roar. Placeholders.
+    'ender_dragon': (lambda r: _voice(r, 2.0, [110, 160, 90], [(400, 300, 1), (1100, 500, 0.5)], 0.4, (5, 0.3),
+                                      0.15), 0.9),
+    'ender_dragon_hurt': (lambda r: _voice(r, 0.8, [160, 220, 130], [(500, 300, 1), (1300, 500, 0.5)], 0.4,
+                                           (8, 0.3), 0.15), 0.9),
+    'ender_dragon_death': (lambda r: _voice(r, 4.0, [140, 220, 300, 80], [(450, 300, 1), (1200, 500, 0.5)], 0.4,
+                                            (4, 0.4), 0.2), 1.0),
     # Endermen: a low warble, played backwards when angry. Placeholders.
     'enderman': (lambda r: _voice(r, 0.8, [180, 240, 150, 210], [(500, 250, 1), (1400, 400, 0.3)], 0.2, (14, 0.5)), 0.4),
     'enderman_hurt': (lambda r: _voice(r, 0.5, [300, 420, 260], [(700, 300, 1), (1800, 500, 0.4)], 0.2, (20, 0.5)), 0.55),
@@ -496,7 +503,7 @@ class Sounds(object):
         if position is not None:
             x, y, z = [a - b for a, b in zip(position, self.game.eye_position)]
             distance = math.sqrt(x * x + y * y + z * z)
-            reach = HEARING_DISTANCE * (4 if name == 'explode' or name.startswith('ghast') else 1)
+            reach = HEARING_DISTANCE * (4 if name == 'explode' or name.startswith(('ghast', 'ender_dragon')) else 1)
             if distance >= reach:
                 return
             volume *= (1 - distance / reach) ** 1.5

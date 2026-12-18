@@ -1,11 +1,12 @@
-"""Nether portals: lighting them, going through them and finding the way back."""
+"""Portals: lighting those of the Nether, going through them and finding the way
+back, and going through those of the End."""
 
 import math
 
 import numpy as np
 
 from . import blocks
-from .config import NETHER, OVERWORLD, PLAYER_FEET, WORLD_HEIGHT
+from .config import END, NETHER, OVERWORLD, PLAYER_FEET, WORLD_HEIGHT
 
 # Seconds inside a portal before leaving, in survival and creative.
 WAIT, SHORT_WAIT = 4.0, 1.0
@@ -80,9 +81,18 @@ class Portals(object):
 
     def tick(self, dt):
         game = self.game
-        inside = blocks.NETHER_PORTAL in game.fire.touching(*game.body())
-        if not inside:
+        touching = game.fire.touching(*game.body())
+        inside = blocks.NETHER_PORTAL in touching
+        if not inside and blocks.END_PORTAL not in touching:
             self.spent = False
+        elif blocks.END_PORTAL in touching and not self.spent and game.alive:
+            # Those of the End take the player at once.
+            self.spent = True
+            if game.model.dimension == OVERWORLD:
+                game.travel(END)
+            elif game.model.dimension == END:
+                game.leave_end()
+            return
         if inside and not self.spent and game.alive:
             if not self.charge:
                 game.sounds.play('portal')

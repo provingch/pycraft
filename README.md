@@ -56,6 +56,8 @@
   fortresses in the Nether and strongholds deep underground, all with chests to
   find. Eyes of ender show the way to the strongholds, and light the portal to
   the End that waits in each one.
+- **The End:** an island floating in the void, its crystals on pillars of
+  obsidian and the ender dragon. Beat it to go home and see the credits.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, and some
@@ -73,7 +75,7 @@
 - **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: trading with villagers, the End and multiplayer.
+Not there yet: trading with villagers and multiplayer.
 
 ## Quick start
 
@@ -172,6 +174,7 @@ pycraft/
   throwables.py    Snowballs and eggs in the air
   structures.py    Where buildings go, dungeons and Nether fortresses, and their loot
   strongholds.py   Strongholds and the portal to the End
+  end.py           The End: its island and pillars, and the portal home
   blueprint.py     Buildings as boxes of blocks, drawn chunk by chunk
   mineshafts.py    Abandoned mineshafts
   villages.py      Villages

@@ -85,6 +85,12 @@ def _skin_box(texture, u, v, w, h, d, x, y, z, color):
 
 
 def draw_mob(gui, mob, light):
+    if mob['kind'] == 'ender_dragon':
+        models.draw_dragon(gui, mob)
+        return
+    if mob['kind'] == 'end_crystal':
+        models.draw_crystal(gui, mob)
+        return
     models.draw(gui, mob, light)
     if mob['kind'] == 'skeleton' and 'dying' not in mob:
         _draw_bow(gui, mob, light)

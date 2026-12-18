@@ -32,6 +32,7 @@ from .config import (
     MAX_AIR,
     MODE_CREATIVE,
     MODE_SURVIVAL,
+    END,
     NETHER,
     START_SATURATION,
     OVERWORLD,
@@ -64,13 +65,14 @@ from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import (ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen,
-                   WorldScreen)
+from .menu import (ConfirmScreen, CreditsScreen, DeathScreen, LoadingScreen, PauseScreen, SignScreen, TitleScreen,
+                   TravelScreen, WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
+from . import end
 from .boats import Boats
 from .minecarts import Minecarts
-from .mobs import Mobs
+from .mobs import KINDS as MOB_KINDS, Mobs
 from .model import Model
 from .pistons import PISTONS, Pistons, front as piston_front
 from .portals import Portals
@@ -370,10 +372,11 @@ class Window(pyglet.window.Window):
         if save_data:
             self.world_name = save_data.get('name') or self.world_name
             self.elsewhere = {OVERWORLD: save_data}
-            if NETHER in save_data:
-                self.elsewhere[NETHER] = save_data[NETHER]
-        inside = ((save_data or {}).get('player') or {}).get('dimension') == NETHER
-        self._open_dimension(NETHER if inside else OVERWORLD)
+            for other in (NETHER, END):
+                if other in save_data:
+                    self.elsewhere[other] = save_data[other]
+        inside = ((save_data or {}).get('player') or {}).get('dimension')
+        self._open_dimension(inside if inside in (NETHER, END) else OVERWORLD)
         self.position = self._spawn_point()
         self._load_player_state(save_data)
         if world.get('mode') and world['mode'] != self.mode:
@@ -409,6 +412,7 @@ class Window(pyglet.window.Window):
             'items': [{'pos': [round(c, 3) for c in item['pos']], 'age': round(item['age'], 1),
                        'stack': item['stack']} for item in self.dropped_items],
             'orbs': self.orbs.state(),
+            'dragon': self.model.dragon,
         }
 
     def _open_dimension(self, dimension):
@@ -416,7 +420,7 @@ class Window(pyglet.window.Window):
         self.jukeboxes.stop_all()
         saved = self.elsewhere.pop(dimension, None)
         # Saves from before biomes do not store a version.
-        newest = NETHER_GENERATOR if dimension == NETHER else GENERATOR
+        newest = {NETHER: NETHER_GENERATOR, END: end.GENERATOR}.get(dimension, GENERATOR)
         version = saved.get('generator', 1) if saved else newest
         # The first buildings came with these versions: the oldest worlds don't get them.
         first = 2 if dimension == NETHER else 4
@@ -435,7 +439,10 @@ class Window(pyglet.window.Window):
         # Load the surroundings before playing.
         self.sector = None
         if not saved:
+            if dimension == END:
+                self._wake_dragon()
             return
+        self.model.dragon = saved.get('dragon')
         self.model.furnaces = saved['furnaces']
         self.model.stands = saved.get('stands', {})
         self.model.signs = saved.get('signs', {})
@@ -481,16 +488,81 @@ class Window(pyglet.window.Window):
         if self.inventory_ui.open:
             self._toggle_inventory()
         self.sounds.play('travel')
-        self.open_screen(TravelScreen(self, dimension))
+        self.open_screen(TravelScreen(self, dimension, self.model.dimension))
 
     def _cross(self, dimension):
+        source = self.model.dimension
         self._change_dimension(dimension)
-        self.position = self.portals.arrive(self.position)
+        if dimension == END:
+            self.position = self._arrive_in_end()
+            self.rotation = (270.0, 0.0)
+        elif source == END:
+            self.position = self._bed_spawn_point() or self._spawn_point()
+        else:
+            self.position = self.portals.arrive(self.position)
         self.velocity = [0.0, 0.0, 0.0]
         self.dy, self.fall_start_y = 0, None
         self.eating = self.drawing = None
         self.portals.spent = True
         self.open_screen(None)
+
+    # ------------------------------------------------------------------
+    # The End
+    # ------------------------------------------------------------------
+
+    def _wake_dragon(self):
+        """Put the dragon and its crystals in a new End."""
+        self.model.dragon = 'alive'
+        self.mobs.spawn('ender_dragon', (0.0, 85.0, 0.0))
+        for place in end.crystal_places():
+            self.mobs.spawn('end_crystal', place)
+
+    def _arrive_in_end(self):
+        """Make the platform of obsidian where the player appears, and return where to stand."""
+        floor, air = end.arrival_cells()
+        for key in {(x >> 4, z >> 4) for x, _, z in floor}:
+            self.model.load_chunk(key)
+        for cell in air:
+            self.model.remove_block(cell)
+        for cell in floor:
+            self.model.add_block(cell, blocks.OBSIDIAN)
+        x, y, z = end.ARRIVAL
+        return float(x), y - 0.5 + PLAYER_FEET, float(z)
+
+    def dragon_killed(self, mob):
+        """Open the way out of the End where the dragon was, with its egg on top."""
+        self.model.dragon = 'dead'
+        cells = end.exit_portal()
+        for key in {(x >> 4, z >> 4) for (x, _, z), _, _ in cells}:
+            self.model.load_chunk(key)
+        for cell, block_id, state in cells:
+            if block_id == blocks.AIR:
+                self.model.remove_block(cell)
+            else:
+                self.model.add_block(cell, block_id, state)
+        self.sounds.play('portal_open', (0, cells[0][0][1], 0))
+
+    def leave_end(self):
+        """Go home through the portal of the End, after the credits."""
+        if self.inventory_ui.open:
+            self._toggle_inventory()
+        self._release_controls()
+        self.open_screen(CreditsScreen(self, None, then=lambda: self.travel(OVERWORLD)))
+
+    def _teleport_egg(self, cell):
+        """Move a dragon egg that someone touches to a place nearby."""
+        world = self.model.world
+        for _ in range(64):
+            spot = tuple(c + random.randint(-15, 15) for c in cell[:1]) + (cell[1] + random.randint(-7, 7),) + (
+                cell[2] + random.randint(-15, 15),)
+            below = spot[0], spot[1] - 1, spot[2]
+            if world.get(spot) in (None, blocks.AIR) and blocks.is_opaque(world.get(below)) and self.model.is_loaded(spot):
+                self.model.remove_block(cell)
+                self.model.add_block(spot, blocks.DRAGON_EGG)
+                for a, b in ((cell, spot), (spot, cell)):
+                    self.mobs.portal((a[0], a[1] - 0.5, a[2]))
+                return True
+        return False
 
     def _spawn_point(self):
         """Return a dry place close to the origin."""
@@ -1338,7 +1410,7 @@ class Window(pyglet.window.Window):
 
     def _lie_down(self, position):
         """Sleep in the bed at ``position`` if the night and the monsters allow it."""
-        if self.model.dimension == NETHER:
+        if self.model.dimension != OVERWORLD:
             # Nobody can sleep there.
             self.remove_block(position, harvest=False)
             self.explode(tuple(float(c) for c in position), 5.0, fire=True)
@@ -1601,6 +1673,9 @@ class Window(pyglet.window.Window):
                     self._eat_cake(block)
                     return
                 if target == blocks.END_PORTAL_FRAME and self._put_eye(block):
+                    return
+                if target == blocks.DRAGON_EGG:
+                    self._teleport_egg(block)
                     return
                 if self.redstone.use(block):
                     return
@@ -1943,9 +2018,9 @@ class Window(pyglet.window.Window):
                 self.hunger = max(0, self.hunger - 1)
 
     def _turn_dials(self, dt):
-        """Point compasses at the world spawn and turn clocks with the sun. In the Nether they spin."""
+        """Point compasses at the world spawn and turn clocks with the sun. Elsewhere they spin."""
         dials = self.gui.dials
-        if self.model.dimension == NETHER:
+        if self.model.dimension != OVERWORLD:
             self.dial_spin = getattr(self, 'dial_spin', 0.0) + dt * random.uniform(-3, 9)
             dials[items.COMPASS] = int(self.dial_spin * 5) % 32
             dials[items.CLOCK] = int(self.dial_spin * 7) % 64
@@ -2083,6 +2158,8 @@ class Window(pyglet.window.Window):
         ``tool`` is what it was mined with, if that changes what it drops.
         """
         block_id, meta = self.model.world.state(position)
+        if block_id == blocks.DRAGON_EGG and harvest and self._teleport_egg(position):
+            return
         if block_id == blocks.JUKEBOX:
             self.jukeboxes.eject(position)
         if block_id in blocks.INFESTED and harvest and self.is_survival:
@@ -2993,9 +3070,10 @@ class Window(pyglet.window.Window):
         for mob in self.mobs.all + self.mobs.dying:
             x, y, z = mob['pos']
             offset = [a - b for a, b in zip(mob['pos'], self.eye_position)]
-            # Skip the ones behind the camera or lost in the fog.
-            if (sum(a * b for a, b in zip(offset, ahead)) > -2
-                    and math.hypot(offset[0], offset[2]) < min(64, self.render_distance * 16)):
+            # Skip the ones behind the camera or lost in the fog. The giants of the End are seen from afar.
+            giant = mob['kind'] in ('ender_dragon', 'end_crystal')
+            if (sum(a * b for a, b in zip(offset, ahead)) > (-16 if giant else -2)
+                    and math.hypot(offset[0], offset[2]) < min(512 if giant else 64, self.render_distance * 16)):
                 entities.draw_mob(self.gui, mob, self._light_at((x, y + 0.5, z)))
 
     # ------------------------------------------------------------------
@@ -3021,7 +3099,7 @@ class Window(pyglet.window.Window):
 
     @property
     def daylight(self):
-        if self.model.dimension == NETHER:
+        if self.model.dimension != OVERWORLD:
             return 0.0
         return sky.daylight(self.time_of_day) * (1 - self.weather.darkness())
 
@@ -3029,6 +3107,8 @@ class Window(pyglet.window.Window):
         """Set the color of the distance and how far one can see."""
         if self.model.dimension == NETHER:
             renderer.apply_nether_view(self.render_distance)
+        elif self.model.dimension == END:
+            renderer.apply_end_view(self.render_distance)
         else:
             renderer.apply_fog_for_render_distance(self.render_distance)
             renderer.apply_sky_for_time(self.time_of_day, self.weather.sky_color)
@@ -3137,6 +3217,9 @@ class Window(pyglet.window.Window):
                               self.maps.all[held['map']]['dimension'] == self.model.dimension)
         if self.message_timer > 0:
             self.hud.draw_message(self.message)
+        dragon = next((m for m in self.mobs.all + self.mobs.dying if m['kind'] == 'ender_dragon'), None)
+        if dragon is not None and math.dist(dragon['pos'], self.position) < 256:
+            self.hud.draw_boss('Ender Dragon', max(0.0, dragon['health']) / MOB_KINDS['ender_dragon'].health)
         if self.show_debug:
             self.hud.draw_debug(self._debug_lines())
         if self.save_error:

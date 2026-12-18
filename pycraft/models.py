@@ -488,3 +488,204 @@ def draw(gui, mob, light):
     glDisable(GL_ALPHA_TEST)
     glEnable(GL_CULL_FACE)
     glColor4f(1, 1, 1, 1)
+
+
+# ----------------------------------------------------------------------
+# The End
+# ----------------------------------------------------------------------
+
+_DRAGON_TEXTURES = ('entity/enderdragon/dragon', 'entity/enderdragon')
+_DRAGON_EYES = ('entity/enderdragon/dragon_eyes', 'entity/enderdragon_eyes')
+# The parts of the dragon, each around its own joint. They are put together as it is drawn.
+_DRAGON_PARTS = {
+    'head': Part((0, 0, 0), (176, 44, -6, -1, -24, 12, 5, 16), (112, 30, -8, -8, -10, 16, 16, 16),
+                 (0, 0, -5, -12, -4, 2, 4, 6), (0, 0, 3, -12, -4, 2, 4, 6),
+                 (112, 0, -5, -3, -22, 2, 2, 4), (112, 0, 3, -3, -22, 2, 2, 4)),
+    'jaw': Part((0, 0, 0), (176, 65, -6, 0, -16, 12, 4, 16)),
+    'neck': Part((0, 0, 0), (192, 104, -5, -5, -5, 10, 10, 10), (48, 0, -1, -9, -3, 2, 4, 6)),
+    'body': Part((0, 0, 0), (0, 0, -12, 0, -16, 24, 24, 64), (220, 53, -1, -6, -10, 2, 6, 12),
+                 (220, 53, -1, -6, 10, 2, 6, 12), (220, 53, -1, -6, 30, 2, 6, 12)),
+    'wing': Part((0, 0, 0), (112, 88, -56, -4, -4, 56, 8, 8), (-56, 88, -56, 0, 2, 56, 0, 56)),
+    'wing_tip': Part((0, 0, 0), (112, 136, -56, -2, -2, 56, 4, 4), (-56, 144, -56, 0, 2, 56, 0, 56)),
+    'front_leg': Part((0, 0, 0), (112, 104, -4, -4, -4, 8, 24, 8)),
+    'front_shin': Part((0, 0, 0), (226, 138, -3, -1, -3, 6, 24, 6)),
+    'front_foot': Part((0, 0, 0), (144, 104, -4, 0, -12, 8, 4, 16)),
+    'rear_leg': Part((0, 0, 0), (0, 0, -8, -4, -8, 16, 32, 16)),
+    'rear_shin': Part((0, 0, 0), (196, 0, -6, -2, 0, 12, 32, 12)),
+    'rear_foot': Part((0, 0, 0), (112, 0, -9, 0, -20, 18, 6, 24)),
+}
+_DRAGON_ORDER = list(_DRAGON_PARTS)
+MODELS['ender_dragon'] = [
+    Layer(_DRAGON_TEXTURES, (0.09, 0.08, 0.11), [_DRAGON_PARTS[name] for name in _DRAGON_ORDER], size=(256, 256)),
+    Layer(_DRAGON_EYES, None, [_DRAGON_PARTS['head']], size=(256, 256), glows=True),
+]
+# A crystal: a stone base, and a core inside a glass cube that turn.
+MODELS['end_crystal'] = [Layer(('entity/end_crystal/end_crystal', 'entity/endercrystal/endercrystal'),
+                               (0.75, 0.55, 0.8), [
+    Part((0, 0, 0), (0, 0, -4, -4, -4, 8, 8, 8)),
+    Part((0, 0, 0), (32, 0, -4, -4, -4, 8, 8, 8)),
+    Part((0, 0, 0), (0, 16, -6, 0, -6, 12, 4, 12)),
+], size=(64, 32))]
+
+
+def _texture_of(gui, layer):
+    return next((t for t in map(gui.texture, layer.textures) if t is not None and (
+        layer.size is None or t.width * layer.size[1] == t.height * layer.size[0])), None)
+
+
+def _at(pivot):
+    """Move to a joint, given in Minecraft's measures."""
+    x, y, z = pivot
+    glTranslatef(x * PIXEL, -y * PIXEL, -z * PIXEL)
+
+
+def _turn(x=0.0, y=0.0, z=0.0):
+    """Turn like Minecraft does around its axes, in degrees."""
+    if y:
+        glRotatef(-y, 0, 1, 0)
+    if x:
+        glRotatef(x, 1, 0, 0)
+    if z:
+        glRotatef(-z, 0, 0, 1)
+
+
+def draw_dragon(gui, mob):
+    """Draw the dragon: neck and tail that sway, wings that beat. It ignores the light."""
+    flap = mob.get('flap', 0.0)
+    beat = math.sin(flap * 2.6)
+    red = mob.get('hurt', 0) > 0
+    glDisable(GL_CULL_FACE)
+    glEnable(GL_ALPHA_TEST)
+    glPushMatrix()
+    x, y, z = mob['pos']
+    glTranslatef(x, y + 1.5 + beat * 0.3, z)
+    glRotatef(mob.get('yaw', 0.0), 0, 1, 0)
+    glRotatef(-mob.get('climb', 0.0) * 0.6, 1, 0, 0)
+    # The middle of the body over the middle of its box.
+    glTranslatef(0, 1.0, -1.5)
+    for index, layer in enumerate(MODELS['ender_dragon']):
+        texture = _texture_of(gui, layer)
+        if texture is None and layer.color is None:
+            continue
+        color = layer.color if texture is None else (1.0, 1.0, 1.0)
+        color = (1.0, 0.45, 0.45) if red and index == 0 else color
+        if texture is not None:
+            glEnable(texture.target)
+            glBindTexture(texture.target, texture.id)
+
+        def part(name):
+            glCallList(_part_list('ender_dragon', index, 0 if index else _DRAGON_ORDER.index(name), texture, color))
+
+        if index:
+            _dragon_head(beat, flap, lambda name: part(name) if name == 'head' else None)
+        else:
+            _dragon_body(beat, flap, part)
+        if texture is not None:
+            glDisable(texture.target)
+    glPopMatrix()
+    glColor4f(1, 1, 1, 1)
+    if mob.get('healer'):
+        _draw_beam(mob['healer'], (x, y + 2.0, z), flap)
+    glEnable(GL_CULL_FACE)
+
+
+def _dragon_head(beat, flap, part):
+    """Draw the neck, the head and its jaw, from the front of the body."""
+    glPushMatrix()
+    _at((0, 10, -10))
+    for i in range(5):
+        _turn(x=-3 + beat * 2, y=math.sin(flap * 0.7 + i * 0.6) * 4)
+        _at((0, 0, -10))
+        part('neck')
+    _at((0, 0, -6))
+    _turn(x=6 - beat * 3)
+    part('head')
+    _at((0, 4, -8))
+    _turn(x=8 + 8 * max(0.0, math.sin(flap * 1.3)))
+    part('jaw')
+    glPopMatrix()
+
+
+def _dragon_body(beat, flap, part):
+    _dragon_head(beat, flap, part)
+    glPushMatrix()
+    _at((0, 4, 8))
+    part('body')
+    glPopMatrix()
+    # The tail, waving behind.
+    glPushMatrix()
+    _at((0, 10, 60))
+    for i in range(12):
+        _turn(x=-2 + beat, y=math.sin(flap * 1.1 - i * 0.5) * 5)
+        part('neck')
+        _at((0, 0, 10))
+    glPopMatrix()
+    for side in (1, -1):
+        glPushMatrix()
+        glScalef(side, 1, 1)
+        # The wing, and its tip, that beat up and down.
+        glPushMatrix()
+        _at((-12, 5, 2))
+        _turn(z=-(beat * 35 + 10))
+        part('wing')
+        _at((-56, 0, 0))
+        _turn(z=beat * 30 - 5)
+        part('wing_tip')
+        glPopMatrix()
+        # The legs, folded back.
+        for leg, shin, foot, joint, bend in (('front_leg', 'front_shin', 'front_foot', (-12, 20, 2), (70, -30, 45)),
+                                            ('rear_leg', 'rear_shin', 'rear_foot', (-16, 16, 42), (55, 30, 45))):
+            glPushMatrix()
+            _at(joint)
+            _turn(x=bend[0] + beat * 4)
+            part(leg)
+            _at((0, 20, -1) if leg == 'front_leg' else (0, 32, -4))
+            _turn(x=bend[1])
+            part(shin)
+            _at((0, 23, 0) if leg == 'front_leg' else (0, 31, 4))
+            _turn(x=bend[2])
+            part(foot)
+            glPopMatrix()
+        glPopMatrix()
+
+
+def _draw_beam(start, end, flap):
+    """A ray of light from a crystal to the dragon that it heals."""
+    glDisable(GL_TEXTURE_2D)
+    glLineWidth(3.0)
+    glColor4f(0.85, 0.55, 1.0, 1.0)
+    glBegin(GL_LINES)
+    glVertex3f(start[0], start[1] + 1.0, start[2])
+    glVertex3f(*end)
+    glEnd()
+    glLineWidth(1.0)
+    glColor4f(1, 1, 1, 1)
+
+
+def draw_crystal(gui, mob):
+    """Draw a crystal that turns and bobs on its base. It shines by itself."""
+    age = mob.get('age', 0.0)
+    layer = MODELS['end_crystal'][0]
+    texture = _texture_of(gui, layer)
+    color = layer.color if texture is None else (1.0, 1.0, 1.0)
+    glDisable(GL_CULL_FACE)
+    glEnable(GL_ALPHA_TEST)
+    if texture is not None:
+        glEnable(texture.target)
+        glBindTexture(texture.target, texture.id)
+    glPushMatrix()
+    glTranslatef(*mob['pos'])
+    glCallList(_part_list('end_crystal', 0, 2, texture, color))
+    glTranslatef(0, 1.2 + math.sin(age * 2) * 0.25, 0)
+    glRotatef(age * 60, 0, 1, 0)
+    for index, size in ((0, 2.0), (0, 1.75), (1, 1.5)):
+        glRotatef(60, 0.7071, 0, 0.7071)
+        glPushMatrix()
+        glScalef(size, size, size)
+        glCallList(_part_list('end_crystal', 0, index, texture, color))
+        glPopMatrix()
+        glRotatef(age * 30, 0, 1, 0)
+    glPopMatrix()
+    if texture is not None:
+        glDisable(texture.target)
+    glEnable(GL_CULL_FACE)

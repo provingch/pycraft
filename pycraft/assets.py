@@ -201,6 +201,7 @@ EXTRA_TEXTURES.update((name, ([], None)) for name in ('end_portal_frame_top', 'e
                                                      'end_portal_frame_eye'))
 # The stars of the portal to the End, from its picture of the sky. See ``_end_portal_tile``.
 EXTRA_TEXTURES['end_portal'] = ([], None)
+EXTRA_TEXTURES['dragon_egg'] = ([], None)
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)

@@ -12,7 +12,7 @@ from pyglet.gl import glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslat
 from pyglet.window import key, mouse
 
 from . import storage
-from .config import MODE_CREATIVE, MODE_SURVIVAL, NETHER
+from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER
 from .geometry import tex_coord
 from .gui import GRAY, WHITE, YELLOW
 
@@ -512,6 +512,7 @@ class DeathScreen(Screen):
 CREDITS = (
     'A game of blocks in the spirit of Minecraft 1.0,', 'written in Python with pyglet.', '',
     '#The world', 'Hills, caves, ravines, lakes, villages, mineshafts,', 'dungeons and fortresses, made from a seed.', '',
+    '#The End', 'An island in the void, and its dragon.', '',
     '#Its life', 'Animals, monsters, wolves and golems,', 'farms, redstone, potions and enchantments.', '',
     '#Textures', 'Taken from your own copy of Minecraft,', 'or drawn as plain colors without one.', '',
     '#Sounds and music', 'Made by the game itself, note by note.', '',
@@ -524,9 +525,11 @@ LINE_HEIGHT = 12
 class CreditsScreen(Screen):
     """The credits, going up the screen. Space makes them go faster; Escape or a click leaves."""
 
-    def __init__(self, window, parent):
+    def __init__(self, window, parent, then=None):
         super(CreditsScreen, self).__init__(window)
         self.parent = parent
+        # What happens after them, instead of going back.
+        self.then = then
         self.scrolled = 0.0
         self.last = time.time()
         self.fast = False
@@ -559,7 +562,11 @@ class CreditsScreen(Screen):
         self.back()
 
     def back(self):
-        self.window.open_screen(self.parent)
+        if self.then is not None:
+            then, self.then = self.then, None
+            then()
+        else:
+            self.window.open_screen(self.parent)
 
 
 class ConfirmScreen(Screen):
@@ -612,10 +619,13 @@ class TravelScreen(LoadingScreen):
 
     title_text = ''
 
-    def __init__(self, window, dimension):
+    def __init__(self, window, dimension, coming_from=None):
         super(TravelScreen, self).__init__(window, None)
         self.dimension = dimension
-        self.detail = 'Entering the Nether' if dimension == NETHER else 'Leaving the Nether'
+        if dimension in (NETHER, END):
+            self.detail = 'Entering the ' + ('Nether' if dimension == NETHER else 'End')
+        else:
+            self.detail = 'Leaving the ' + ('End' if coming_from == END else 'Nether')
 
     def load(self):
         self.window._cross(self.dimension)

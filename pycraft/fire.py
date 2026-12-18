@@ -206,4 +206,4 @@ class Fire(object):
         return self.game.model.world.get(normalize(position)) in HEAT
 
 
-_FELT = frozenset((blocks.FIRE, blocks.LAVA, blocks.WATER, blocks.NETHER_PORTAL))
+_FELT = frozenset((blocks.FIRE, blocks.LAVA, blocks.WATER, blocks.NETHER_PORTAL, blocks.END_PORTAL))

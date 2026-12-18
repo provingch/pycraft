@@ -160,6 +160,7 @@ END_PORTAL = 224
 INFESTED_STONE = 225
 INFESTED_COBBLESTONE = 226
 INFESTED_STONE_BRICKS = 227
+DRAGON_EGG = 228
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -320,6 +321,7 @@ _def(END_PORTAL_FRAME, "End Portal Frame",
      hardness=-1, luminous=1, drop=None, shape="frame")
 _def(END_PORTAL, "End Portal", (slot("end_portal"),) * 3, solid=False, breakable=False, transparent=True,
      hardness=-1, luminous=15, drop=None, shape="end_portal")
+_def(DRAGON_EGG, "Dragon Egg", (slot("dragon_egg"),) * 3, transparent=True, hardness=3.0, luminous=1, shape="egg")
 for _infested, _plain in ((INFESTED_STONE, STONE), (INFESTED_COBBLESTONE, COBBLESTONE),
                           (INFESTED_STONE_BRICKS, STONE_BRICKS)):
     _def(_infested, BLOCKS[_plain]["name"], BLOCKS[_plain]["tex_spec"], hardness=0.75, drop=None)

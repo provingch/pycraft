@@ -6,11 +6,12 @@ import pyglet
 from pyglet.gl import *
 
 from . import shader, sky
-from .config import NETHER, SECTOR_SIZE
+from .config import END, NETHER, SECTOR_SIZE
 from .geometry import cube_vertices
 
 
 NETHER_COLOR = (0.2, 0.03, 0.03)
+END_COLOR = (0.06, 0.04, 0.08)
 
 
 def setup():
@@ -52,6 +53,14 @@ def apply_sky_for_time(time_of_day, tint=None):
         r, g, b = tint((r, g, b))
     glClearColor(r, g, b, 1)
     glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
+
+
+def apply_end_view(pad):
+    """Fill the distance with the dark sky of the End."""
+    glClearColor(*END_COLOR, 1)
+    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(*END_COLOR, 1))
+    glFogf(GL_FOG_START, fog_end(pad) * 0.5)
+    glFogf(GL_FOG_END, fog_end(pad))
 
 
 def apply_nether_view(pad):
@@ -140,7 +149,7 @@ def set_3d(width, height, rotation, position, pad,
 
 def ambient(model):
     """Return the least light there is in a world."""
-    return shader.NETHER_AMBIENT if model.dimension == NETHER else shader.AMBIENT
+    return {NETHER: shader.NETHER_AMBIENT, END: shader.END_AMBIENT}.get(model.dimension, shader.AMBIENT)
 
 
 def draw_world(model, daylight, position, pad):

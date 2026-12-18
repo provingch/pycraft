@@ -300,6 +300,8 @@ def build(world, meta, cx, cz, dimension, generator, kept):
     def exists(kind):
         return generator >= SINCE[kind] and kept.get(SINCE[kind], frozenset())
 
+    if dimension not in (OVERWORLD, NETHER):
+        return
     if dimension == NETHER:
         found = [fortress_at(cx * 16, cz * 16, exists('fortress'))] if exists('fortress') is not False else []
     else:
