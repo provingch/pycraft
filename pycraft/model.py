@@ -9,7 +9,7 @@ from pyglet.graphics import TextureGroup
 
 from . import blocks, nether, shapes, structures
 from .chunks import BlockStore, Chunk
-from .config import CHEST_SLOTS, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
+from .config import CHEST_SLOTS, DISPENSER_SLOTS, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
 from .generator import GENERATOR, LAKES_SINCE, generate
 from .lighting import LightMap
 from .mesher import Mesher
@@ -356,9 +356,10 @@ class Model(object):
         return self.stands.setdefault(tuple(position), {'slots': [None] * 4, 'time': 0.0})
 
     def get_chest(self, position):
-        """Return the list of slots of the chest at ``position``."""
+        """Return the list of slots of the chest or dispenser at ``position``."""
         self._fill_chest(tuple(position))
-        return self.chests.setdefault(tuple(position), [None] * CHEST_SLOTS)
+        size = DISPENSER_SLOTS if self.world.get(tuple(position)) == blocks.DISPENSER else CHEST_SLOTS
+        return self.chests.setdefault(tuple(position), [None] * size)
 
     def _fill_chest(self, position):
         """Put in a chest of the world what it holds the first time someone looks."""

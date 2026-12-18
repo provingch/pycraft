@@ -1546,6 +1546,9 @@ class Window(pyglet.window.Window):
                 if target == blocks.BREWING_STAND:
                     self._toggle_inventory(stand=block)
                     return
+                if target == blocks.DISPENSER:
+                    self._toggle_inventory(chest=[block])
+                    return
                 if target == blocks.NOTE_BLOCK:
                     music.tune(self, block)
                     return
@@ -2499,7 +2502,7 @@ class Window(pyglet.window.Window):
             if self.cursor_stack:
                 self._give_or_drop(self.cursor_stack)
                 self.cursor_stack = None
-            if self.active_chest is not None:
+            if self.active_chest is not None and self._is_chest(self.active_chest[0]):
                 self.sounds.play('chest_close', self._chest_place(self.active_chest[0]))
             self.inventory_ui.open = False
             self.craft_size = 2
@@ -2516,7 +2519,7 @@ class Window(pyglet.window.Window):
             self.active_table = table
             self.active_stand = stand
             self._update_offers()
-            if chest is not None:
+            if chest is not None and self._is_chest(chest[0]):
                 self.sounds.play('chest_open', self._chest_place(chest[0]))
             self.inventory_ui.open = True
         self._release_controls()
@@ -2555,6 +2558,10 @@ class Window(pyglet.window.Window):
     def _chest_slots(self, chest):
         """Return the slots of a chest: a cell, or a minecart that carries it."""
         return chest['items'] if isinstance(chest, dict) else self.model.get_chest(chest)
+
+    def _is_chest(self, chest):
+        """Return whether something with slots is a chest, and not a dispenser."""
+        return isinstance(chest, dict) or self.model.world.get(chest) == blocks.CHEST
 
     @staticmethod
     def _chest_place(chest):

@@ -8,7 +8,7 @@ import re
 import zlib
 from pathlib import Path
 
-from .config import CHEST_SLOTS, MODE_CREATIVE, NETHER, OVERWORLD, SAVE_DIR
+from .config import CHEST_SLOTS, DISPENSER_SLOTS, MODE_CREATIVE, NETHER, OVERWORLD, SAVE_DIR
 
 
 SAVE_VERSION = 1
@@ -152,6 +152,8 @@ def _unpack(data):
     chests = {}
     for item in data.get("chests", []):
         slots = [stack if isinstance(stack, dict) and "id" in stack else None for stack in item["slots"]]
-        chests[tuple(int(v) for v in item["pos"])] = (slots + [None] * CHEST_SLOTS)[:CHEST_SLOTS]
+        # Dispensers have fewer slots than chests.
+        size = DISPENSER_SLOTS if len(slots) == DISPENSER_SLOTS else CHEST_SLOTS
+        chests[tuple(int(v) for v in item["pos"])] = (slots + [None] * size)[:size]
     data["chests"] = chests
     return data

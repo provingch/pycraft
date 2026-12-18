@@ -7,6 +7,7 @@ Positions are measured from the top left of the window, in GUI units.
 from pyglet.window import mouse
 
 from . import blocks, enchanting, items, potions
+from .config import CHEST_SLOTS, DISPENSER_SLOTS
 
 SLOT = 18
 COLUMNS = 9
@@ -21,10 +22,12 @@ SCREENS = {
     'stand': ('gui/container/brewing_stand', 176, 166),
     'chest': ('gui/container/generic_54', 176, 168),
     'large_chest': ('gui/container/generic_54', 176, 222),
+    'dispenser': ('gui/container/dispenser', 176, 166),
     'creative': ('gui/container/creative_inventory/tab_items', 195, 136),
 }
 TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8),
-          'table': ('Enchant', 12), 'stand': ('Brewing Stand', 8), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8)}
+          'table': ('Enchant', 12), 'stand': ('Brewing Stand', 8), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8),
+          'dispenser': ('Dispenser', 61)}
 TITLE_COLOR = (64, 64, 64, 255)
 
 
@@ -51,7 +54,7 @@ class InventoryUI(object):
         """Lay out the slots of the current screen."""
         state = self.get_state()
         if state['chest'] is not None:
-            self.screen = 'chest' if len(state['chest']) == 27 else 'large_chest'
+            self.screen = {DISPENSER_SLOTS: 'dispenser', CHEST_SLOTS: 'chest'}.get(len(state['chest']), 'large_chest')
         elif state['furnace'] is not None:
             self.screen = 'furnace'
         elif state['table'] is not None:
@@ -79,12 +82,15 @@ class InventoryUI(object):
             return
 
         # The player's slots are at the bottom of every window.
-        top = h - 83 if state['chest'] is not None else 84
+        top = h - 83 if self.screen in ('chest', 'large_chest') else 84
         for i in range(COLUMNS):
             self._add(8 + i * SLOT, top + 58, ('inv', i))
         for i in range(27):
             self._add(8 + i % COLUMNS * SLOT, top + i // COLUMNS * SLOT, ('inv', 9 + i))
-        if state['chest'] is not None:
+        if self.screen == 'dispenser':
+            for i in range(DISPENSER_SLOTS):
+                self._add(62 + i % 3 * SLOT, 17 + i // 3 * SLOT, ('chest', i))
+        elif state['chest'] is not None:
             for i in range(len(state['chest'])):
                 self._add(8 + i % COLUMNS * SLOT, 18 + i // COLUMNS * SLOT, ('chest', i))
         elif self.screen == 'furnace':
@@ -191,7 +197,7 @@ class InventoryUI(object):
         state = self.get_state()
         texture, w, h = SCREENS[self.screen]
         gui.rect(0, 0, gui.width, gui.height, (16, 16, 16, 208), (16, 16, 16, 192))
-        if state['chest'] is not None:
+        if self.screen in ('chest', 'large_chest'):
             # The texture has six rows: draw the ones needed and then the player's slots.
             top = h - 97
             textured = (gui.sprite(texture, self.x, self.y + h - top, w, top, (0, 0, w, top))

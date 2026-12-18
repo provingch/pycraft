@@ -79,6 +79,7 @@ FACES = [
     (0, 0, -1),
 ]
 
-# Slots of the player's inventory, hotbar included, and of a chest.
+# Slots of the player's inventory, hotbar included, of a chest and of a dispenser.
 INVENTORY_SLOTS = 36
 CHEST_SLOTS = 27
+DISPENSER_SLOTS = 9

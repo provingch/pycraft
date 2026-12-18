@@ -31,6 +31,8 @@
   Saplings turn into trees.
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
   open doors, light TNT and move pistons, which push up to 12 blocks. Sticky ones pull one back.
+- **Dispensers:** load them with arrows, snowballs, eggs, splash potions, buckets or
+  anything else, and a redstone pulse throws one out.
 - **Note blocks:** tune them with the right button and play them with a punch or
   redstone. The block below them picks the instrument.
 - **Jukeboxes:** put in a music disc from a dungeon, or from a creeper that a
@@ -151,6 +153,7 @@ pycraft/
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
   music.py         Note blocks and jukeboxes
+  dispensers.py    What dispensers throw out
   particles.py     Notes, flames, smoke, drops, crumbs and other small sprites
   mobs.py          Animals and monsters: spawning, movement, drops
   arrows.py        Arrows in the air and stuck in blocks
