@@ -57,6 +57,7 @@ from .fire import BURNING, HEAT, Fire
 from .fireballs import Fireballs
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fishing import Fishing
+from .leaves import Leaves
 from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
@@ -282,6 +283,7 @@ class Window(pyglet.window.Window):
         self.spawners = Spawners(self)
         self.splashes = Splashes(self)
         self.fishing = Fishing(self)
+        self.leaves = Leaves(self)
         self.orbs = Orbs(self)
         self.fluids = Fluids(self)
         self.fire = Fire(self)
@@ -847,6 +849,7 @@ class Window(pyglet.window.Window):
         self.spawners.tick(dt)
         self.splashes.tick(dt)
         self.fishing.tick(dt)
+        self.leaves.tick(dt)
         self.gui.casting = self.fishing.bobber is not None
         self._turn_dials(dt)
         self._tick_dropped_items(dt)
@@ -2034,6 +2037,7 @@ class Window(pyglet.window.Window):
         self.fluids.wake(cells)
         self.redstone.wake(cells)
         self.portals.wake(cells)
+        self.leaves.wake(cells)
         self.fire.wake([cell for cell in cells if world.get(cell) == blocks.FIRE])
         for x, y, z in cells:
             block_id = world.get((x, y, z))

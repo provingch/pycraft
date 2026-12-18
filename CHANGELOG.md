@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blaze powder and magma cream.
 - Nether fortresses: bridges, corridors, blaze spawners, chests and nether wart, which grows on soul sand.
 - Dungeons next to caves, with a monster spawner and chests.
+- Leaves decay a while after their tree is cut, and may drop saplings and apples.
 - Mushrooms spread slowly in the dark, and bone meal turns them into huge ones.
 - Suffocation: a full block around the head hurts, as when sand falls on it.
 - Hunger as in 1.0: food also fills a hidden saturation, and walking, sprinting, jumping, mining, fighting, getting hurt and healing tire you. Rotten flesh and raw chicken may give the Hunger effect, and spider eyes poison.

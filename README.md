@@ -160,6 +160,7 @@ pycraft/
   minecarts.py     Minecarts and how they roll
   boats.py         Boats on water
   fishing.py       The fishing rod and its bobber
+  leaves.py        Leaves that decay without their tree
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether
