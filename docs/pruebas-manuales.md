@@ -1,0 +1,88 @@
+# Pruebas manuales
+
+Una lista para recorrer el juego a mano y confirmar que cada parte se siente bien,
+no solo que funciona. Casi todo se prueba en el mundo de pruebas: crear un mundo
+con la semilla `pruebas`. Lo que necesita un mundo normal lo dice.
+
+Arrancar con `.venv/bin/python main.py`. Para probar sin el jar de Minecraft:
+`.venv/bin/python main.py --no-jar`.
+
+## 1. Menús y mundos
+
+- [ ] El título muestra el panorama y el logo; las opciones cambian distancia, sensibilidad, sonido y música.
+- [ ] Crear un mundo con nombre y semilla; salir al título y volver a entrar: todo sigue igual.
+- [ ] La semilla `pruebas` arma el mundo de pruebas en unos segundos, con el jugador junto a los cofres.
+- [ ] Borrar un mundo desde la lista pide confirmación.
+
+## 2. Moverse y construir
+
+- [ ] Caminar, saltar, agacharse en un borde sin caer, correr, nadar y volar en creativo.
+- [ ] Romper y poner bloques; las grietas avanzan según la herramienta.
+- [ ] Las losas y escaleras se suben sin saltar; las vallas no se saltan.
+- [ ] La escalera de mano de la torre se trepa; la plataforma se alcanza por la escalera de roble.
+- [ ] Los pisos de distintos materiales (franja al sur) suenan distinto al caminar.
+- [ ] Ver la mano y el objeto en primera persona: con la mano vacía, un bloque, la espada, el arco y la comida.
+
+## 3. Inventario y fabricación
+
+- [ ] Abrir los cofres dobles: todo objeto del juego está en alguno.
+- [ ] Mover, partir y juntar pilas con clic izquierdo y derecho; nada se pierde ni se duplica.
+- [ ] Fabricar en la mesa y en la cuadrícula de 2×2; el horno funde la arena.
+- [ ] En supervivencia, la armadura de hierro baja el daño.
+
+## 4. Luz, día y clima
+
+- [ ] El sol sale y se pone; la noche oscurece y las antorchas iluminan.
+- [ ] Llueve, nieva en lugares fríos, y las tormentas tiran rayos.
+- [ ] Dormir en la cama de noche pasa al día y fija dónde reaparecés.
+
+## 5. Mobs
+
+- [ ] Los animales de los corrales se mueven; la vaca da leche y la oveja lana.
+- [ ] En la sala oscura (detrás de la puerta de hierro) aparecen monstruos.
+- [ ] Domar un lobo con huesos: sigue, se sienta y pelea por vos.
+- [ ] Mirar a los ojos a un Enderman lo enoja; la perla de Ender teletransporta.
+- [ ] La araña de cueva pasa por huecos de un bloque y envenena (jaulas de las minas, en un mundo normal).
+
+## 6. Granja y agua
+
+- [ ] El trigo en todas sus etapas; el polvo de hueso lo hace crecer.
+- [ ] Las cañas y los cactus crecen; los brotes dan árboles.
+- [ ] El agua y la lava fluyen; juntas dan piedra u obsidiana.
+- [ ] Pescar en el estanque; el bote navega y se rompe contra la orilla a toda velocidad.
+
+## 7. Redstone y máquinas
+
+- [ ] La palanca enciende la línea con el repetidor y abre la puerta de hierro.
+- [ ] Los botones y las placas abren sus puertas; el reloj parpadea solo.
+- [ ] Los pistones (normal y pegajoso) empujan y tiran con su palanca.
+- [ ] El dispensador dispara flechas al apretar el botón.
+- [ ] Los bloques musicales suenan, y el tocadiscos pasa los discos del cofre.
+- [ ] La palanca de las vías enciende los raíles propulsores y las vagonetas dan la vuelta.
+- [ ] La palanca del foso hace explotar el TNT.
+
+## 8. Magia
+
+- [ ] La mesa de encantar, entre las bibliotecas, ofrece encantamientos de nivel alto (empezás con 30 niveles).
+- [ ] El soporte de pociones prepara pociones con lo del cofre de al lado.
+
+## 9. El Nether
+
+- [ ] El portal encendido lleva al Nether; volver deja junto al mismo portal.
+- [ ] Ghasts, pigmen, cubos de magma y blazes; la fortaleza tiene verrugas y un spawner de blazes.
+
+## 10. El End
+
+- [ ] El portal del End del mundo de pruebas lleva a la isla.
+- [ ] En un mundo normal: el ojo de Ender guía hasta una fortaleza; poner los ojos que faltan abre el portal.
+- [ ] El dragón da vueltas, embiste y se cura con los cristales; romperlos le quita vida.
+- [ ] Al morir deja el portal de salida y el huevo; el huevo salta al tocarlo.
+- [ ] El portal de salida muestra los créditos y lleva a casa.
+
+## 11. Sin el jar
+
+- [ ] Con `--no-jar` todo se ve con colores de reserva, sin errores, y suenan los sonidos generados.
+
+## 12. Rendimiento
+
+- [ ] Volar a distancia 8 por terreno nuevo sin tirones notables.

@@ -213,6 +213,7 @@ pycraft/
   storage.py       Saved worlds
   window.py        Input, movement and game loop
 docs/logo.png      Project logo
+docs/pruebas-manuales.md  Checklist to try the game by hand
 texture.png        Fallback texture atlas (4x4 layout)
 ```
 
