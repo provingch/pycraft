@@ -3,8 +3,9 @@
 import math
 import random
 
-from . import blocks, items, physics, potions, shapes, sky, structures
+from . import blocks, items, physics, potions, shapes, sky, structures, terrain
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
+from .throwables import GRAVITY as THROW_GRAVITY, SPEED as THROW_SPEED
 from .fire import BURNING, HEAT
 from .config import CURRENT_SPEED, GRAVITY, JUMP_SPEED, NETHER, OVERWORLD, PLAYER_FEET, SEA_LEVEL, TERMINAL_VELOCITY
 from .utils import normalize
@@ -56,6 +57,9 @@ MAX_SQUIDS, SQUID_SECONDS, SQUID_LOWEST = 5, 4.0, 46
 SQUID_PUSH, SQUID_GLIDE, SQUID_WAIT = 2.6, 0.35, (1.0, 4.0)
 # Squids out of the water lose health each second.
 DRY_DAMAGE = 1.0
+# Snow golems throw at monsters this close, so many seconds apart, and melt
+# where it is hot or wet, losing health each second.
+GOLEM_REACH, GOLEM_SECONDS, MELT_DAMAGE = 16.0, 1.0, 1.0
 # Villagers walk back home from further than this.
 HOME_DISTANCE = 14.0
 
@@ -126,6 +130,7 @@ KINDS = {
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
     'villager': Kind(20, 0.9, 0.3, 1.95, [], weight=0),
     'squid': Kind(10, 2.5, 0.4, 0.95, [(items.INK_SAC, 1, 3)], weight=0, swims=True, reach=64),
+    'snow_golem': Kind(4, 1.1, 0.35, 1.8, [(items.SNOWBALL, 0, 15)], weight=0),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
 }
 
@@ -413,14 +418,16 @@ class Mobs(object):
                     self._sound(mob)
                 if kind.swims:
                     self._tick_squid(mob, kind, dt)
+                elif mob['kind'] == 'snow_golem':
+                    self._tick_golem(mob, kind, dt)
                 elif kind.hostile:
                     self._tick_monster(mob, kind, dt)
                 else:
                     self._tick_animal(mob, kind, dt)
 
     def _sound(self, mob, what=''):
-        """Play a mob's own voice, or how it complains or dies. Creepers and squids are silent."""
-        if what or mob['kind'] not in ('creeper', 'squid'):
+        """Play a mob's own voice, or how it complains or dies. Some are silent."""
+        if what or mob['kind'] not in ('creeper', 'squid', 'snow_golem'):
             self.game.sounds.play((KINDS[mob['kind']].voice or mob['kind']) + what, mob['pos'])
 
     def _look(self, mob, kind, dt):
@@ -763,6 +770,74 @@ class Mobs(object):
         mob['swim'], mob['push'], mob['vel_y'], mob['grounded'] = swim, push, 0.0, False
         if math.hypot(swim[0], swim[2]) > 0.2:
             mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(swim[0], swim[2])), 120.0 * dt)
+
+    def _tick_golem(self, mob, kind, dt):
+        """Leave snow behind, melt where it is hot or wet, and throw snowballs at monsters."""
+        game, world = self.game, self.game.model.world
+        x, y, z = mob['pos']
+        cell = normalize((x, y + 0.5, z))
+        hot = game.model.dimension != OVERWORLD or game.weather.biome(cell[0], cell[2]) == terrain.DESERT
+        wet = world.get(cell) == blocks.WATER or game.weather.rains_at(cell)
+        mob['melt'] = mob.get('melt', 0.0) + dt if hot or wet else 0.0
+        if mob['melt'] >= 1.0:
+            mob['melt'] = 0.0
+            self.hurt(mob, MELT_DAMAGE, mob['pos'], push=0.0)
+            if mob['health'] <= 0:
+                return
+        if not hot and mob.get('grounded'):
+            for dx, dz in ((-0.25, -0.25), (-0.25, 0.25), (0.25, -0.25), (0.25, 0.25)):
+                spot = normalize((x + dx, y + 0.5, z + dz))
+                below = world.get((spot[0], spot[1] - 1, spot[2]))
+                if spot not in world and blocks.is_opaque(below) and blocks.is_solid(below):
+                    game.model.add_block(spot, blocks.SNOW_LAYER)
+        target = self._golem_target(mob, dt)
+        mob['reload'] = max(0.0, mob.get('reload', GOLEM_SECONDS) - dt)
+        if target is None:
+            self._tick_animal(mob, kind, dt)
+            return
+        self._walk(mob, None, 0.0, dt)
+        tx, ty, tz = target['pos']
+        dx, dz = tx - x, tz - z
+        away = max(0.1, math.hypot(dx, dz))
+        mob['yaw'] = _turn(mob['yaw'], math.degrees(math.atan2(dx, dz)), TURN_SPEED * dt)
+        if mob['reload'] <= 0:
+            mob['reload'] = GOLEM_SECONDS
+            hand = x, y + 1.5, z
+            aim = ty + KINDS[target['kind']].height * 0.5 - hand[1]
+            # Higher for the fall of the ball on the way.
+            fall = THROW_GRAVITY / 2 * (away / THROW_SPEED) ** 2
+            length = math.sqrt(dx * dx + (aim + fall) ** 2 + dz * dz)
+            game.throwables.throw((x + dx / away * 0.5, hand[1], z + dz / away * 0.5),
+                                  [c / length * THROW_SPEED for c in (dx, aim + fall, dz)], items.SNOWBALL, mob)
+            game.sounds.play('throw', mob['pos'])
+
+    def _golem_target(self, mob, dt):
+        """Return the nearest monster in sight of a snow golem, looked for now and then."""
+        mob['look_again'] = mob.get('look_again', 0.0) - dt
+        target = mob.get('target')
+        if mob['look_again'] > 0 and (target is None or target in self.all):
+            return target
+        mob['look_again'] = 0.5
+        eye = mob['pos'][0], mob['pos'][1] + 1.5, mob['pos'][2]
+        near = sorted((math.dist(other['pos'], mob['pos']), id(other), other) for other in self.all
+                      if KINDS[other['kind']].hostile and math.dist(other['pos'], mob['pos']) < GOLEM_REACH)
+        mob['target'] = next((other for _, _, other in near if physics.is_clear(
+            self.game.model.world, eye, (other['pos'][0], other['pos'][1] + KINDS[other['kind']].height * 0.6,
+                                         other['pos'][2]))), None)
+        return mob['target']
+
+    def build_golem(self, cell):
+        """Make a snow golem of a pumpkin just put on two blocks of snow. Return whether there was one."""
+        model = self.game.model
+        x, y, z = cell
+        if model.world.get(cell) != blocks.PUMPKIN or any(
+                model.world.get((x, y - d, z)) != blocks.SNOW_BLOCK for d in (1, 2)):
+            return False
+        for d in range(3):
+            model.remove_block((x, y - d, z))
+        self.game.puff((x, y - 2.5, z), 2.5, size=0.12, count=20, color=(240, 245, 255), spread=0.5)
+        self.spawn('snow_golem', (x, y - 2.5, z), yaw=random.uniform(0, 360))
+        return True
 
     def _tick_animal(self, mob, kind, dt):
         if mob['kind'] == 'chicken':

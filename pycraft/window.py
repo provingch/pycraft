@@ -1939,6 +1939,8 @@ class Window(pyglet.window.Window):
                 self._use_up_held()
         if cells[0][1] in (blocks.SIGN, blocks.WALL_SIGN):
             self.open_screen(SignScreen(self, cells[0][0]))
+        elif cells[0][1] == blocks.PUMPKIN:
+            self.mobs.build_golem(cells[0][0])
         return True
 
     def _facing(self):

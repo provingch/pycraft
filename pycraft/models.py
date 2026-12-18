@@ -178,6 +178,14 @@ MODELS = {
         Part((math.cos(i * math.pi / 4) * 5, 23, math.sin(i * math.pi / 4) * 5), (48, 0, -1, 0, -1, 2, 18, 2),
              turn=(0, i * -45 + 90, 0), axis=(math.sin(i * math.pi / 4), 0, math.cos(i * math.pi / 4)))
         for i in range(8)], size=(64, 32))],
+    # A snow golem: three balls of snow and two sticks. Its pumpkin is drawn apart.
+    'snow_golem': [Layer(('entity/snow_golem/snow_golem', 'entity/snowman'), (0.95, 0.95, 0.97), [
+        Part((0, 4, 0), (0, 0, -4, -8, -4, 8, 8, 8, -0.5)),
+        Part((0, 13, 0), (0, 16, -5, -10, -5, 10, 10, 10, -0.5)),
+        Part((0, 24, 0), (0, 36, -6, -12, -6, 12, 12, 12, -0.5)),
+        Part((5, 6, 0), (32, 0, -1, 0, -1, 12, 2, 2, -0.5), turn=(0, 0, -40)),
+        Part((-5, 6, 0), (32, 0, -11, 0, -1, 12, 2, 2, -0.5), turn=(0, 0, 40)),
+    ], size=(64, 64))],
     'zombie': [Layer(('entity/zombie/zombie', 'entity/zombie'), (0.25, 0.5, 0.25), _person(4, True))],
     'skeleton': [Layer(('entity/skeleton/skeleton', 'entity/skeleton'), (0.8, 0.8, 0.8), _person(2, False))],
     'creeper': [Layer(('entity/creeper/creeper', 'entity/creeper'), (0.35, 0.75, 0.3), [

@@ -23,6 +23,8 @@ SKIN_COLOR = (0.86, 0.65, 0.45)
 FACE_SHADES = (1.0, 0.55, 0.8, 0.8, 0.9, 0.7)
 # Turn that leaves the diagonal picture of a bow upright.
 BOW_TILT = -45
+# Degrees that the face of a pumpkin turns to look ahead.
+PUMPKIN_TURN = 0
 
 def _begin(texture):
     glDisable(GL_CULL_FACE)
@@ -88,6 +90,8 @@ def draw_mob(gui, mob, light):
         _draw_bow(gui, mob, light)
     if mob['kind'] == 'pigman' and 'dying' not in mob:
         _draw_sword(gui, mob, light)
+    if mob['kind'] == 'snow_golem':
+        _draw_pumpkin(gui, mob, light)
     if mob.get('burning') or (mob['kind'] == 'blaze' and mob.get('shooting')):
         _draw_fire(gui, mob['pos'], 0.75 if mob['kind'] == 'spider' else 0.45)
 
@@ -108,6 +112,23 @@ def _draw_bow(gui, mob, light):
     glRotatef(BOW_TILT, 0, 0, 1)
     glScalef(0.9, 0.9, 0.9)
     draw_stack(gui, items.make_stack(items.BOW), light, pull=aim if aim > 0.3 else 0.0)
+    glPopMatrix()
+
+
+def _draw_pumpkin(gui, mob, light):
+    """Draw the pumpkin that a snow golem has for a head."""
+    glPushMatrix()
+    glTranslatef(*mob['pos'])
+    glRotatef(mob['yaw'], 0, 1, 0)
+    if 'dying' in mob:
+        glRotatef(90 * min(1.0, math.sqrt(mob['dying'] * 2.5)), 0, 0, 1)
+    glTranslatef(0, 20 * PIXEL, 0)
+    glRotatef(mob.get('head', 0.0), 0, 1, 0)
+    glRotatef(mob.get('tilt', 0.0), 1, 0, 0)
+    glTranslatef(0, 5 * PIXEL, 0)
+    glRotatef(PUMPKIN_TURN, 0, 1, 0)
+    glScalef(0.625, 0.625, 0.625)
+    draw_stack(gui, {'kind': 'block', 'id': blocks.PUMPKIN}, light)
     glPopMatrix()
 
 
