@@ -75,6 +75,10 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
+- **A world to try everything:** type `pruebas` (or `test`) as the seed. You
+  start on a flat square with chests holding every item, one of each block,
+  redstone, a farm, animals, a dark room for monsters, rails, and lit portals
+  to the Nether and the End.
 
 Not there yet: trading with villagers and multiplayer.
 
@@ -176,6 +180,7 @@ pycraft/
   structures.py    Where buildings go, dungeons and Nether fortresses, and their loot
   strongholds.py   Strongholds and the portal to the End
   end.py           The End: its island and pillars, and the portal home
+  testworld.py     The world to try everything
   blueprint.py     Buildings as boxes of blocks, drawn chunk by chunk
   mineshafts.py    Abandoned mineshafts
   villages.py      Villages

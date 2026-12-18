@@ -69,7 +69,7 @@ from .menu import (ConfirmScreen, CreditsScreen, DeathScreen, LoadingScreen, Pau
                    TravelScreen, WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
-from . import end
+from . import end, testworld
 from .boats import Boats
 from .minecarts import Minecarts
 from .mobs import KINDS as MOB_KINDS, Mobs
@@ -385,6 +385,8 @@ class Window(pyglet.window.Window):
             # The game was closed without respawning.
             self._respawn()
         if not save_data:
+            if world.get('testworld'):
+                testworld.build(self)
             self.save_game()
         self.open_screen(None)
 

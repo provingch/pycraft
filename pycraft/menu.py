@@ -11,7 +11,7 @@ import time
 from pyglet.gl import glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 from pyglet.window import key, mouse
 
-from . import storage
+from . import storage, testworld
 from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER
 from .geometry import tex_coord
 from .gui import GRAY, WHITE, YELLOW
@@ -349,7 +349,8 @@ class CreateWorldScreen(Screen):
         left = self.name.x
         self.label('World Name', left, 47, GRAY)
         self.label('Seed for the World Generator', left, 127, GRAY)
-        self.label('Leave blank for a random seed', left, 165, GRAY)
+        self.label('Leave blank for a random seed, or "pruebas"', left, 165, GRAY)
+        self.label('for a world to try everything', left, 175, GRAY)
 
     def toggle_mode(self):
         self.mode = MODE_CREATIVE if self.mode == MODE_SURVIVAL else MODE_SURVIVAL
@@ -358,11 +359,13 @@ class CreateWorldScreen(Screen):
     def create(self):
         name = self.name.text.strip()
         if name:
+            trying = testworld.wanted(self.seed.text)
             self.window.start_world({
                 'id': storage.new_world_id(name),
                 'name': name,
-                'seed': storage.parse_seed(self.seed.text),
+                'seed': testworld.SEED if trying else storage.parse_seed(self.seed.text),
                 'mode': self.mode,
+                'testworld': trying,
             })
 
     def key(self, symbol):
