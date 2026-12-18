@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Squids: they swim in deep water by opening and closing their tentacles, dry out on land and drop ink sacs.
 - Snowballs and eggs can be thrown. Snowballs push what they hit and hurt blazes; an egg sometimes hatches a chicken, or four.
 - Snow golems: two blocks of snow with a pumpkin on top. They leave snow where they walk, throw snowballs at monsters and melt in the desert, the Nether, water and rain.
+- Note blocks: right click raises them a semitone over two octaves, and a punch or a redstone pulse plays them. The block below picks the instrument: wood, stone, sand, glass or anything else. Colored notes rise from them.
 - Weather: rain every now and then, snow in snowy biomes that covers the ground and freezes water, and thunderstorms with lightning that starts fires and turns pigs into zombie pigmen. Rain darkens the sky, puts out fires and keeps zombies and skeletons from burning.
 - Maps: made of paper around a compass, they draw the land around you while you hold them, 1024 blocks across.
 - Furnace minecart: give it coal and it pushes itself, and the carts in front, for three minutes.

@@ -324,6 +324,12 @@ RECIPES = {
     'squid_hurt': (lambda r: _splash(r, 0.3), 0.4), 'squid_death': (lambda r: _splash(r, 0.6), 0.45),
     'snow_golem_hurt': (lambda r: _knock(r, 'snow', 0.25, 1.4, 0.8), 0.5),
     'snow_golem_death': (lambda r: _knock(r, 'snow', 0.5, 2.2, 0.6), 0.55),
+    # Note blocks, on F sharp: they are played higher or lower.
+    'note_harp': (lambda r: _tone(1.2, [370], power=1.6) * _fade(1.2, 0.3), 0.45),
+    'note_bass': (lambda r: _tone(1.0, [92.5], power=2.5) * _fade(1.0, 0.25), 0.55),
+    'note_drum': (lambda r: _tone(0.35, [150, 55, 45]) * _fade(0.35, 0.08) + 0.2 * _noise(r, 0.35, (200, 150, 1)) * _fade(0.35, 0.03), 0.6),
+    'note_snare': (lambda r: _noise(r, 0.25, (2200, 1500, 1), (5000, 2000, 0.5)) * _fade(0.25, 0.06), 0.45),
+    'note_hat': (lambda r: _noise(r, 0.12, (7000, 2500, 1)) * _fade(0.12, 0.02), 0.35),
     'villager': (lambda r: _voice(r, 0.45, [190, 240, 170], [(600, 250, 1), (1400, 400, 0.5)], 0.05, (5, 0.3)), 0.45),
     'villager_hurt': (lambda r: _voice(r, 0.3, [260, 330, 240], [(700, 250, 1), (1600, 400, 0.5)], 0.1), 0.55),
     'villager_death': (lambda r: _voice(r, 0.7, [240, 180, 120], [(600, 250, 1), (1400, 400, 0.5)], 0.1), 0.55),

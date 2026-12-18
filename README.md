@@ -31,6 +31,8 @@
   Saplings turn into trees.
 - **Redstone:** wires, torches, repeaters, levers, buttons and pressure plates
   open doors, light TNT and move pistons, which push up to 12 blocks. Sticky ones pull one back.
+- **Note blocks:** tune them with the right button and play them with a punch or
+  redstone. The block below them picks the instrument.
 - **Bow:** hold the right button to draw it. Skeletons shoot back.
 - **Experience:** levels from fighting, mining and smelting. If you die, go back for your things: they last five minutes.
 - **Nether:** build a 4x5 obsidian frame (the corners are optional), light it with flint and steel and stand inside.
@@ -146,6 +148,8 @@ pycraft/
   fluids.py        Flowing water and lava
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
+  music.py         Note blocks
+  particles.py     Notes and other small sprites that fly for a moment
   mobs.py          Animals and monsters: spawning, movement, drops
   arrows.py        Arrows in the air and stuck in blocks
   experience.py    Levels and experience orbs

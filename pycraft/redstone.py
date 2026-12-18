@@ -7,7 +7,7 @@ and buttons act some steps later, ten steps per second.
 import math
 from collections import deque
 
-from . import blocks, physics, placement, rails, shapes
+from . import blocks, music, physics, placement, rails, shapes
 from .config import FACES
 
 STEP = 0.1
@@ -33,7 +33,7 @@ SWITCHES = (blocks.LEVER, blocks.STONE_BUTTON, blocks.DETECTOR_RAIL) + PLATES
 OPENING = ('door', 'trapdoor', 'gate')
 # Blocks that do something when the power around them changes.
 PISTONS = (blocks.PISTON, blocks.STICKY_PISTON)
-REACTS = frozenset((WIRE, blocks.REPEATER, blocks.TNT, blocks.POWERED_RAIL) + PISTONS + TORCHES + tuple(
+REACTS = frozenset((WIRE, blocks.REPEATER, blocks.TNT, blocks.POWERED_RAIL, blocks.NOTE_BLOCK) + PISTONS + TORCHES + tuple(
     block_id for block_id in blocks.BLOCKS if blocks.shape(block_id) in OPENING))
 
 UP, DOWN = (0, 1, 0), (0, -1, 0)
@@ -183,6 +183,8 @@ class Redstone(object):
         elif kind in PISTONS:
             if self._piston_powered(cell, meta) != bool(meta & shapes.PUSHED):
                 self.waiting.setdefault(cell, self.now + 1)
+        elif kind == blocks.NOTE_BLOCK:
+            music.power(self.game, cell, self.is_powered(cell))
         elif kind == blocks.POWERED_RAIL:
             if self._rail_powered(cell) != bool(meta & rails.ACTIVE):
                 self._put(cell, kind, meta ^ rails.ACTIVE)

@@ -10,8 +10,8 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, physics, placement, potions,
-               recipes, renderer, shader, shapes, sky, storage)
+from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, music, physics, placement,
+               potions, recipes, renderer, shader, shapes, sky, storage)
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -79,6 +79,7 @@ from .sounds import Sounds
 from .spawners import Spawners
 from .splashes import Splashes
 from .throwables import Throwables
+from .particles import Particles
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
@@ -288,6 +289,7 @@ class Window(pyglet.window.Window):
         self.spawners = Spawners(self)
         self.splashes = Splashes(self)
         self.throwables = Throwables(self)
+        self.particles = Particles(self)
         self.fishing = Fishing(self)
         self.leaves = Leaves(self)
         self.orbs = Orbs(self)
@@ -861,6 +863,7 @@ class Window(pyglet.window.Window):
         self.spawners.tick(dt)
         self.splashes.tick(dt)
         self.throwables.tick(dt)
+        self.particles.tick(dt)
         self.fishing.tick(dt)
         self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)
@@ -1519,6 +1522,9 @@ class Window(pyglet.window.Window):
                 if target == blocks.BREWING_STAND:
                     self._toggle_inventory(stand=block)
                     return
+                if target == blocks.NOTE_BLOCK:
+                    music.tune(self, block)
+                    return
                 if target == blocks.ENCHANTING_TABLE:
                     self._toggle_inventory(table=block)
                     return
@@ -1575,6 +1581,8 @@ class Window(pyglet.window.Window):
             if block and previous and self.fire.put_out(previous):
                 return
             if block:
+                if self.model.world.get(block) == blocks.NOTE_BLOCK:
+                    music.play(self, block)
                 if self.is_creative:
                     self._break_block(block)
                 else:
@@ -2959,6 +2967,7 @@ class Window(pyglet.window.Window):
             entities.draw_tnt(self.gui, tnt, self._light_at(tnt['pos']))
         for smoke in self.explosions:
             entities.draw_explosion(self.gui, smoke, self.rotation)
+        self.particles.draw(self.gui, self.rotation, self._light_at)
         renderer.draw_translucent(self.model, daylight)
         self.weather.draw(self.gui, self.eye_position, time.time() % 1000, max(0.2, daylight))
         if liquid:
