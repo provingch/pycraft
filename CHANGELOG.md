@@ -76,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Jukeboxes and the eleven music discs. A disc goes in and comes out with a right click, and its tune, made up by the game, is heard less from far away. Discs are found in dungeons, and a creeper killed by a skeleton's arrow leaves one.
 - More particles: torches smoke and flicker, redstone glows, fire smokes, lava pops, water and lava drip through ceilings, portals and spawners sparkle. Blocks crumble into bits of their texture when mined and broken, critical hits throw stars, and falling into water splashes.
 - Dispensers: nine slots, and a redstone pulse throws one thing out of their front. Arrows, snowballs, eggs and splash potions fly, buckets pour or take up water and lava, and anything else drops.
+- Wolves: packs in forests and snowy places that turn on whoever hits one of them. A bone tames one one time in three; then it wears a collar, follows its owner, sits down or stands up with a right click, heals with meat and bites what hurts its owner or what its owner hits.
 - Weather: rain every now and then, snow in snowy biomes that covers the ground and freezes water, and thunderstorms with lightning that starts fires and turns pigs into zombie pigmen. Rain darkens the sky, puts out fires and keeps zombies and skeletons from burning.
 - Maps: made of paper around a compass, they draw the land around you while you hold them, 1024 blocks across.
 - Furnace minecart: give it coal and it pushes itself, and the carts in front, for three minutes.

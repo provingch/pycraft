@@ -1504,6 +1504,12 @@ class Window(pyglet.window.Window):
         cart = None if mob else (self.minecarts.aimed(self.eye_position, vector, MOB_REACH) or
                                  self.boats.aimed(self.eye_position, vector, MOB_REACH))
 
+        if button == mouse.RIGHT and mob and mob['kind'] == 'wolf':
+            used = self.mobs.use_on_wolf(mob, self.held_stack)
+            if used is not None:
+                if used and self.is_survival:
+                    self._use_one_held()
+                return
         if button == mouse.RIGHT and mob and mob['kind'] == 'cow' and self.held_stack and (
                 self.held_stack['id'] == items.BUCKET):
             if self.is_survival:

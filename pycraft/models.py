@@ -36,7 +36,8 @@ class Part(object):
 class Layer(object):
     """Parts that share a texture. The first texture found is used."""
 
-    def __init__(self, textures, color, parts, wool=False, glows=False, size=None, shooting=None, clear=False):
+    def __init__(self, textures, color, parts, wool=False, glows=False, size=None, shooting=None, clear=False,
+                 tint=None):
         self.textures, self.color, self.parts = textures, color, parts
         # Measures of the texture that the boxes use, if it may come with others.
         self.size = size
@@ -46,6 +47,8 @@ class Layer(object):
         self.wool, self.glows = wool, glows
         # It lets through what is inside it.
         self.clear = clear
+        # A color that the texture takes, as a collar does.
+        self.tint = tint
 
 
 def _legs(u, v, size, length, x, back, front, top, left=0):
@@ -259,6 +262,41 @@ for _style in ('plains', 'desert'):
         ]
 
 
+def _wolf(sitting, tail):
+    """Return a wolf, standing or sitting, with its tail raised some degrees."""
+    head = Part((-1, 13.5, -7), (0, 0, -3, -3, -2, 6, 6, 4), (16, 14, -3, -5, 0, 2, 2, 1), (16, 14, 1, -5, 0, 2, 2, 1),
+                (0, 10, -1.5, 0, -5, 3, 3, 4))
+    leg = (0, 18, -1, 0, -1, 2, 8, 2)
+    if sitting:
+        return [head, Part((0, 18, 0), (18, 14, -4, -2, -3, 6, 9, 6), turn=(45, 0, 0)),
+                Part((-1, 16, -3), (21, 0, -4, -3, -3, 8, 6, 7), turn=(72, 0, 0)),
+                Part((-2.5, 22, 2), leg, turn=(270, 0, 0)), Part((0.5, 22, 2), leg, turn=(270, 0, 0)),
+                Part((-2.49, 17, -4), leg, turn=(333, 0, 0)), Part((0.51, 17, -4), leg, turn=(333, 0, 0)),
+                Part((-1, 21, 6), (9, 18, -1, 0, -1, 2, 8, 2), turn=(tail, 0, 0))]
+    return [head, Part((0, 14, 2), (18, 14, -4, -2, -3, 6, 9, 6), turn=(90, 0, 0)),
+            Part((-1, 14, 2), (21, 0, -4, -3, -3, 8, 6, 7), turn=(90, 0, 0)),
+            Part((-2.5, 16, 7), leg, swing=1), Part((0.5, 16, 7), leg, swing=-1),
+            Part((-2.5, 16, -4), leg, swing=-1), Part((0.5, 16, -4), leg, swing=1),
+            Part((-1, 12, 8), (9, 18, -1, 0, -1, 2, 8, 2), turn=(tail, 0, 0))]
+
+
+def wolf_kind(mob):
+    """Return the name of the model of a wolf, which depends on how it is."""
+    mood = 'tame' if mob.get('tame') else 'angry' if mob.get('rage') else 'wild'
+    return 'wolf_%s%s' % (mood, '_sitting' if mob.get('sitting') else '')
+
+
+for _mood, _tail in (('wild', 36), ('tame', 50), ('angry', 80)):
+    for _sitting in (False, True):
+        _texture = 'entity/wolf/wolf' + ('' if _mood == 'wild' else '_' + _mood)
+        _layers = [Layer((_texture, 'entity/wolf'), (0.75, 0.72, 0.68), _wolf(_sitting, _tail), size=(64, 32))]
+        if _mood == 'tame':
+            _layers.append(Layer(('entity/wolf/wolf_collar',), None, tint=(0.8, 0.15, 0.1), parts=[
+                Part(part.pivot, *[box[:8] + (0.05,) for box in part.boxes], turn=part.turn, swing=part.swing)
+                for part in _wolf(_sitting, _tail)], size=(64, 32)))
+        MODELS['wolf_%s%s' % (_mood, '_sitting' if _sitting else '')] = _layers
+
+
 def _turned(turn):
     """Return the matrix of a rotation in degrees, around x first."""
     (sx, cx), (sy, cy), (sz, cz) = [(math.sin(math.radians(a)), math.cos(math.radians(a))) for a in turn]
@@ -339,6 +377,8 @@ def draw(gui, mob, light):
     kind, scale = SCALES.get(mob['kind'], (mob['kind'], 1.0))
     if kind == 'villager':
         kind = villager_kind(mob)
+    elif kind == 'wolf':
+        kind = wolf_kind(mob)
     age = mob.get('age', 0.0)
     # A creeper about to explode swells and flashes.
     swell = mob.get('swell', 0.0)
@@ -370,7 +410,7 @@ def draw(gui, mob, light):
             texture = None
         elif texture is None and layer.color is None:
             continue
-        color = layer.color if texture is None and not flashes else (1.0, 1.0, 1.0)
+        color = layer.color if texture is None and not flashes else layer.tint or (1.0, 1.0, 1.0)
         if layer.wool:
             color = [a * b for a, b in zip(color, WOOL_TINTS[mob.get('color', 'white')])]
         color = tuple(round(a * b, 3) for a, b in zip(color, (1.0, 1.0, 1.0) if flashes else glow if layer.glows else tint))

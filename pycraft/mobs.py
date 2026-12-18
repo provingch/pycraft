@@ -60,6 +60,15 @@ DRY_DAMAGE = 1.0
 # Snow golems throw at monsters this close, so many seconds apart, and melt
 # where it is hot or wet, losing health each second.
 GOLEM_REACH, GOLEM_SECONDS, MELT_DAMAGE = 16.0, 1.0, 1.0
+# Wolves live in forests and snowy places. One bone in three tames one, which
+# then has more health, bites harder, follows its owner from further than
+# the first distance, and jumps next to them from further than the second.
+WOLF_BIOMES = (terrain.BIRCH_FOREST, terrain.SNOWY)
+TAME_CHANCE, TAME_HEALTH, TAME_DAMAGE = 1 / 3.0, 20, 4
+FOLLOW_DISTANCE, CATCH_UP_DISTANCE, STAY_DISTANCE = 6.0, 12.0, 2.5
+# Meat that heals a tamed wolf, by as many points as it feeds.
+WOLF_FOOD = (items.RAW_PORKCHOP, items.COOKED_PORKCHOP, items.RAW_BEEF, items.STEAK, items.RAW_CHICKEN,
+             items.COOKED_CHICKEN, items.ROTTEN_FLESH)
 # Villagers walk back home from further than this.
 HOME_DISTANCE = 14.0
 
@@ -130,6 +139,8 @@ KINDS = {
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
     'villager': Kind(20, 0.9, 0.3, 1.95, [], weight=0),
     'squid': Kind(10, 2.5, 0.4, 0.95, [(items.INK_SAC, 1, 3)], weight=0, swims=True, reach=64),
+    # Wolves have more health once tamed.
+    'wolf': Kind(8, 1.6, 0.3, 0.85, [], damage=2, weight=8),
     'snow_golem': Kind(4, 1.1, 0.35, 1.8, [(items.SNOWBALL, 0, 15)], weight=0),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
 }
@@ -181,7 +192,7 @@ class Mobs(object):
 
     def state(self):
         """Return what is saved with the world. Monsters are not."""
-        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects', 'job', 'style', 'home')
+        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects', 'job', 'style', 'home', 'tame', 'sitting')
         return {
             'animals': [dict({k: mob[k] for k in kept if k in mob}, pos=[round(c, 3) for c in mob['pos']])
                         for mob in self.all if not KINDS[mob['kind']].despawns],
@@ -315,7 +326,9 @@ class Mobs(object):
     def _spawn_herd(self, key, rng):
         """Put two to four animals of a kind on the grass of a chunk."""
         chunk = self.game.model.world.chunks[key]
-        kind = _pick(rng, {name: k.weight for name, k in KINDS.items() if not k.hostile})
+        middle = key[0] * 16 + 8, key[1] * 16 + 8
+        wild = self.game.weather.biome(*middle) in WOLF_BIOMES
+        kind = _pick(rng, {name: k.weight for name, k in KINDS.items() if not k.hostile and (wild or name != 'wolf')})
         left = rng.randint(2, 4)
         for _ in range(20):
             x, z = rng.randrange(16), rng.randrange(16)
@@ -420,6 +433,8 @@ class Mobs(object):
                     self._tick_squid(mob, kind, dt)
                 elif mob['kind'] == 'snow_golem':
                     self._tick_golem(mob, kind, dt)
+                elif mob['kind'] == 'wolf':
+                    self._tick_wolf(mob, kind, dt)
                 elif kind.hostile:
                     self._tick_monster(mob, kind, dt)
                 else:
@@ -604,6 +619,7 @@ class Mobs(object):
         if all(high[a] + 0.15 > feet[a] and low[a] - 0.15 < head[a] for a in range(3)):
             mob['attack_cooldown'] = 0.8
             self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
+            self.defend(mob)
 
     def burn(self, mob, seconds):
         """Set a mob on fire."""
@@ -718,6 +734,7 @@ class Mobs(object):
             mob['attack_cooldown'] = 1.0
             mob['bite'] = 0.3
             self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
+            self.defend(mob)
 
     def _in_sunlight(self, mob):
         """Return whether daylight reaches a mob: outdoors and not in water."""
@@ -825,6 +842,105 @@ class Mobs(object):
             self.game.model.world, eye, (other['pos'][0], other['pos'][1] + KINDS[other['kind']].height * 0.6,
                                          other['pos'][2]))), None)
         return mob['target']
+
+    # ------------------------------------------------------------------
+    # Wolves
+    # ------------------------------------------------------------------
+
+    def _tick_wolf(self, mob, kind, dt):
+        """Wander, or go after who it is angry with; a tamed one follows its owner and fights for them."""
+        mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
+        mob['bite'] = max(0.0, mob.get('bite', 0.0) - dt)
+        target = mob.get('target')
+        if target is not None and (target not in self.all or not self.game.alive and target == 'player'):
+            target = mob['target'] = None
+        mob['rage'] = max(0.0, mob.get('rage', 0.0) - dt)
+        if mob['rage'] and self.game.alive and self.game.is_survival:
+            self._chase(mob, kind, dt)
+            return
+        mob['rage'] = 0.0
+        if not mob.get('tame'):
+            self._tick_animal(mob, kind, dt)
+            return
+        if mob.get('sitting'):
+            self._walk(mob, None, 0.0, dt)
+            return
+        if target is not None:
+            self._bite(mob, target, TAME_DAMAGE, kind, dt)
+            return
+        x, _, z = self.game.position
+        dx, dz = x - mob['pos'][0], z - mob['pos'][2]
+        away = math.hypot(dx, dz)
+        if away > CATCH_UP_DISTANCE and self._catch_up(mob):
+            return
+        if away > FOLLOW_DISTANCE or mob.get('following') and away > STAY_DISTANCE:
+            mob['following'] = True
+            self._walk(mob, (dx / away, dz / away), kind.speed * 1.6, dt)
+        else:
+            mob['following'] = False
+            self._wander(mob, kind, dt)
+
+    def _bite(self, mob, target, damage, kind, dt):
+        """Run to a mob and bite it when close."""
+        dx, dz = target['pos'][0] - mob['pos'][0], target['pos'][2] - mob['pos'][2]
+        away = max(0.1, math.hypot(dx, dz))
+        reach = kind.half_width + KINDS[target['kind']].half_width + 0.6
+        self._walk(mob, (dx / away, dz / away) if away > reach - 0.3 else None, kind.speed * 1.8, dt)
+        if away < reach and abs(target['pos'][1] - mob['pos'][1]) < 1.5 and mob['attack_cooldown'] <= 0:
+            mob['attack_cooldown'], mob['bite'] = 1.0, 0.3
+            self.hurt(target, damage, mob['pos'], push=0.6)
+            if target['health'] <= 0:
+                mob['target'] = None
+
+    def _catch_up(self, mob):
+        """Put a tamed wolf next to its owner, on the ground. Return whether there was room."""
+        x, y, z = (int(round(c)) for c in self.game.position)
+        feet = int(round(self.game.position[1] - PLAYER_FEET))
+        for dx, dz in ((-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+            for dy in (0, 1, -1):
+                pos = x + dx, feet + dy - 0.5, z + dz
+                below = normalize((pos[0], pos[1] - 0.5, pos[2]))
+                if self._fits('wolf', pos) and shapes.collision_at(self.game.model.world, below):
+                    mob['pos'], mob['vel_y'], mob['push'], mob['pace'] = list(pos), 0.0, [0.0, 0.0], [0.0, 0.0]
+                    return True
+        return False
+
+    def use_on_wolf(self, mob, held):
+        """Use the held stack on a wolf: tame it with a bone, heal it with meat, or make it sit or stand.
+
+        Return how many of the held items were used, or None if nothing happened.
+        """
+        held_id = held['id'] if held else None
+        if not mob.get('tame'):
+            if held_id != items.BONE or mob.get('rage'):
+                return None
+            if random.random() < TAME_CHANCE:
+                mob.update(tame=True, sitting=True, health=TAME_HEALTH, heading=None, panic=0.0, target=None)
+                self._show(mob, 'heart', 7)
+            else:
+                self._show(mob, 'smoke', 7)
+            return 1
+        if held_id in WOLF_FOOD and mob['health'] < TAME_HEALTH:
+            mob['health'] = min(TAME_HEALTH, mob['health'] + items.FOOD_VALUES[held_id])
+            self._show(mob, 'heart', 2)
+            return 1
+        mob['sitting'] = not mob.get('sitting')
+        mob.update(heading=None, target=None)
+        return 0
+
+    def _show(self, mob, kind, count):
+        x, y, z = mob['pos']
+        for _ in range(count):
+            self.game.particles.add(kind, (x + random.uniform(-0.4, 0.4), y + random.uniform(0.5, 1.2),
+                                           z + random.uniform(-0.4, 0.4)), (0.0, 0.5, 0.0), size=0.1,
+                                    seconds=random.uniform(0.6, 1.2))
+
+    def defend(self, attacker):
+        """Send the tamed wolves that are standing after a mob that hurt their owner."""
+        if attacker in self.all and not attacker.get('tame'):
+            for mob in self.all:
+                if mob['kind'] == 'wolf' and mob.get('tame') and not mob.get('sitting') and mob is not attacker:
+                    mob['target'] = attacker
 
     def build_golem(self, cell):
         """Make a snow golem of a pumpkin just put on two blocks of snow. Return whether there was one."""
@@ -988,10 +1104,10 @@ class Mobs(object):
             if self._fits(smaller, pos):
                 self.spawn(smaller, pos, hop=random.uniform(0.3, 1.0), vel_y=4.0, hurt=0.3)
 
-    def _enrage(self, position):
-        """Make all the pigmen around a place go after the player."""
+    def _enrage(self, position, kind='pigman'):
+        """Make all the pigmen, or wild wolves, around a place go after the player."""
         for mob in self.all:
-            if mob['kind'] == 'pigman' and math.dist(mob['pos'], position) < RAGE_DISTANCE:
+            if mob['kind'] == kind and not mob.get('tame') and math.dist(mob['pos'], position) < RAGE_DISTANCE:
                 if not mob.get('rage'):
                     self._sound(mob, '_angry')
                 mob.update(rage=random.uniform(*RAGE_SECONDS), heading=None, rest=0.0)
@@ -1003,6 +1119,10 @@ class Mobs(object):
             mob['claimed'] = CLAIM_SECONDS
             if mob['kind'] == 'pigman':
                 self._enrage(mob['pos'])
+            elif mob['kind'] == 'wolf' and not mob.get('tame'):
+                self._enrage(mob['pos'], 'wolf')
+            else:
+                self.defend(mob)
         mob['hurt'] = 0.3
         mob['panic'] = 0.0 if KINDS[mob['kind']].hostile else 4.0
         mob['angry'] = True

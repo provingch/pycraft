@@ -124,6 +124,7 @@ class Arrows(object):
             self.game.burn(FIRE_SECONDS) if who is None else self.game.mobs.burn(who, FIRE_SECONDS)
         if who is None:
             self.game.damage_player(damage, source=behind, cause='projectile')
+            self.game.mobs.defend(arrow['shooter'])
         else:
             self.game.mobs.hurt(who, damage, behind, push=1.0 + arrow['punch'], by_player=arrow['shooter'] is None)
             shooter = arrow['shooter']

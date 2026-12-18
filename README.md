@@ -59,6 +59,8 @@
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
   wool, and squids swim in deep water. Snow golems, made of snow and a pumpkin,
   throw snowballs at monsters.
+- **Wolves:** tame one with bones and it follows you, sits when told and fights
+  for you. Hit a wild one and its pack comes for you.
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
   dark, and slimes hop around deep underground.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.

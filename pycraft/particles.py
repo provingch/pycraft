@@ -50,6 +50,7 @@ KINDS = {
     'drip_water': Kind(['particle/drip_hang', 'particle/drip_fall'], (0.25, 0.4, 0.95), gravity=12.0, solid=True),
     'drip_lava': Kind(['particle/drip_hang', 'particle/drip_fall'], (1.0, 0.35, 0.05), gravity=12.0, glows=True,
                       solid=True),
+    'heart': Kind(['particle/heart'], (1.0, 0.2, 0.3), gravity=-0.5, drag=0.5),
     'bubble': Kind(['particle/bubble'], (0.6, 0.8, 1.0), gravity=-6.0, drag=0.1),
     'splash': Kind(_frames('splash', 4), (0.6, 0.75, 1.0), gravity=14.0, drag=0.7, solid=True),
     # A crumb of a block that breaks: it shows a bit of the block's own texture.
