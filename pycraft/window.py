@@ -1046,6 +1046,7 @@ class Window(pyglet.window.Window):
         if liquid != self.swimming_in:
             if liquid == blocks.WATER and self.dy < -3:
                 self.sounds.play('splash', volume=min(1.0, -self.dy / 15))
+                self.splash((x, y - PLAYER_FEET, z), min(1.0, -self.dy / 15))
             self.swimming_in, self.stroke = liquid, 0.0
         if self.jumping and self.on_ground and not self.flying and not liquid:
             self._jump()
@@ -1434,16 +1435,35 @@ class Window(pyglet.window.Window):
         if critical:
             # Hitting while falling hurts more.
             damage += (damage + 1) // 2
-            self.puff(mob['pos'], 1.2, size=0.12, count=8)
+            self._sparkle('crit', mob)
         self.sounds.play('critical' if critical else 'hit', mob['pos'])
         if sharp:
-            self.puff(mob['pos'], 1.2, size=0.08, count=5)
+            self._sparkle('magic_crit', mob)
         push = (1.5 if self.sprinting else 1.0) + items.enchantment(held, 'knockback') * 0.5
         self.mobs.hurt(mob, damage, self.position, push=push, by_player=True,
                        looting=items.enchantment(held, 'looting'))
         if items.enchantment(held, 'fire_aspect'):
             self.mobs.burn(mob, 4.0 * items.enchantment(held, 'fire_aspect'))
         self.sprinting = False
+
+    def splash(self, position, strength=1.0):
+        """Throw drops up and bubbles down where something falls in water."""
+        x, y, z = position
+        for _ in range(int(8 + 24 * strength)):
+            self.particles.add('splash', (x + random.uniform(-0.6, 0.6), y + 0.1, z + random.uniform(-0.6, 0.6)),
+                               (random.uniform(-1, 1), random.uniform(2, 5) * strength, random.uniform(-1, 1)),
+                               size=0.05, seconds=random.uniform(0.4, 0.8))
+            self.particles.add('bubble', (x + random.uniform(-0.6, 0.6), y - random.uniform(0.2, 1.0),
+                                          z + random.uniform(-0.6, 0.6)), size=0.04, seconds=random.uniform(0.3, 0.8))
+
+    def _sparkle(self, kind, mob):
+        """Throw stars out of a mob hit hard."""
+        x, y, z = mob['pos']
+        height = self.mobs.body(mob)[1][1] - y
+        for _ in range(12):
+            self.particles.add(kind, (x, y + random.uniform(0.2, height), z),
+                               [random.uniform(-3, 3), random.uniform(0, 4), random.uniform(-3, 3)],
+                               size=0.07, seconds=random.uniform(0.3, 0.7))
 
     def puff(self, position, height, size=0.25, count=5, color=(255, 255, 255), spread=0.4):
         """Show a bit of smoke, as where a mob dies."""
@@ -1971,6 +1991,7 @@ class Window(pyglet.window.Window):
         if block_id is None or not blocks.is_breakable(block_id):
             return
         self.sounds.block('break', block_id, position)
+        self.particles.crumble(position, block_id)
         tool = self.held_stack
         self.remove_block(position, harvest=True, tool=tool)
         self.exhaust('mine')
@@ -2332,11 +2353,13 @@ class Window(pyglet.window.Window):
             self.mining_progress = 0.0
             return
         # Must still be looking at the same block.
-        focused, _ = self.aim()
+        focused, before = self.aim()
         if focused != self.mining_pos:
             self.mining_pos = None
             self.mining_progress = 0.0
             return
+        if before is not None and random.random() < dt * 8:
+            self.particles.chip(focused, [b - f for b, f in zip(before, focused)], block_id)
         hardness = max(0.05, blocks.hardness(block_id))
         speed = self._mining_speed(block_id)
         # Minecraft-ish: damage = speed / hardness / 30 per tick-frame scaled.
@@ -2347,6 +2370,7 @@ class Window(pyglet.window.Window):
             else:
                 # Break without drop if wrong tool.
                 self.sounds.block('break', block_id, self.mining_pos)
+                self.particles.crumble(self.mining_pos, block_id)
                 self.remove_block(self.mining_pos, harvest=False)
             self.mining_pos = None
             self.mining_progress = 0.0

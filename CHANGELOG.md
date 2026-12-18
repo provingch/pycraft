@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Snow golems: two blocks of snow with a pumpkin on top. They leave snow where they walk, throw snowballs at monsters and melt in the desert, the Nether, water and rain.
 - Note blocks: right click raises them a semitone over two octaves, and a punch or a redstone pulse plays them. The block below picks the instrument: wood, stone, sand, glass or anything else. Colored notes rise from them.
 - Jukeboxes and the eleven music discs. A disc goes in and comes out with a right click, and its tune, made up by the game, is heard less from far away. Discs are found in dungeons, and a creeper killed by a skeleton's arrow leaves one.
+- More particles: torches smoke and flicker, redstone glows, fire smokes, lava pops, water and lava drip through ceilings, portals and spawners sparkle. Blocks crumble into bits of their texture when mined and broken, critical hits throw stars, and falling into water splashes.
 - Weather: rain every now and then, snow in snowy biomes that covers the ground and freezes water, and thunderstorms with lightning that starts fires and turns pigs into zombie pigmen. Rain darkens the sky, puts out fires and keeps zombies and skeletons from burning.
 - Maps: made of paper around a compass, they draw the land around you while you hold them, 1024 blocks across.
 - Furnace minecart: give it coal and it pushes itself, and the carts in front, for three minutes.

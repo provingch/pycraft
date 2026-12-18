@@ -151,7 +151,7 @@ pycraft/
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
   music.py         Note blocks and jukeboxes
-  particles.py     Notes and other small sprites that fly for a moment
+  particles.py     Notes, flames, smoke, drops, crumbs and other small sprites
   mobs.py          Animals and monsters: spawning, movement, drops
   arrows.py        Arrows in the air and stuck in blocks
   experience.py    Levels and experience orbs

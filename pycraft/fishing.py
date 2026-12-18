@@ -93,6 +93,7 @@ class Fishing(object):
                 bobber['state'] = 'floating'
                 bobber['wait'] = random.uniform(*WAIT)
                 game.sounds.play('splash', bobber['pos'], volume=0.3)
+                game.splash(bobber['pos'], 0.2)
             elif any(abs(m) < abs(c * dt) - 1e-9 for m, c in zip(moved, v)):
                 bobber['state'] = 'ground'
         elif bobber['state'] == 'floating':
@@ -117,4 +118,4 @@ class Fishing(object):
                 if bobber['wait'] <= 0:
                     bobber['bite'] = BITE
                     game.sounds.play('splash', bobber['pos'], volume=0.5)
-                    game.puff((x, cell[1] + 0.4, z), 0.2, size=0.1, count=6, color=(200, 220, 255))
+                    game.splash((x, cell[1] + 0.4, z), 0.4)
