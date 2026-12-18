@@ -291,6 +291,7 @@ class Window(pyglet.window.Window):
         self.throwables = Throwables(self)
         self.particles = Particles(self)
         self.jukeboxes = music.Jukeboxes(self)
+        self.background = music.Background(self)
         self.fishing = Fishing(self)
         self.leaves = Leaves(self)
         self.orbs = Orbs(self)
@@ -504,6 +505,7 @@ class Window(pyglet.window.Window):
 
     def _leave_world(self):
         self.jukeboxes.stop_all()
+        self.background.stop()
         self.model.close()
         self.model = None
         self.world_id = self.world_name = None
@@ -568,15 +570,16 @@ class Window(pyglet.window.Window):
     @staticmethod
     def _load_options():
         options = {'render_distance': RENDER_DISTANCES[0], 'sensitivity': 100, 'view_bobbing': True,
-                   'volume': 100}
+                   'volume': 100, 'music': 100}
         saved = assets.load_config().get('options')
         if isinstance(saved, dict):
             if saved.get('render_distance') in RENDER_DISTANCES:
                 options['render_distance'] = saved['render_distance']
             if saved.get('sensitivity') in SENSITIVITIES:
                 options['sensitivity'] = saved['sensitivity']
-            if saved.get('volume') in VOLUMES:
-                options['volume'] = saved['volume']
+            for name in ('volume', 'music'):
+                if saved.get(name) in VOLUMES:
+                    options[name] = saved[name]
             options['view_bobbing'] = bool(saved.get('view_bobbing', True))
         return options
 
@@ -600,6 +603,9 @@ class Window(pyglet.window.Window):
 
     def cycle_volume(self):
         self._set_option('volume', self._next(VOLUMES, self.options['volume']))
+
+    def cycle_music(self):
+        self._set_option('music', self._next(VOLUMES, self.options['music']))
 
     def toggle_view_bobbing(self):
         self._set_option('view_bobbing', not self.options['view_bobbing'])
@@ -868,6 +874,7 @@ class Window(pyglet.window.Window):
         self.throwables.tick(dt)
         self.particles.tick(dt)
         self.jukeboxes.tick()
+        self.background.tick(dt)
         self.fishing.tick(dt)
         self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)

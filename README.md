@@ -54,8 +54,8 @@
   fortresses in the Nether, all with chests to find.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
-- **Sound:** steps, digging, mobs, doors, explosions, water and more, all made by
-  the game itself.
+- **Sound:** steps, digging, mobs, doors, explosions, water and more, and some
+  quiet music now and then, all made by the game itself.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
   wool, and squids swim in deep water. Snow golems, made of snow and a pumpkin,
   throw snowballs at monsters.
@@ -67,7 +67,7 @@
 - **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: trading with villagers, the End, background music and multiplayer.
+Not there yet: trading with villagers, the End and multiplayer.
 
 ## Quick start
 
@@ -154,7 +154,7 @@ pycraft/
   fluids.py        Flowing water and lava
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
-  music.py         Note blocks and jukeboxes
+  music.py         Note blocks, jukeboxes and the music of the game
   dispensers.py    What dispensers throw out
   particles.py     Notes, flames, smoke, drops, crumbs and other small sprites
   mobs.py          Animals and monsters: spawning, movement, drops

@@ -370,6 +370,10 @@ SONGS = {'13': ('whole', 50, True), 'cat': ('major', 120, False), 'blocks': ('fi
          'mellohi': ('minor', 60, False), 'stal': ('minor', 112, False), 'strad': ('five', 120, False),
          'ward': ('minor', 96, False), '11': ('whole', 40, True)}
 SONG_SECONDS = 40.0
+# The music of the game, slower and longer.
+TRACKS = {'calm 1': ('major', 70), 'calm 2': ('five', 64), 'calm 3': ('major', 76), 'piano 1': ('minor', 72),
+          'piano 2': ('five', 80), 'nuance': ('minor', 60)}
+TRACK_SECONDS = 90.0
 
 
 def _pluck(seconds, pitch, bright=1.6, fall=0.25):
@@ -377,13 +381,14 @@ def _pluck(seconds, pitch, bright=1.6, fall=0.25):
 
 
 def song(name):
-    """Return the tune of a music disc as 16-bit samples."""
+    """Return the tune of a music disc, or of the music of the game, as 16-bit samples."""
+    seconds = TRACK_SECONDS if name in TRACKS else SONG_SECONDS
     rng = np.random.default_rng(sum(ord(c) * 31 ** i for i, c in enumerate(name)) % 2 ** 32)
-    scale, tempo, strange = SONGS[name]
+    scale, tempo, strange = SONGS[name] if name in SONGS else TRACKS[name] + (False,)
     steps = SCALES[scale]
     root = 196.0 * 2 ** (rng.integers(0, 7) / 12.0)
     beat = 60.0 / tempo
-    whole = np.zeros(int(RATE * SONG_SECONDS))
+    whole = np.zeros(int(RATE * seconds))
     plucks = {}
 
     def pluck(*key):
@@ -401,20 +406,20 @@ def song(name):
 
     if strange:
         # Drones that come and go, and far away knocks.
-        t = _times(SONG_SECONDS)
+        t = _times(seconds)
         for degree in (0, 2, 4):
             swell = 0.5 + 0.5 * np.sin(2 * math.pi * t / rng.uniform(9, 17) + rng.uniform(0, 6))
             low = pitch(degree, -1) * rng.uniform(0.995, 1.005)
-            whole += (_tone(SONG_SECONDS, [low]) + 0.3 * _tone(SONG_SECONDS, [low * 2])) * swell * 0.3
-        whole += _noise(rng, SONG_SECONDS, (300, 200, 1)) * 0.15
+            whole += (_tone(seconds, [low]) + 0.3 * _tone(seconds, [low * 2])) * swell * 0.3
+        whole += _noise(rng, seconds, (300, 200, 1)) * 0.15
         for _ in range(12):
-            put(rng.uniform(0, SONG_SECONDS - 1), _knock(rng, rng.choice(['stone', 'wood', 'gravel']), 0.4, 2.0, 0.8))
+            put(rng.uniform(0, seconds - 1), _knock(rng, rng.choice(['stone', 'wood', 'gravel']), 0.4, 2.0, 0.8))
     else:
         # Four chords over and over, with a bass and a tune that wanders over them.
         chords = [0] + list(rng.choice([1, 2, 3, 4, 5], 3))
         tune = rng.integers(0, len(steps))
         bar, start = 0, 0.0
-        while start < SONG_SECONDS - 1:
+        while start < seconds - 1:
             chord = chords[bar % 4]
             for b in range(4):
                 put(start + b * beat, pluck(beat * 1.5, pitch(chord, -2), 2.5, beat * 0.6) * 0.5)
@@ -507,9 +512,14 @@ class Sounds(object):
         """Start the tune of a music disc and return its player, or None without sound."""
         if not self.works:
             return None
-        key = 'song', name
+        return self.start_clip(('song', name), None if ('song', name) in self.sources else song(name))
+
+    def start_clip(self, key, samples):
+        """Start a long sound, kept under some key, and return its player, or None without sound."""
+        if not self.works:
+            return None
         if key not in self.sources:
-            self.sources[key] = Clip(song(name).tobytes())
+            self.sources[key] = Clip(samples.tobytes())
         try:
             player = pyglet.media.Player()
             player.volume = 0.0

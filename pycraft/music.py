@@ -1,4 +1,7 @@
-"""Note blocks and jukeboxes."""
+"""Note blocks, jukeboxes and the music of the game."""
+
+import random
+import threading
 
 from . import blocks, items, sounds
 from .particles import note_color
@@ -127,3 +130,67 @@ class Jukeboxes(object):
                 self.stop(cell)
             else:
                 player.volume = self.game.sounds.loudness(cell, JUKEBOX_REACH)
+
+
+# ----------------------------------------------------------------------
+# The music of the game
+# ----------------------------------------------------------------------
+
+# Seconds of quiet before the first tune and between tunes, as in 1.0, and
+# how loud the music is next to the sounds.
+FIRST_WAIT, WAIT = (30.0, 90.0), (120.0, 600.0)
+MUSIC_VOLUME = 0.35
+
+
+class Background(object):
+    """Plays a tune of the game now and then. ``game`` is the window."""
+
+    def __init__(self, game):
+        self.game = game
+        self.player = None
+        self.wait = random.uniform(*FIRST_WAIT)
+        # The next tune, made in the background while waiting.
+        self.next = None
+        self.making = None
+
+    def _prepare(self):
+        name = random.choice(sorted(sounds.TRACKS))
+        self.next = None
+
+        def make():
+            self.next = name, sounds.song(name)
+
+        self.making = threading.Thread(target=make, daemon=True)
+        self.making.start()
+
+    def tick(self, dt):
+        game = self.game
+        level = game.options.get('music', 100) / 100.0 * MUSIC_VOLUME
+        if game.jukeboxes.playing:
+            # A disc is heard instead.
+            self.stop()
+            level = 0.0
+        if self.player is not None:
+            if self.player.source is None or not level:
+                self.stop()
+            else:
+                self.player.volume = level
+            return
+        if not level or not game.sounds.works:
+            return
+        if self.making is None:
+            self._prepare()
+        self.wait -= dt
+        if self.wait <= 0 and self.next is not None:
+            name, samples = self.next
+            self.player = game.sounds.start_clip(('track', name), samples)
+            if self.player is not None:
+                self.player.volume = level
+            self.making = self.next = None
+            self.wait = random.uniform(*WAIT)
+
+    def stop(self):
+        if self.player is not None:
+            self.player.pause()
+            self.player.delete()
+            self.player = None

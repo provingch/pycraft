@@ -394,6 +394,10 @@ class OptionsScreen(Screen):
                    'Sound: %s' % ('No device' if not w.sounds.works else
                                   '%d%%' % w.options['volume'] if w.options['volume'] else 'OFF'),
                    lambda: self.change(w.cycle_volume), enabled=w.sounds.works),
+            Button(left, top + 48, 150,
+                   'Music: %s' % ('No device' if not w.sounds.works else
+                                  '%d%%' % w.options['music'] if w.options['music'] else 'OFF'),
+                   lambda: self.change(w.cycle_music), enabled=w.sounds.works),
             Button(self.center(), top + 120, 200, 'Done', self.back),
         ]
 
