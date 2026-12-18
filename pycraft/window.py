@@ -1758,8 +1758,8 @@ class Window(pyglet.window.Window):
         return True
 
     def _throw_ball(self):
-        """Throw the held snowball or egg. Return whether it is one."""
-        if self.held_stack is None or self.held_stack['id'] not in (items.SNOWBALL, items.EGG):
+        """Throw the held snowball, egg or ender pearl. Return whether it is one."""
+        if self.held_stack is None or self.held_stack['id'] not in (items.SNOWBALL, items.EGG, items.ENDER_PEARL):
             return False
         x, y, z = self.eye_position
         self.throwables.throw_from((x, y - 0.1, z), self.rotation, self.held_stack['id'])

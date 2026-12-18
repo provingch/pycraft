@@ -1,9 +1,10 @@
-"""Snowballs and eggs in the air, thrown by the player or by snow golems."""
+"""Snowballs, eggs and ender pearls in the air, thrown by the player or by snow golems."""
 
 import math
 import random
 
 from . import items, physics
+from .config import PLAYER_FEET, PLAYER_HALF_WIDTH, PLAYER_HEAD
 from .utils import normalize
 
 SPEED, GRAVITY = 25.0, 12.0
@@ -13,7 +14,9 @@ SAFE_SECONDS = 0.25
 BLAZE_DAMAGE = 3
 # Chance that an egg hatches a chicken, and that it hatches four.
 HATCH, HATCH_FOUR = 1 / 8.0, 1 / 32.0
-COLORS = {items.SNOWBALL: (240, 245, 255), items.EGG: (235, 215, 170)}
+COLORS = {items.SNOWBALL: (240, 245, 255), items.EGG: (235, 215, 170), items.ENDER_PEARL: (30, 90, 80)}
+# What landing after an ender pearl does to the player.
+PEARL_DAMAGE = 5
 
 
 class Throwables(object):
@@ -59,6 +62,8 @@ class Throwables(object):
                     ball['thrower'] == 'player' and ball['age'] < SAFE_SECONDS or ball['thrower'] != 'player'):
                 continue
             found = physics.ray_distance(start, step, [c - 0.1 for c in low], [c + 0.1 for c in high])
+            if found is not None and found <= 1 and body != 'player' and self.game.mobs.dodge(body):
+                continue
             if found is not None and found <= 1 and found < nearest:
                 who, nearest = body, found
         if nearest <= 1:
@@ -75,6 +80,34 @@ class Throwables(object):
             damage = BLAZE_DAMAGE if item_id == items.SNOWBALL and who['kind'] == 'blaze' else 0
             source = [p - v for p, v in zip(ball['pos'], ball['velocity'])]
             game.mobs.hurt(who, damage, source, push=0.4, by_player=ball['thrower'] == 'player')
+        if item_id == items.ENDER_PEARL and ball['thrower'] == 'player':
+            self._arrive(ball)
         if item_id == items.EGG and random.random() < HATCH:
             for _ in range(4 if random.random() < HATCH_FOUR / HATCH else 1):
                 game.mobs.spawn('chicken', (x, y - 0.4, z))
+
+    def _arrive(self, ball):
+        """Take the player to where an ender pearl landed, hurting them a little."""
+        game = self.game
+        if not game.alive:
+            return
+        # A little back from where it hit, on the ground below.
+        speed = max(0.1, math.sqrt(sum(v * v for v in ball['velocity'])))
+        x, y, z = [p - v / speed * 0.3 for p, v in zip(ball['pos'], ball['velocity'])]
+        world = game.model.world
+        # Where it fits: there, or standing on what it hit.
+        for feet in (y - 0.2, math.floor(y + 0.5) - 0.5, math.floor(y + 0.5) + 0.5, math.floor(y + 0.5) + 1.5):
+            low, high = physics.body((x, feet + PLAYER_FEET, z), PLAYER_HALF_WIDTH, PLAYER_FEET, PLAYER_HEAD)
+            if physics.is_free(world, low, high):
+                break
+        else:
+            return
+        px, py, pz = game.position
+        game.mobs.portal((px, py - PLAYER_FEET, pz))
+        game.position = (x, feet + PLAYER_FEET, z)
+        game.dy = 0.0
+        game.fall_start_y = None
+        game.mobs.portal((x, feet, z))
+        game.sounds.play('teleport', (x, feet, z))
+        if game.is_survival:
+            game.damage_player(PEARL_DAMAGE, cause='fall')

@@ -189,6 +189,7 @@ MAP = 1073
 DISC_NAMES = ('13', 'cat', 'blocks', 'chirp', 'far', 'mall', 'mellohi', 'stal', 'strad', 'ward', '11')
 DISCS = {1074 + i: name for i, name in enumerate(DISC_NAMES)}
 DISC_13, DISC_CAT = 1074, 1075
+ENDER_PEARL = 1085
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -273,6 +274,7 @@ add_item(SIGN, "Sign", max_stack=16)
 # Snowballs and eggs are thrown one at a time.
 for _id in (SNOWBALL, EGG):
     ITEMS[_id]['max_stack'] = 16
+add_item(ENDER_PEARL, "Ender Pearl", max_stack=16)
 add_item(COMPASS, "Compass", max_stack=1)
 add_item(CLOCK, "Clock", max_stack=1)
 add_item(BOAT, "Boat", max_stack=1)

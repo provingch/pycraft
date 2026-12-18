@@ -145,6 +145,8 @@ KINDS = {
     'wolf': Kind(8, 1.6, 0.3, 0.85, [], damage=2, weight=8),
     'snow_golem': Kind(4, 1.1, 0.35, 1.8, [(items.SNOWBALL, 0, 15)], weight=0),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
+    # Calm until looked in the eyes or hit.
+    'enderman': Kind(40, 1.3, 0.3, 2.9, [(items.ENDER_PEARL, 0, 1)], hostile=True, damage=7, weight=4, reach=64),
 }
 
 # What animals that die on fire drop.
@@ -157,6 +159,17 @@ WOOL = {
 }
 # How common each color of sheep is, in thousandths.
 SHEEP_COLORS = {'white': 818, 'black': 50, 'gray': 50, 'light_gray': 50, 'brown': 30, 'pink': 2}
+
+
+# Endermen: what they pick up, how often they take and leave a block and how
+# far they go when they teleport. Water hurts them, a point each second.
+CARRIED = frozenset((blocks.GRASS, blocks.DIRT, blocks.SAND, blocks.GRAVEL, blocks.DANDELION, blocks.POPPY,
+                     blocks.BROWN_MUSHROOM, blocks.RED_MUSHROOM, blocks.TNT, blocks.CACTUS, blocks.CLAY,
+                     blocks.PUMPKIN, blocks.MELON, blocks.MYCELIUM))
+TAKE_EVERY, LEAVE_EVERY = 20.0, 30.0
+TELEPORT_REACH = 32
+# How far it notices being looked at, and for how long it stays angry.
+STARE_DISTANCE, STARE_RAGE = 64.0, 30.0
 
 
 # Slimes appear below this height, in about one chunk in ten.
@@ -194,7 +207,7 @@ class Mobs(object):
 
     def state(self):
         """Return what is saved with the world. Monsters are not."""
-        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects', 'job', 'style', 'home', 'tame', 'sitting')
+        kept = ('kind', 'yaw', 'health', 'color', 'sheared', 'effects', 'job', 'style', 'home', 'tame', 'sitting', 'carry')
         return {
             'animals': [dict({k: mob[k] for k in kept if k in mob}, pos=[round(c, 3) for c in mob['pos']])
                         for mob in self.all if not KINDS[mob['kind']].despawns],
@@ -475,6 +488,9 @@ class Mobs(object):
             mob[name] = mob.get(name, 0.0) + (wanted - mob.get(name, 0.0)) * ease
 
     def _tick_monster(self, mob, kind, dt):
+        if mob['kind'] == 'enderman':
+            self._tick_enderman(mob, kind, dt)
+            return
         if mob['kind'] == 'ghast':
             self._tick_ghast(mob, kind, dt)
             return
@@ -498,6 +514,121 @@ class Mobs(object):
         if mob['kind'] == 'skeleton' and self._shoot(mob, dt):
             return
         self._chase(mob, kind, dt)
+
+    # ------------------------------------------------------------------
+    # Endermen
+    # ------------------------------------------------------------------
+
+    def _tick_enderman(self, mob, kind, dt):
+        """Walk around moving blocks, until looked at or hit; then go after the player, teleporting."""
+        game = self.game
+        x, y, z = mob['pos']
+        feet, head = normalize((x, y + 0.5, z)), normalize((x, y + 2.5, z))
+        world = game.model.world
+        if (world.get(feet) == blocks.WATER or world.get(head) == blocks.WATER or (
+                game.model.dimension == OVERWORLD and game.weather.rains_at(head))):
+            mob['soak'] = mob.get('soak', 0.0) - dt
+            if mob['soak'] <= 0:
+                mob['soak'] = 1.0
+                self.hurt(mob, 1, mob['pos'], push=0.0)
+                if mob['health'] <= 0 or self.teleport(mob):
+                    return
+        if game.is_survival and game.alive and self._stared_at(mob):
+            if mob.get('rage', 0.0) <= 0:
+                self.game.sounds.play('enderman_stare', mob['pos'])
+            mob['rage'] = STARE_RAGE
+        mob['rage'] = max(0.0, mob.get('rage', 0.0) - dt)
+        # Angry, it trembles.
+        mob['shake'] = random.uniform(0.05, 0.12) if mob['rage'] > 0 else 0.0
+        if mob['rage'] > 0 and game.is_survival and game.alive:
+            away = math.dist(mob['pos'], game.position)
+            # Far away, or with the player out of reach, it comes closer at once.
+            if away > 12 and random.random() < dt * 0.5:
+                self.teleport(mob, toward=game.position)
+                return
+            self._chase(mob, kind, dt)
+            return
+        self._wander(mob, kind, dt)
+        if self._in_sunlight(mob) and random.random() < dt / 20.0:
+            self.teleport(mob)
+            return
+        self._move_blocks(mob, dt)
+
+    def _stared_at(self, mob):
+        """Return whether the player looks it in the eyes, with nothing in between."""
+        game = self.game
+        eye = mob['pos'][0], mob['pos'][1] + KINDS['enderman'].height - 0.35, mob['pos'][2]
+        towards = [a - b for a, b in zip(eye, game.eye_position)]
+        distance = math.sqrt(sum(c * c for c in towards))
+        if not 0.5 < distance < STARE_DISTANCE:
+            return False
+        sight = game.get_sight_vector()
+        facing = sum(a * b for a, b in zip(towards, sight)) / distance
+        return facing > 1.0 - 0.025 / distance and physics.is_clear(game.model.world, game.eye_position, eye)
+
+    def _move_blocks(self, mob, dt):
+        """Now and then pick up a block nearby, or put down the one it holds."""
+        game, world = self.game, self.game.model.world
+        x, y, z = [int(math.floor(c + 0.5)) for c in mob['pos']]
+        if mob.get('carry') is None:
+            if random.random() >= dt / TAKE_EVERY:
+                return
+            cell = x + random.randint(-2, 2), y + random.randint(-1, 2), z + random.randint(-2, 2)
+            if world.get(cell) in CARRIED:
+                mob['carry'] = world.get(cell)
+                game.remove_block(cell, harvest=False)
+        elif random.random() < dt / LEAVE_EVERY:
+            cell = x + random.randint(-1, 1), y + random.randint(0, 2), z + random.randint(-1, 1)
+            below = cell[0], cell[1] - 1, cell[2]
+            if world.get(cell) in (None, blocks.AIR) and blocks.is_opaque(world.get(below)) and not self._inside(cell):
+                game.model.add_block(cell, mob.pop('carry'))
+
+    def _inside(self, cell):
+        """Return whether some mob or the player is in a cell."""
+        low, high = (c - 0.5 for c in cell), (c + 0.5 for c in cell)
+        low, high = tuple(low), tuple(high)
+        for a, b in [self.body(mob) for mob in self.all] + [self.game.body()]:
+            if all(a[i] < high[i] and b[i] > low[i] for i in range(3)):
+                return True
+        return False
+
+    def teleport(self, mob, toward=None):
+        """Jump to a random place to stand, near the player if ``toward`` it. Return whether it went."""
+        center = toward or mob['pos']
+        reach = 8 if toward else TELEPORT_REACH
+        world = self.game.model.world
+        for _ in range(16):
+            x = int(math.floor(center[0])) + random.randint(-reach, reach)
+            z = int(math.floor(center[2])) + random.randint(-reach, reach)
+            y = int(math.floor(center[1])) + random.randint(-reach // 2, reach // 2)
+            for down in range(reach):
+                if not self.game.model.is_loaded((x, y, z)):
+                    break
+                ground = world.get((x, y - down - 1, z))
+                if ground is not None and shapes.collision_at(world, (x, y - down - 1, z)):
+                    pos = x, y - down - 0.5, z
+                    if not blocks.is_liquid(ground) and self._fits(mob['kind'], pos) and not blocks.is_liquid(
+                            world.get((x, y - down, z))):
+                        self.portal(mob['pos'])
+                        mob['pos'] = [float(c) for c in pos]
+                        mob.update(heading=None, vel_y=0.0, push=[0.0, 0.0], pace=[0.0, 0.0])
+                        self.portal(mob['pos'])
+                        self.game.sounds.play('teleport', mob['pos'])
+                        return True
+                    break
+        return False
+
+    def portal(self, pos):
+        """Show the purple sparks of a teleport around a place where someone stands."""
+        x, y, z = pos
+        for _ in range(24):
+            self.game.particles.add('portal', [x + random.uniform(-0.4, 0.4), y + random.uniform(0, 2.8),
+                                               z + random.uniform(-0.4, 0.4)],
+                                    [random.uniform(-1, 1), random.uniform(-0.5, 1), random.uniform(-1, 1)])
+
+    def dodge(self, mob):
+        """An enderman that a projectile is about to hit goes elsewhere instead. Return whether it did."""
+        return mob['kind'] == 'enderman' and self.teleport(mob)
 
     # ------------------------------------------------------------------
     # The Nether
@@ -1104,6 +1235,8 @@ class Mobs(object):
                        random.randint(fewest, most + looting))
         if mob['kind'] == 'sheep' and not mob.get('sheared'):
             self.drop(mob, WOOL[mob['color']], 1)
+        if mob.get('carry'):
+            self.drop(mob, mob.pop('carry'), 1)
         smaller = KINDS[mob['kind']].splits
         for _ in range(random.randint(2, 4) if smaller else 0):
             x, y, z = mob['pos']
@@ -1129,6 +1262,8 @@ class Mobs(object):
                 self._enrage(mob['pos'])
             elif mob['kind'] == 'wolf' and not mob.get('tame'):
                 self._enrage(mob['pos'], 'wolf')
+            elif mob['kind'] == 'enderman':
+                mob['rage'] = STARE_RAGE
             else:
                 self.defend(mob)
         mob['hurt'] = 0.3
@@ -1147,6 +1282,8 @@ class Mobs(object):
         mob['attack_cooldown'] = max(mob['attack_cooldown'], 0.5)
         if mob['health'] > 0:
             self._sound(mob, '_hurt')
+            if mob['kind'] == 'enderman' and damage and random.random() < 0.5:
+                self.teleport(mob)
         else:
             self._die(mob, looting)
 

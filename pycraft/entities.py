@@ -92,6 +92,8 @@ def draw_mob(gui, mob, light):
         _draw_sword(gui, mob, light)
     if mob['kind'] == 'mooshroom':
         _draw_mushrooms(gui, mob, light)
+    if mob['kind'] == 'enderman' and mob.get('carry'):
+        _draw_carried(gui, mob, light)
     if mob['kind'] == 'snow_golem':
         _draw_pumpkin(gui, mob, light)
     if mob.get('burning') or (mob['kind'] == 'blaze' and mob.get('shooting')):
@@ -138,6 +140,19 @@ def _draw_mushrooms(gui, mob, light):
             draw_stack(gui, {'kind': 'block', 'id': blocks.RED_MUSHROOM}, light)
             glPopMatrix()
         glPopMatrix()
+
+
+def _draw_carried(gui, mob, light):
+    """Draw the block that an enderman holds in front of it."""
+    glPushMatrix()
+    glTranslatef(*mob['pos'])
+    glRotatef(mob['yaw'], 0, 1, 0)
+    if 'dying' in mob:
+        glRotatef(90 * min(1.0, math.sqrt(mob['dying'] * 2.5)), 0, 0, 1)
+    glTranslatef(0, 22 * PIXEL, 12 * PIXEL)
+    glScalef(0.5, 0.5, 0.5)
+    draw_stack(gui, {'kind': 'block', 'id': mob['carry']}, light)
+    glPopMatrix()
 
 
 def _draw_pumpkin(gui, mob, light):

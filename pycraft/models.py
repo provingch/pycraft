@@ -237,6 +237,22 @@ MODELS = {
 
 # A minecart: a bottom and four sides, 20 pixels long along x.
 _SIDE = (0, 0, -8, -9, -1, 16, 8, 2)
+# An enderman: tall and thin, with eyes that glow. What it holds is drawn apart.
+_ENDERMAN = [
+    Part((0, -18, 0), (0, 0, -4, -8, -4, 8, 8, 8)),
+    Part((0, -18, 0), (32, 16, -4, 0, -2, 8, 12, 4)),
+    Part((-5, -16, 0), (56, 0, -1, -2, -1, 2, 30, 2), swing=0.4),
+    Part((5, -16, 0), (56, 0, -1, -2, -1, 2, 30, 2), swing=-0.4),
+    Part((-2, -6, 0), (56, 0, -1, 0, -1, 2, 30, 2), swing=-0.4),
+    Part((2, -6, 0), (56, 0, -1, 0, -1, 2, 30, 2), swing=0.4),
+]
+MODELS['enderman'] = [
+    Layer(('entity/enderman/enderman', 'entity/enderman'), (0.08, 0.06, 0.1), _ENDERMAN, size=(64, 32)),
+    Layer(('entity/enderman/enderman_eyes', 'entity/enderman_eyes'), None, _ENDERMAN[:1], size=(64, 32), glows=True),
+]
+# Arms forward, holding a block.
+CARRY_ARMS = -35
+
 # A red cow, with mushrooms on its back drawn apart.
 MODELS['mooshroom'] = [Layer(('entity/cow/mooshroom_red', 'entity/cow/red_mooshroom', 'entity/redcow'), (0.6, 0.12, 0.1),
                              MODELS['cow'][0].parts)]
@@ -435,6 +451,8 @@ def draw(gui, mob, light):
                 glRotatef(math.sin(age * 6 + part_index) * 11.5 + 23, 1, 0, 0)
             elif kind == 'squid':
                 glRotatef(mob.get('flap', 0.0), *part.axis)
+            elif kind == 'enderman' and part_index in (2, 3) and mob.get('carry'):
+                glRotatef(CARRY_ARMS, 1, 0, 0)
             elif kind in ('zombie', 'skeleton', 'pigman') and part_index in (2, 3):
                 side = 1 if part_index == 2 else -1
                 # Both hands go to the bow.

@@ -91,6 +91,8 @@ class Arrows(object):
             if who is arrow['shooter'] and arrow['age'] < SAFE_SECONDS:
                 continue
             found = physics.ray_distance(start, step, [c - 0.1 for c in low], [c + 0.1 for c in high])
+            if found is not None and found <= 1 and who is not None and self.game.mobs.dodge(who):
+                continue
             if found is not None and found < where:
                 target, where = (who,), found
         if target is not None:
