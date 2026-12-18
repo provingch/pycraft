@@ -863,6 +863,7 @@ class Window(pyglet.window.Window):
                 self._die()
                 return
             self._tick_breath(dt)
+            self._tick_suffocation()
             if 'hunger' in self.effects:
                 self.exhaust('hunger_effect', dt * self.effects['hunger'][0])
             if self.hunger > 0:
@@ -1178,6 +1179,15 @@ class Window(pyglet.window.Window):
         if self.air <= -1.0:
             self.air = 0.0
             self.damage_player(2, ignore_cooldown=True, armor=False)
+
+    def _tick_suffocation(self):
+        """Hurt the player whose head is inside a full block, twice a second."""
+        x, y, z = self.eye_position
+        for dx, dz in ((-0.1, -0.1), (0.1, -0.1), (-0.1, 0.1), (0.1, 0.1)):
+            block_id = self.model.world.get(normalize((x + dx, y, z + dz)))
+            if blocks.is_opaque(block_id) and blocks.is_solid(block_id):
+                self.damage_player(1, armor=False, cause='suffocation')
+                return
 
     @property
     def defense(self):
