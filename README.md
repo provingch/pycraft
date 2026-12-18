@@ -80,7 +80,7 @@
 <h2 align="center">What you need</h2>
 
 - **Python 3** and a graphics driver with **OpenGL 2.1** or later.
-- **Minecraft**, optional: if you own it, PyCraft reads its textures from your installed copy. See
+- **Minecraft**, installed: PyCraft reads its textures, font and interface from your copy. See
   [Minecraft textures](#minecraft-textures).
 
 <a name="play-it"></a>
@@ -98,22 +98,23 @@ python3 -m venv .venv
 |---|---|
 | `--seed 5` | Skip the title screen and play the world with that seed |
 | `--mode survival` | Skip the title screen and play in `survival` or `creative` |
-| `--no-jar` | Use the bundled `texture.png` instead of Minecraft's textures |
+| `--jar /path/to/version.jar` | The version of Minecraft to read textures from; it is remembered |
 
 <a name="minecraft-textures"></a>
 <h2 align="center">Minecraft textures</h2>
 
-PyCraft doesn't include any Minecraft files. If you own the game, it reads the textures, font and interface
-from your installed copy while it runs.
+PyCraft doesn't include any Minecraft files, and it doesn't run without them: it reads the textures, font
+and interface from a version of the game that you own, while it runs.
 
-The first time you start it from a terminal, it lists the versions it finds and asks which one to use. To
-choose another one later, edit `.pycraft_config.json`:
+The first time you start it from a terminal, it lists the versions it finds and asks which one to use, by
+number or by the path to its `.jar`. Without a terminal, give it with `--jar`. Either way, the choice is
+saved in `.pycraft_config.json`, where you can change it later:
 
 ```json
 {"minecraft_jar": "/path/to/version.jar"}
 ```
 
-Without a jar, the game still works with simple textures, and many blocks look alike.
+If there is no version to use, PyCraft says so and doesn't start.
 
 <a name="controls"></a>
 <h2 align="center">Controls</h2>
@@ -217,7 +218,6 @@ pycraft/
   window.py        Input, movement and game loop
 docs/logo.png      Project logo
 docs/pruebas-manuales.md  Checklist to try the game by hand
-texture.png        Fallback texture atlas (4x4 layout)
 ```
 
 <h3>Adding a block</h3>

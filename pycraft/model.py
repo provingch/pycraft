@@ -4,12 +4,10 @@ import math
 import time
 
 import numpy as np
-from pyglet import image
-from pyglet.graphics import TextureGroup
 
 from . import blocks, end, nether, shapes, structures, terrain
 from .chunks import SHAPE, BlockStore, Chunk
-from .config import CHEST_SLOTS, DISPENSER_SLOTS, END, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
+from .config import CHEST_SLOTS, DISPENSER_SLOTS, END, FACES, NETHER, OVERWORLD, WORLD_HEIGHT
 from .generator import GENERATOR, LAKES_SINCE, generate
 from .lighting import LightMap
 from .mesher import Mesher
@@ -24,12 +22,8 @@ KEEP_MARGIN = 4
 class Model(object):
     """Stores block IDs and keeps the chunks around the player ready to draw."""
 
-    def __init__(self, texture_path=TEXTURE_PATH, texture_group=None, deltas=None,
-                 generator=GENERATOR, dimension=OVERWORLD, kept=None):
-        if texture_group is not None:
-            self.group = texture_group
-        else:
-            self.group = TextureGroup(image.load(texture_path).get_texture())
+    def __init__(self, texture_group, deltas=None, generator=GENERATOR, dimension=OVERWORLD, kept=None):
+        self.group = texture_group
         self._set_nearest_filter()
         # Version of the terrain rules, so old worlds keep their shape.
         self.generator = generator

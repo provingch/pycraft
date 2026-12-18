@@ -7,7 +7,6 @@ import sys
 import time
 
 import pyglet
-from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
 from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, music, physics, placement,
@@ -48,7 +47,6 @@ from .config import (
     SPRINT_MULTIPLIER,
     SWIM_SPEED,
     TERMINAL_VELOCITY,
-    TEXTURE_PATH,
     TICKS_PER_SEC,
     WALKING_SPEED,
 )
@@ -136,14 +134,16 @@ TITLE_BUDGET = 0.012
 
 
 class Window(pyglet.window.Window):
-    def __init__(self, *args, texture_group=None, jar_path=None, world=None, **kwargs):
-        """Open the title screen, or go straight into ``world`` if given."""
+    def __init__(self, *args, texture_group, jar_path, world=None, **kwargs):
+        """Open the title screen, or go straight into ``world`` if given.
+
+        ``jar_path`` is the Minecraft version the textures, font and interface come from, and
+        ``texture_group`` the atlas of blocks made from it.
+        """
         super(Window, self).__init__(*args, **kwargs)
 
-        if texture_group is None:
-            texture_group = TextureGroup(pyglet.image.load(TEXTURE_PATH).get_texture())
         self.texture_group = texture_group
-        self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture) if jar_path else None
+        self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture)
         self.options = self._load_options()
         self.sounds = Sounds(self)
         self.gui = Gui(jar_path, texture_group.texture)

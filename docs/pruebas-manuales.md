@@ -4,8 +4,7 @@ Una lista para recorrer el juego a mano y confirmar que cada parte se siente bie
 no solo que funciona. Casi todo se prueba en el mundo de pruebas: crear un mundo
 con la semilla `pruebas`. Lo que necesita un mundo normal lo dice.
 
-Arrancar con `.venv/bin/python main.py`. Para probar sin el jar de Minecraft:
-`.venv/bin/python main.py --no-jar`.
+Arrancar con `.venv/bin/python main.py`.
 
 ## 1. Menús y mundos
 
@@ -79,9 +78,10 @@ Arrancar con `.venv/bin/python main.py`. Para probar sin el jar de Minecraft:
 - [ ] Al morir deja el portal de salida y el huevo; el huevo salta al tocarlo.
 - [ ] El portal de salida muestra los créditos y lleva a casa.
 
-## 11. Sin el jar
+## 11. La versión de Minecraft
 
-- [ ] Con `--no-jar` todo se ve con colores de reserva, sin errores, y suenan los sonidos generados.
+- [ ] Sin versión configurada, desde una terminal, pide elegir una por número o por ruta, y rechaza lo que no lo es.
+- [ ] Con `--jar` a algo que no es Minecraft, o sin terminal y sin versión, avisa en una ventana y no arranca.
 
 ## 12. Rendimiento
 

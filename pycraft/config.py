@@ -64,7 +64,6 @@ MODE_SURVIVAL = 'survival'
 MODE_CREATIVE = 'creative'
 
 # Rendering / UI.
-TEXTURE_PATH = 'texture.png'
 ATLAS_GRID = 32  # 32x32 tiles in the atlas built from the Minecraft jar
 MENU_FONT_NAME = 'DejaVu Sans Mono'
 RENDER_DISTANCES = [2, 3, 4, 6, 8, 12]

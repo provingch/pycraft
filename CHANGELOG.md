@@ -124,6 +124,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Shift click, number keys and `Q` in every inventory window.
 
 ### Changed
+- PyCraft now needs a version of Minecraft to run: the bundled `texture.png` and the `--no-jar` option are gone. From a terminal it asks for one, by number or by path; `--jar` gives it directly; without either, it says so in a window and doesn't start.
 - Lava hurts more, mining under water is slower, and mobs that die burning leave their drops.
 - Skeletons carry a bow and shoot from a distance instead of hitting.
 - Mobs move less stiffly: they turn and speed up gradually, look at the player or around, and fall over when they die.

@@ -2,17 +2,8 @@
 
 from .config import ATLAS_GRID
 
-# Mutable atlas grid so fallback texture.png (4x4) and jar atlas (16x16) both work.
-_atlas_grid = ATLAS_GRID
-
-
 def get_atlas_grid():
-    return _atlas_grid
-
-
-def set_atlas_grid(grid):
-    global _atlas_grid
-    _atlas_grid = int(grid)
+    return ATLAS_GRID
 
 
 def cube_vertices(x, y, z, n):
@@ -36,7 +27,7 @@ def cube_vertices(x, y, z, n):
 def tex_coord(x, y, n=None):
     """Return the bounding vertices of one textured square in the atlas."""
     if n is None:
-        n = _atlas_grid
+        n = ATLAS_GRID
     if x >= n or y >= n:
         # The 4x4 fallback atlas lacks most blocks: show stone, not a random tile.
         x, y = 2, 1
