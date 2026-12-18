@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from . import blocks
+from . import blocks, lakes
 from .chunks import SHAPE
 from .config import SEA_LEVEL, WORLD_HEIGHT
 from .terrain import (
@@ -11,8 +11,9 @@ from .terrain import (
 )
 
 # Current terrain rules. Version 1 had no biomes or plants.
-# Version 2 had no caves, version 3 no dungeons and version 4 no mineshafts or villages.
-GENERATOR = 5
+# Version 2 had no caves, version 3 no dungeons, version 4 no mineshafts or villages and version 5 no lakes.
+GENERATOR = 6
+LAKES_SINCE = 6
 
 # Trees this far outside a chunk are considered: 2 blocks of leaves, plus 2 for
 # the leaves that can stop those trees from growing.
@@ -57,8 +58,11 @@ def tree(kind, height, roll):
     return _tree(height, 4 + roll % 2, blocks.OAK_LOG, blocks.LEAVES)
 
 
-def generate(cx, cz, generator):
-    """Return the blocks of a chunk as an array indexed by [y, z, x]."""
+def generate(cx, cz, generator, known=frozenset()):
+    """Return the blocks of a chunk as an array indexed by [y, z, x].
+
+    ``known`` are the chunks that the player saw before lakes, which don't get any.
+    """
     x0, z0 = cx * 16 - MARGIN, cz * 16 - MARGIN
     # Columns including the margin, indexed by [z, x].
     zs, xs = np.mgrid[z0:z0 + 16 + 2 * MARGIN, x0:x0 + 16 + 2 * MARGIN]
@@ -66,9 +70,13 @@ def generate(cx, cz, generator):
     inner = (slice(MARGIN, -MARGIN),) * 2
     world = _terrain(xs[inner], zs[inner], all_heights[inner])
     if generator >= 2:
-        _decorate(world, xs, zs, all_heights, caves=generator >= 3)
+        lakes_on = generator >= LAKES_SINCE and (cx, cz) not in known
+        ponds = lakes.footprint(x0, z0, 16 + 2 * MARGIN, known) if lakes_on else set()
+        _decorate(world, xs, zs, all_heights, caves=generator >= 3, ponds=ponds)
         if generator >= 3:
             _carve(world, xs[inner], zs[inner], all_heights[inner])
+        if lakes_on:
+            lakes.fill(world, cx, cz, known)
     else:
         n = hashes(xs, zs)
         _grow(world, [
@@ -131,7 +139,7 @@ def _carve(world, xs, zs, height):
             y += 1
 
 
-def _decorate(world, xs, zs, all_heights, caves):
+def _decorate(world, xs, zs, all_heights, caves, ponds=frozenset()):
     """Add biome surface, trees and plants."""
     n = hashes(xs, zs)
     biome = biomes(xs, zs)
@@ -144,6 +152,8 @@ def _decorate(world, xs, zs, all_heights, caves):
         if at[0].size:
             spots[at] = ~carved(xs[at], all_heights[at], zs[at], all_heights[at])
     for x, z, h, value in _tree_spots(spots, all_heights, n):
+        if (x + xs[0, 0] + MARGIN, z + zs[0, 0] + MARGIN) in ponds:
+            continue
         roll = value // 97
         kind = biome[z + MARGIN, x + MARGIN]
         cells = tree('spruce' if kind == SNOWY else 'birch' if kind == BIRCH_FOREST and roll % 4 else 'oak', h, roll)

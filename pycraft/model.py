@@ -10,7 +10,7 @@ from pyglet.graphics import TextureGroup
 from . import blocks, nether, shapes, structures
 from .chunks import BlockStore, Chunk
 from .config import CHEST_SLOTS, FACES, NETHER, OVERWORLD, TEXTURE_PATH, WORLD_HEIGHT
-from .generator import GENERATOR, generate
+from .generator import GENERATOR, LAKES_SINCE, generate
 from .lighting import LightMap
 from .mesher import Mesher
 from .meshes import MeshCache
@@ -164,7 +164,8 @@ class Model(object):
             array = nether.generate(*key)
             meta = nether.falls(array)
         else:
-            array = generate(key[0], key[1], self.generator)
+            # Chunks known before lakes came keep the land they had.
+            array = generate(key[0], key[1], self.generator, self.kept.get(LAKES_SINCE, frozenset()))
             meta = np.zeros(array.shape, np.uint8)
         structures.build(array, meta, key[0], key[1], self.dimension, self.generator, self.kept)
         meta = bytearray(meta.tobytes())

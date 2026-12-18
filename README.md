@@ -164,6 +164,7 @@ pycraft/
   leaves.py        Leaves that decay without their tree
   maps.py          Maps and what they draw
   weather.py       Rain, snow and lightning
+  lakes.py         Ponds of water and pools of lava
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether
