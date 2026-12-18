@@ -154,6 +154,12 @@ WALL_SIGN = 219
 MUSHROOM_STEM = 220
 VINE = 221
 LILY_PAD = 222
+END_PORTAL_FRAME = 223
+END_PORTAL = 224
+# Blocks with a silverfish inside, that look like the usual ones.
+INFESTED_STONE = 225
+INFESTED_COBBLESTONE = 226
+INFESTED_STONE_BRICKS = 227
 
 # Default for ``drop``: the block drops itself. None means it drops nothing.
 SELF = 'self'
@@ -309,6 +315,14 @@ _def(OAK_TRAPDOOR, "Oak Trapdoor", (slot("oak_trapdoor"),) * 3, transparent=True
 _def(LADDER, "Ladder", (slot("ladder"),) * 3, transparent=True, hardness=0.4, shape="ladder")
 _def(VINE, "Vines", (slot("vine"),) * 3, solid=False, transparent=True, hardness=0.2, drop=None, shape="vine")
 _def(LILY_PAD, "Lily Pad", (slot("lily_pad"),) * 3, transparent=True, hardness=0.0, shape="pad")
+_def(END_PORTAL_FRAME, "End Portal Frame",
+     (slot("end_portal_frame_top"), (6, 6), slot("end_portal_frame_side")), transparent=True, breakable=False,
+     hardness=-1, luminous=1, drop=None, shape="frame")
+_def(END_PORTAL, "End Portal", (slot("end_portal"),) * 3, solid=False, breakable=False, transparent=True,
+     hardness=-1, luminous=15, drop=None, shape="end_portal")
+for _infested, _plain in ((INFESTED_STONE, STONE), (INFESTED_COBBLESTONE, COBBLESTONE),
+                          (INFESTED_STONE_BRICKS, STONE_BRICKS)):
+    _def(_infested, BLOCKS[_plain]["name"], BLOCKS[_plain]["tex_spec"], hardness=0.75, drop=None)
 _def(CHEST, "Chest", (slot("chest_top"), slot("chest_top"), slot("chest_side"), slot("chest_front")),
      transparent=True, hardness=2.5, shape="chest")
 _def(RED_BED, "Red Bed", (slot("red_bed_foot_up"), slot("bed_down"), slot("red_bed_foot_east")),
@@ -367,7 +381,8 @@ for _bid, _shape in ((SIGN, "sign"), (WALL_SIGN, "wall_sign")):
          drop={"kind": "item", "id": 1067, "count": 1}, shape=_shape)
 # Placed by tools, seeds and other items, or only seen in the world.
 NOT_ITEMS = frozenset((FARMLAND, WHEAT_CROP, PUMPKIN_STEM, MELON_STEM, REDSTONE_WIRE, REDSTONE_TORCH_OFF, FIRE,
-                       NETHER_PORTAL, NETHER_WART_PLANT, PISTON_HEAD, CAKE, SIGN, WALL_SIGN))
+                       NETHER_PORTAL, NETHER_WART_PLANT, PISTON_HEAD, CAKE, SIGN, WALL_SIGN, END_PORTAL,
+                       INFESTED_STONE, INFESTED_COBBLESTONE, INFESTED_STONE_BRICKS))
 # Blocks that give redstone power, and the cells that can notice: up to two
 # away, as power goes through blocks.
 POWER_BLOCKS = frozenset((REDSTONE_WIRE, REDSTONE_TORCH, REDSTONE_TORCH_OFF, LEVER, STONE_BUTTON, STONE_PLATE,
@@ -432,6 +447,8 @@ LEAF_BLOCKS = frozenset((LEAVES, BIRCH_LEAVES, SPRUCE_LEAVES))
 REPLACEABLE = frozenset((TALL_GRASS, FERN, DEAD_BUSH, SNOW_LAYER, WATER, LAVA, FIRE, VINE))
 # Blocks that the player climbs.
 CLIMBABLE = frozenset((LADDER, VINE))
+# What a silverfish hides in, and what it looks like.
+INFESTED = {INFESTED_STONE: STONE, INFESTED_COBBLESTONE: COBBLESTONE, INFESTED_STONE_BRICKS: STONE_BRICKS}
 
 # Default hotbar contents.
 INVENTORY = [BRICK, GRASS, SAND, STONE, OAK_LOG, OAK_PLANKS, GLASS, COBBLESTONE, DIRT]

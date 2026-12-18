@@ -35,7 +35,7 @@ def is_open(block_id):
     """Return whether a liquid can take a cell, washing away what is there."""
     return not block_id or not (
         blocks.is_solid(block_id) or blocks.is_liquid(block_id) or block_id in (
-            blocks.SUGAR_CANE, blocks.NETHER_PORTAL))
+            blocks.SUGAR_CANE, blocks.NETHER_PORTAL, blocks.END_PORTAL))
 
 
 class Fluids(object):

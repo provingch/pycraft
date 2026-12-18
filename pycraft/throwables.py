@@ -1,9 +1,10 @@
-"""Snowballs, eggs and ender pearls in the air, thrown by the player or by snow golems."""
+"""Snowballs, eggs and ender pearls in the air, thrown by the player or by snow
+golems, and eyes of ender that fly to the nearest stronghold."""
 
 import math
 import random
 
-from . import items, physics
+from . import items, physics, strongholds
 from .config import PLAYER_FEET, PLAYER_HALF_WIDTH, PLAYER_HEAD
 from .utils import normalize
 
@@ -17,6 +18,9 @@ HATCH, HATCH_FOUR = 1 / 8.0, 1 / 32.0
 COLORS = {items.SNOWBALL: (240, 245, 255), items.EGG: (235, 215, 170), items.ENDER_PEARL: (30, 90, 80)}
 # What landing after an ender pearl does to the player.
 PEARL_DAMAGE = 5
+# An eye of ender goes up and this far towards the stronghold, waits, and
+# then falls to be picked up again, or breaks.
+EYE_REACH, EYE_RISE, EYE_SECONDS, EYE_BREAKS = 12.0, 8.0, 2.2, 0.2
 
 
 class Throwables(object):
@@ -37,9 +41,48 @@ class Throwables(object):
         across = math.cos(tilt) * SPEED
         self.throw(position, (math.cos(turn) * across, math.sin(tilt) * SPEED, math.sin(turn) * across), item_id)
 
+    def send_eye(self, position):
+        """Let an eye of ender go towards the nearest stronghold. Return whether there is one."""
+        model = self.game.model
+        target = strongholds.nearest(position[0], position[2], model.kept.get(strongholds.SINCE, frozenset()))
+        if target is None:
+            return False
+        x, y, z = position
+        dx, dz = target[0] - x, target[2] - z
+        away = max(0.1, math.hypot(dx, dz))
+        ahead = min(EYE_REACH, away)
+        # Above it, it goes down.
+        rise = EYE_RISE if away > EYE_REACH else -1.0
+        goal = (x + dx / away * ahead, y + rise, z + dz / away * ahead)
+        self.all.append({'pos': [float(c) for c in position], 'velocity': [0.0, 0.0, 0.0], 'age': 0.0,
+                         'stack': items.make_stack(items.EYE_OF_ENDER), 'thrower': 'player', 'goal': goal})
+        return True
+
+    def _guide(self, eye, dt):
+        """Move an eye of ender. Return whether it is done."""
+        game = self.game
+        before = list(eye['pos'])
+        ease = min(1.0, dt * 1.6)
+        eye['pos'] = [p + (g - p) * ease for p, g in zip(eye['pos'], eye['goal'])]
+        eye['velocity'] = [(a - b) / max(dt, 1e-6) for a, b in zip(eye['pos'], before)]
+        if random.random() < dt * 30:
+            game.particles.add('portal', list(eye['pos']), [random.uniform(-0.3, 0.3) for _ in range(3)], size=0.07)
+        if eye['age'] < EYE_SECONDS:
+            return False
+        if random.random() < EYE_BREAKS:
+            game.puff(eye['pos'], 0.2, size=0.06, count=10, color=(60, 140, 110), spread=0.3)
+            game.sounds.play('break_glass', eye['pos'])
+        else:
+            game.drop_stack(eye['pos'], items.make_stack(items.EYE_OF_ENDER))
+        return True
+
     def tick(self, dt):
         for ball in list(self.all):
             ball['age'] += dt
+            if 'goal' in ball:
+                if self._guide(ball, dt):
+                    self.all.remove(ball)
+                continue
             if ball['pos'][1] < -10 or not self.game.model.is_loaded(normalize(ball['pos'])):
                 self.all.remove(ball)
                 continue

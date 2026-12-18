@@ -1,5 +1,5 @@
 """Buildings made by the world generator: fortresses in the Nether, dungeons,
-mineshafts and villages.
+mineshafts, villages and strongholds.
 
 Each chunk draws its part of a building from a plan that depends only on the
 seed, so chunks can appear in any order.
@@ -9,16 +9,16 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import blocks, items, mineshafts, terrain, villages
+from . import blocks, items, mineshafts, strongholds, terrain, villages
 from .blueprint import FIRM, PILLAR, Building, seeded as _random
 from .config import CHEST_SLOTS, NETHER, OVERWORLD, SEA_LEVEL
 from .shapes import DIRECTIONS
 
 # Generator version from which each kind of building exists.
-SINCE = {'fortress': 2, 'dungeon': 4, 'mineshaft': 5, 'village': 5}
+SINCE = {'fortress': 2, 'dungeon': 4, 'mineshaft': 5, 'village': 5, 'stronghold': 8}
 
 # Monsters of a spawner, by its state.
-SPAWNER_KINDS = ('zombie', 'skeleton', 'spider', 'blaze')
+SPAWNER_KINDS = ('zombie', 'skeleton', 'spider', 'blaze', 'silverfish')
 
 # Blocks from one possible fortress to the next, and how many exist.
 REGION = 256
@@ -61,6 +61,8 @@ def loot(dimension, position):
     for found, kind_table in ((mineshaft_at(x, z), MINESHAFT_LOOT), (village_at(x, z), VILLAGE_LOOT)):
         if dimension == OVERWORLD and found is not None and position in found.chests:
             table, times = kind_table, rng.randint(3, 6)
+    if dimension == OVERWORLD and strongholds.loot_of(position) is not None:
+        table, times = strongholds.loot_of(position), rng.randint(2, 5)
     slots = [None] * CHEST_SLOTS
     for _ in range(times):
         item_id, fewest, most, _ = rng.choices(table, [entry[3] for entry in table])[0]
@@ -306,6 +308,8 @@ def build(world, meta, cx, cz, dimension, generator, kept):
             _dungeons(world, meta, cx, cz)
         if exists('mineshaft') is not False:
             found = [mineshaft_at(cx * 16, cz * 16, exists('mineshaft')), village_at(cx * 16, cz * 16, exists('village'))]
+        if exists('stronghold') is not False:
+            found += strongholds.strongholds(exists('stronghold'))
     for building in found:
         if building is not None and (cx, cz) in building.parts:
             building.paint(world, meta, cx, cz)

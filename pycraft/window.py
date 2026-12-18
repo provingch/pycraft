@@ -11,7 +11,7 @@ from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
 from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, music, physics, placement,
-               potions, recipes, renderer, shader, shapes, sky, storage)
+               potions, recipes, renderer, shader, shapes, sky, storage, strongholds)
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -1600,6 +1600,8 @@ class Window(pyglet.window.Window):
                 if target == blocks.CAKE:
                     self._eat_cake(block)
                     return
+                if target == blocks.END_PORTAL_FRAME and self._put_eye(block):
+                    return
                 if self.redstone.use(block):
                     return
                 if placement.toggle(self.model, block, self._facing()):
@@ -1612,7 +1614,7 @@ class Window(pyglet.window.Window):
                 self._strike(block, previous)
                 return
             if (self._use_bucket(vector, block, previous) or self._fill_bottle(vector) or self._float_pad(vector)
-                    or self._throw_potion() or self._throw_ball()):
+                    or self._throw_potion() or self._throw_ball() or self._throw_eye()):
                 return
             if block and self._try_farm(block, previous):
                 return
@@ -1755,6 +1757,33 @@ class Window(pyglet.window.Window):
         self.sounds.play('throw')
         if self.is_survival:
             self._use_one_held()
+        return True
+
+    def _throw_eye(self):
+        """Let the held eye of ender go to the nearest stronghold. Return whether it went."""
+        if (self.held_stack is None or self.held_stack['id'] != items.EYE_OF_ENDER
+                or self.model.dimension != OVERWORLD or not self.throwables.send_eye(self.eye_position)):
+            return False
+        self.sounds.play('throw')
+        if self.is_survival:
+            self._use_one_held()
+        return True
+
+    def _put_eye(self, cell):
+        """Put the held eye of ender in a frame, which may light the portal. Return whether it did."""
+        meta = self.model.world.state(cell)[1]
+        if self.held_stack is None or self.held_stack['id'] != items.EYE_OF_ENDER or meta & shapes.EYE:
+            return False
+        self.model.add_block(cell, blocks.END_PORTAL_FRAME, meta | shapes.EYE)
+        self.sounds.play('eye_place', cell)
+        if self.is_survival:
+            self._use_one_held()
+        inside = strongholds.portal_inside(self.model.world, cell)
+        for spot in inside:
+            if self.model.world.get(spot) in (None, blocks.AIR) or self.model.world.get(spot) in blocks.REPLACEABLE:
+                self.model.add_block(spot, blocks.END_PORTAL)
+        if inside:
+            self.sounds.play('portal_open', inside[4])
         return True
 
     def _throw_ball(self):
@@ -2056,6 +2085,9 @@ class Window(pyglet.window.Window):
         block_id, meta = self.model.world.state(position)
         if block_id == blocks.JUKEBOX:
             self.jukeboxes.eject(position)
+        if block_id in blocks.INFESTED and harvest and self.is_survival:
+            self.mobs.release_silverfish(position)
+            return
         for stack in self.model.contents(position):
             self.drop_stack(position, stack)
         self.model.remove_block(position)

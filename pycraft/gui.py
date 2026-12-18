@@ -31,6 +31,7 @@ BLOCK_SPRITES = {blocks.OAK_DOOR: 'item/oak_door', blocks.IRON_DOOR: 'item/iron_
 
 # Items whose texture name differs from their display name.
 ITEM_TEXTURE_NAMES = {
+    items.EYE_OF_ENDER: 'ender_eye',
     items.CHEST_MINECART: 'chest_minecart',
     items.FURNACE_MINECART: 'furnace_minecart',
     items.SIGN: 'oak_sign',

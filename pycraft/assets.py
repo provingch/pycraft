@@ -197,6 +197,10 @@ for _level, _tint in enumerate(((95, 0, 0), (150, 0, 0), (200, 0, 0), (255, 30, 
     EXTRA_TEXTURES['redstone_line_%d' % _level] = (['redstone_dust_line0', 'redstone_dust_line'], _tint)
 EXTRA_TEXTURES.update((name, ([], None)) for name in ('mushroom_stem', 'mushroom_block_inside'))
 EXTRA_TEXTURES.update({'vine': ([], 'foliage'), 'lily_pad': (['waterlily'], (32, 128, 48))})
+EXTRA_TEXTURES.update((name, ([], None)) for name in ('end_portal_frame_top', 'end_portal_frame_side',
+                                                     'end_portal_frame_eye'))
+# The stars of the portal to the End, from its picture of the sky. See ``_end_portal_tile``.
+EXTRA_TEXTURES['end_portal'] = ([], None)
 
 _FIRST_EXTRA_ROW = 8
 _EXTRA_SLOTS = {name: (i % ATLAS_GRID, _FIRST_EXTRA_ROW + i // ATLAS_GRID)
@@ -509,6 +513,8 @@ def build_atlas_image_data(jar_path, grid=None):
                 name = names[0][:-len('.png')]
                 if name in CHEST_TILES and has_chests:
                     tw, th, pixels = tile, tile, _chest_tile(zf, prefix, name, tile)
+                elif name == 'end_portal':
+                    tw, th, pixels = tile, tile, _end_portal_tile(zf, prefix, tile)
                 else:
                     tw, th, pixels = _read_texture_any(zf, prefix, names)
             except Exception:
@@ -532,6 +538,36 @@ def build_atlas_image_data(jar_path, grid=None):
                 atlas[dst_start:dst_start + tile * 4] = pixels[src_start:src_end]
 
     return pyglet.image.ImageData(atlas_w, atlas_h, 'RGBA', bytes(atlas), pitch=atlas_w * 4)
+
+
+def _end_portal_tile(zf, prefix, tile):
+    """Return a dark tile with the stars of the End portal."""
+    path = prefix.rsplit('/', 2)[0] + '/entity/end_portal/end_portal.png'
+    try:
+        import pyglet
+        image = pyglet.image.load(path, file=zf.open(path)).get_image_data()
+        width, height = image.width, image.height
+        source = image.get_data('RGBA', width * 4)
+    except Exception:
+        width = height = 1
+        source = bytes((40, 60, 60, 255))
+    sums = []
+    for y in range(tile):
+        for x in range(tile):
+            # How many stars fall in each pixel.
+            total = count = 0
+            for sy in range(y * height // tile, max(y * height // tile + 1, (y + 1) * height // tile)):
+                for sx in range(x * width // tile, max(x * width // tile + 1, (x + 1) * width // tile)):
+                    total += source[(sy * width + sx) * 4]
+                    count += 1
+            sums.append(total / count)
+    # Only the brightest tenth shows, on a sky that is almost black.
+    bright = sorted(sums)[len(sums) * 9 // 10]
+    out = bytearray(tile * tile * 4)
+    for i, value in enumerate(sums):
+        star = value >= bright and value > 0
+        out[i * 4:i * 4 + 4] = (60, 110, 105, 255) if star else (6, 12, 14, 255)
+    return out
 
 
 def _tint_grass_side(zf, prefix, pixels, tile, color):

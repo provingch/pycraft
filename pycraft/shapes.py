@@ -26,6 +26,8 @@ FULL = (0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
 OPEN = 4
 UPPER = 8
 RIGHT_HINGE = 16
+# An end portal frame with an eye of ender.
+EYE = 4
 # Held open by redstone.
 POWERED = 32
 # The half of a bed with the pillow.
@@ -177,6 +179,11 @@ def parts(block_id, meta, links):
         return [_px(1 + 2 * meta, 0, 1, 15, 8, 15)]
     if shape == 'portal':
         return [rotate(_px(0, 0, 6, 16, 16, 10), meta)]
+    if shape == 'frame':
+        # With an eye of ender on top, if it has one.
+        return [_px(0, 0, 0, 16, 13, 16)] + ([_px(4, 13, 4, 12, 16, 12)] if meta & EYE else [])
+    if shape == 'end_portal':
+        return [_px(0, 0, 0, 16, 12, 16)]
     if shape in ('piston', 'piston_head'):
         return [_turn_box(box, meta & FACING) for box in _piston_boxes(block_id, meta)]
     return []
@@ -464,6 +471,14 @@ def faces(block_id, meta=0, links=0):
         return [face.rotated(meta & 3) for face in _box_faces(box, spec, (0, 1, 2, 3))]
     if shape == 'pad':
         return _box_faces(_px(0, 0.25, 0, 16, 0.25, 16), spec, (2, 3, 4, 5))
+    if shape == 'end_portal':
+        return _box_faces(_px(0, 12, 0, 16, 12, 16), spec, (1, 2, 3, 4, 5))
+    if shape == 'frame':
+        result = _box_faces(_px(0, 0, 0, 16, 13, 16), spec)
+        if meta & EYE:
+            eye = slot('end_portal_frame_eye')
+            result += _box_faces(_px(4, 13, 4, 12, 16, 12), (eye, eye, eye), (1,))
+        return [face.rotated(meta & 3) for face in result]
     if shape == 'cake':
         result = _box_faces(parts(block_id, meta, links)[0], spec)
         if meta:

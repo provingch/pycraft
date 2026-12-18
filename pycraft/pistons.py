@@ -8,7 +8,8 @@ PISTONS = (blocks.PISTON, blocks.STICKY_PISTON)
 MOST = 12
 # Blocks that never move.
 FIXED = frozenset((blocks.OBSIDIAN, blocks.BEDROCK, blocks.CHEST, blocks.FURNACE, blocks.MOB_SPAWNER,
-                   blocks.ENCHANTING_TABLE, blocks.BREWING_STAND, blocks.NETHER_PORTAL, blocks.PISTON_HEAD))
+                   blocks.ENCHANTING_TABLE, blocks.BREWING_STAND, blocks.NETHER_PORTAL, blocks.PISTON_HEAD,
+                   blocks.END_PORTAL_FRAME, blocks.END_PORTAL))
 
 
 def _step(cell, by, times=1):

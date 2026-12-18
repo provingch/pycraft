@@ -14,7 +14,7 @@ from .terrain import (
 # Current terrain rules. Version 1 had no biomes or plants.
 # Version 2 had no caves, version 3 no dungeons, version 4 no mineshafts or villages, version 5 no lakes
 # and version 6 had only four biomes.
-GENERATOR = 7
+GENERATOR = 8
 LAKES_SINCE = 6
 
 # Trees this far outside a chunk are considered: 2 blocks of leaves, plus 2 for

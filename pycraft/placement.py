@@ -96,7 +96,7 @@ def _meta(world, block_id, position, side, turn):
             if shapes.offset(t) == side and _is_wall(world, _step(position, side, -1)):
                 return t
         return None
-    if blocks.shape(block_id) in ('stairs', 'gate'):
+    if blocks.shape(block_id) in ('stairs', 'gate', 'frame'):
         return turn
     if block_id in shapes.FRONT_BLOCKS:
         # The front looks back at the player.

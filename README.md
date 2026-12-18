@@ -52,8 +52,10 @@
 - **Boats:** put one on water and right click it to get in; `W` takes it where you look. Crash it fast and it breaks.
 - **Fishing:** cast the rod on water and right click again when the bobber dips.
 - **Little things:** signs you can write on, cake to share, milk that takes away effects, a compass, a clock and a map that draws what you explore.
-- **Buildings:** villages with villagers, abandoned mineshafts and dungeons, and
-  fortresses in the Nether, all with chests to find.
+- **Buildings:** villages with villagers, abandoned mineshafts and dungeons,
+  fortresses in the Nether and strongholds deep underground, all with chests to
+  find. Eyes of ender show the way to the strongholds, and light the portal to
+  the End that waits in each one.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
   puts them on.
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, and some
@@ -169,6 +171,7 @@ pycraft/
   splashes.py      Splash potions in the air
   throwables.py    Snowballs and eggs in the air
   structures.py    Where buildings go, dungeons and Nether fortresses, and their loot
+  strongholds.py   Strongholds and the portal to the End
   blueprint.py     Buildings as boxes of blocks, drawn chunk by chunk
   mineshafts.py    Abandoned mineshafts
   villages.py      Villages

@@ -333,6 +333,13 @@ RECIPES = {
     'wolf': (lambda r: _noise(r, 0.6, (900, 500, 1)) * (0.5 + 0.5 * np.sin(2 * math.pi * 3 * _times(0.6))) * _fade(0.6, 0.3, 0.05), 0.3),
     'wolf_angry': (lambda r: _voice(r, 0.8, [95, 110, 90], [(500, 250, 1), (1200, 400, 0.4)], 0.3, (25, 0.5), 0.2), 0.5),
     'wolf_hurt': (lambda r: _voice(r, 0.25, [700, 900, 600], [(1100, 400, 1), (2400, 600, 0.4)], 0.1), 0.5),
+    # Silverfish: a dry hiss. The eye of ender and the portal to the End. Placeholders.
+    'silverfish': (lambda r: _noise(r, 0.35, (5000, 2500, 1)) * _fade(0.35, 0.2, 0.02) * 0.6, 0.3),
+    'silverfish_hurt': (lambda r: _noise(r, 0.25, (4500, 2000, 1)) * _fade(0.25, 0.15, 0.01), 0.4),
+    'silverfish_death': (lambda r: _noise(r, 0.5, (4000, 2000, 1)) * _fade(0.5, 0.35, 0.01), 0.4),
+    'eye_place': (lambda r: _tone(0.5, np.linspace(500, 800, len(_times(0.5)))) * _fade(0.5, 0.4, 0.01), 0.4),
+    'portal_open': (lambda r: _tone(2.5, np.linspace(120, 420, len(_times(2.5)))) * _fade(2.5, 1.5, 0.3)
+                    + 0.4 * _noise(r, 2.5, (700, 400, 1)) * _fade(2.5, 1.5, 0.3), 0.8),
     # Endermen: a low warble, played backwards when angry. Placeholders.
     'enderman': (lambda r: _voice(r, 0.8, [180, 240, 150, 210], [(500, 250, 1), (1400, 400, 0.3)], 0.2, (14, 0.5)), 0.4),
     'enderman_hurt': (lambda r: _voice(r, 0.5, [300, 420, 260], [(700, 300, 1), (1800, 500, 0.4)], 0.2, (20, 0.5)), 0.55),

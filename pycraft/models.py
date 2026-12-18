@@ -237,6 +237,24 @@ MODELS = {
 
 # A minecart: a bottom and four sides, 20 pixels long along x.
 _SIDE = (0, 0, -8, -9, -1, 16, 8, 2)
+# A silverfish: seven segments, smaller to both ends, that wiggle as it goes.
+_SILVERFISH_SIZES = ((3, 2, 2), (4, 3, 2), (6, 4, 3), (3, 3, 3), (2, 2, 3), (2, 1, 2), (1, 1, 2))
+_SILVERFISH_UV = ((0, 0), (0, 4), (0, 9), (0, 16), (0, 22), (11, 0), (13, 4))
+
+
+def _silverfish():
+    parts, z = [], -3.5
+    for i, ((w, h, d), (u, v)) in enumerate(zip(_SILVERFISH_SIZES, _SILVERFISH_UV)):
+        parts.append(Part((0, 24 - h, z), (u, v, -w / 2.0, 0, -d / 2.0, w, h, d),
+                          swing=0.5 * (1 if i % 2 else -1) * min(i, 3), axis=(0, 1, 0)))
+        if i < 6:
+            z += (d + _SILVERFISH_SIZES[i + 1][2]) * 0.5
+    return parts
+
+
+MODELS['silverfish'] = [Layer(('entity/silverfish/silverfish', 'entity/silverfish'), (0.55, 0.55, 0.58),
+                              _silverfish(), size=(64, 32))]
+
 # An enderman: tall and thin, with eyes that glow. What it holds is drawn apart.
 _ENDERMAN = [
     Part((0, -18, 0), (0, 0, -4, -8, -4, 8, 8, 8)),

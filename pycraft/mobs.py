@@ -145,6 +145,8 @@ KINDS = {
     'wolf': Kind(8, 1.6, 0.3, 0.85, [], damage=2, weight=8),
     'snow_golem': Kind(4, 1.1, 0.35, 1.8, [(items.SNOWBALL, 0, 15)], weight=0),
     'chicken': Kind(4, 1.0, 0.2, 0.7, [(items.FEATHER, 0, 2), (items.RAW_CHICKEN, 1, 1)], weight=10),
+    # In strongholds, from cages and from blocks that hide them.
+    'silverfish': Kind(8, 1.7, 0.2, 0.3, [], hostile=True, damage=1, weight=0, points=5),
     # Calm until looked in the eyes or hit.
     'enderman': Kind(40, 1.3, 0.3, 2.9, [(items.ENDER_PEARL, 0, 1)], hostile=True, damage=7, weight=4, reach=64),
 }
@@ -168,6 +170,8 @@ CARRIED = frozenset((blocks.GRASS, blocks.DIRT, blocks.SAND, blocks.GRAVEL, bloc
                      blocks.PUMPKIN, blocks.MELON, blocks.MYCELIUM))
 TAKE_EVERY, LEAVE_EVERY = 20.0, 30.0
 TELEPORT_REACH = 32
+# How far a hurt silverfish calls the others.
+WAKE_REACH = 5
 # How far it notices being looked at, and for how long it stays angry.
 STARE_DISTANCE, STARE_RAGE = 64.0, 30.0
 
@@ -625,6 +629,23 @@ class Mobs(object):
             self.game.particles.add('portal', [x + random.uniform(-0.4, 0.4), y + random.uniform(0, 2.8),
                                                z + random.uniform(-0.4, 0.4)],
                                     [random.uniform(-1, 1), random.uniform(-0.5, 1), random.uniform(-1, 1)])
+
+    def wake_silverfish(self, pos, reach=WAKE_REACH):
+        """Bring out some of the silverfish hidden in blocks around a place."""
+        world = self.game.model.world
+        x, y, z = [int(math.floor(c + 0.5)) for c in pos]
+        for dx in range(-reach, reach + 1):
+            for dy in range(-2, 3):
+                for dz in range(-reach, reach + 1):
+                    cell = x + dx, y + dy, z + dz
+                    if world.get(cell) in blocks.INFESTED and random.random() < 0.5:
+                        self.release_silverfish(cell)
+
+    def release_silverfish(self, cell):
+        """Break a block that hides a silverfish and let it out."""
+        self.game.model.remove_block(cell)
+        self.game.puff(cell, 0.3, color=(140, 140, 140))
+        self.spawn('silverfish', (cell[0], cell[1] - 0.5, cell[2]))
 
     def dodge(self, mob):
         """An enderman that a projectile is about to hit goes elsewhere instead. Return whether it did."""
@@ -1264,6 +1285,8 @@ class Mobs(object):
                 self._enrage(mob['pos'], 'wolf')
             elif mob['kind'] == 'enderman':
                 mob['rage'] = STARE_RAGE
+            elif mob['kind'] == 'silverfish':
+                self.wake_silverfish(mob['pos'])
             else:
                 self.defend(mob)
         mob['hurt'] = 0.3

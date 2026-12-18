@@ -16,6 +16,8 @@ from .shapes import DIRECTIONS
 PILLAR = -1
 # Instead of a block: the block in the state, only where there is no ground.
 PATCH = -2
+# Instead of a block: stone bricks, some of them mossy, cracked or with a silverfish inside.
+WORN = -3
 
 FIRM = [blocks.is_opaque(i) for i in range(256)]
 _FIRM_ARRAY = np.array(FIRM)
@@ -65,6 +67,13 @@ class Building(object):
                         while y > 0 and not FIRM[world[y, z, x]]:
                             world[y, z, x], meta[y, z, x] = state, 0
                             y -= 1
+            elif block_id == WORN:
+                ys, zz, xx = np.mgrid[y0:y1 + 1, zs, xs]
+                luck = terrain.hashes(xx + left, ys, zz + top, 409) % 100
+                world[y0:y1 + 1, zs, xs] = np.select(
+                    [luck < 20, luck < 35, luck < 37], [blocks.MOSSY_STONE_BRICKS, blocks.CRACKED_STONE_BRICKS,
+                                                        blocks.INFESTED_STONE_BRICKS], blocks.STONE_BRICKS)
+                meta[y0:y1 + 1, zs, xs] = 0
             elif block_id == PATCH:
                 part = world[y0:y1 + 1, zs, xs]
                 empty = ~_FIRM_ARRAY[part]
