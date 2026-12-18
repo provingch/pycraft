@@ -189,36 +189,38 @@ class TitleScreen(Screen):
         gui.text('Not affiliated with Mojang', gui.width - 2, 2, align='right')
 
     def _draw_logo(self):
-        """Draw the name as extruded cobblestone letters."""
-        gui = self.gui
-        size = 6
-        word = 'PYCRAFT'
-        left = (gui.width - (len(word) * 5 - 1) * size) / 2
-        top = gui.height - 28
-        cells = []
-        for i, letter in enumerate(word):
-            for row, line in enumerate(LOGO[letter]):
-                for col, mark in enumerate(line):
-                    if mark == '#':
-                        cells.append((i * 5 + col, row))
-        u0, v0, u1 = tex_coord(3, 1)[:3]
-        step = (u1 - u0) / 4
+        draw_logo(self.gui, self.gui.height - 28)
 
-        def layer(dy, shade, grow=0):
-            vertices, tex = [], []
-            for col, row in cells:
-                x, y = left + col * size - grow, top - (row + 1) * size + dy - grow
-                s = size + grow * 2
-                vertices += [x, y, x + s, y, x + s, y + s, x, y + s]
-                u, v = u0 + col % 4 * step, v0 + (3 - row % 4) * step
-                tex += [u, v, u + step, v, u + step, v + step, u, v + step]
-            gui._quads(vertices, (shade, shade, shade, 255) * (len(vertices) // 2), tex, gui.atlas)
 
-        for dy in (-4, -3, -2, -1, 0):
-            layer(dy, 0, grow=1)
-        for dy in (-4, -3, -2, -1):
-            layer(dy, 90)
-        layer(0, 255)
+def draw_logo(gui, top):
+    """Draw the name as extruded cobblestone letters, from some height down."""
+    size = 6
+    word = 'PYCRAFT'
+    left = (gui.width - (len(word) * 5 - 1) * size) / 2
+    cells = []
+    for i, letter in enumerate(word):
+        for row, line in enumerate(LOGO[letter]):
+            for col, mark in enumerate(line):
+                if mark == '#':
+                    cells.append((i * 5 + col, row))
+    u0, v0, u1 = tex_coord(3, 1)[:3]
+    step = (u1 - u0) / 4
+
+    def layer(dy, shade, grow=0):
+        vertices, tex = [], []
+        for col, row in cells:
+            x, y = left + col * size - grow, top - (row + 1) * size + dy - grow
+            s = size + grow * 2
+            vertices += [x, y, x + s, y, x + s, y + s, x, y + s]
+            u, v = u0 + col % 4 * step, v0 + (3 - row % 4) * step
+            tex += [u, v, u + step, v, u + step, v + step, u, v + step]
+        gui._quads(vertices, (shade, shade, shade, 255) * (len(vertices) // 2), tex, gui.atlas)
+
+    for dy in (-4, -3, -2, -1, 0):
+        layer(dy, 0, grow=1)
+    for dy in (-4, -3, -2, -1):
+        layer(dy, 90)
+    layer(0, 255)
 
 
 class WorldScreen(Screen):
@@ -398,6 +400,7 @@ class OptionsScreen(Screen):
                    'Music: %s' % ('No device' if not w.sounds.works else
                                   '%d%%' % w.options['music'] if w.options['music'] else 'OFF'),
                    lambda: self.change(w.cycle_music), enabled=w.sounds.works),
+            Button(left + 158, top + 48, 150, 'Credits', lambda: w.open_screen(CreditsScreen(w, self))),
             Button(self.center(), top + 120, 200, 'Done', self.back),
         ]
 
@@ -503,6 +506,60 @@ class DeathScreen(Screen):
         left = gui.width / 2 - gui.text_width(text + str(self.score)) / 2
         self.label(text, left, 100)
         self.label(str(self.score), left + gui.text_width(text), 100, (255, 255, 85, 255))
+
+
+# The lines of the credits; the ones that start with '#' are headings.
+CREDITS = (
+    'A game of blocks in the spirit of Minecraft 1.0,', 'written in Python with pyglet.', '',
+    '#The world', 'Hills, caves, ravines, lakes, villages, mineshafts,', 'dungeons and fortresses, made from a seed.', '',
+    '#Its life', 'Animals, monsters, wolves and golems,', 'farms, redstone, potions and enchantments.', '',
+    '#Textures', 'Taken from your own copy of Minecraft,', 'or drawn as plain colors without one.', '',
+    '#Sounds and music', 'Made by the game itself, note by note.', '',
+    '#Not affiliated with Mojang', '', '', '', 'Thanks for playing!',
+)
+CREDITS_SPEED = 14.0
+LINE_HEIGHT = 12
+
+
+class CreditsScreen(Screen):
+    """The credits, going up the screen. Space makes them go faster; Escape or a click leaves."""
+
+    def __init__(self, window, parent):
+        super(CreditsScreen, self).__init__(window)
+        self.parent = parent
+        self.scrolled = 0.0
+        self.last = time.time()
+        self.fast = False
+
+    def draw_background(self):
+        self.gui.rect(0, 0, self.gui.width, self.gui.height, (0, 0, 0, 255))
+
+    def draw_content(self, x, y):
+        gui = self.gui
+        now = time.time()
+        self.scrolled += (now - self.last) * CREDITS_SPEED * (4 if self.fast else 1)
+        self.last = now
+        top = self.scrolled - 10
+        draw_logo(gui, top)
+        for i, line in enumerate(CREDITS):
+            height = top - 60 - i * LINE_HEIGHT
+            if 0 < height < gui.height + LINE_HEIGHT:
+                heading = line.startswith('#')
+                gui.text(line.lstrip('#'), gui.width / 2, height - 8, YELLOW if heading else WHITE, 'center')
+        if top - 60 - len(CREDITS) * LINE_HEIGHT > gui.height + 20:
+            self.back()
+
+    def key(self, symbol):
+        if symbol == key.SPACE:
+            self.fast = not self.fast
+        else:
+            super(CreditsScreen, self).key(symbol)
+
+    def click(self, x, y, button):
+        self.back()
+
+    def back(self):
+        self.window.open_screen(self.parent)
 
 
 class ConfirmScreen(Screen):
