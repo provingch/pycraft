@@ -432,7 +432,7 @@ def draw_minecart(gui, cart, light):
     """Draw a minecart, with its chest if it has one."""
     models.draw(gui, {'kind': 'minecart', 'pos': cart['pos'], 'yaw': cart['yaw'], 'pitch': cart['pitch'],
                       'shake': cart['shake']}, light)
-    if cart['kind'] == 'chest':
+    if cart['kind'] in ('chest', 'furnace'):
         x, y, z = cart['pos']
         glPushMatrix()
         glTranslatef(x, y, z)
@@ -440,7 +440,7 @@ def draw_minecart(gui, cart, light):
         glRotatef(cart['pitch'], 0, 0, 1)
         glTranslatef(0, 0.2 + 0.375, 0)
         glScalef(0.75, 0.75, 0.75)
-        draw_stack(gui, {'kind': 'block', 'id': blocks.CHEST}, light)
+        draw_stack(gui, {'kind': 'block', 'id': blocks.CHEST if cart['kind'] == 'chest' else blocks.FURNACE}, light)
         glPopMatrix()
 
 

@@ -183,6 +183,7 @@ FISHING_ROD = 1068
 COMPASS = 1069
 CLOCK = 1070
 BOAT = 1071
+FURNACE_MINECART = 1072
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -259,6 +260,7 @@ for _id in (MUSHROOM_STEW, BUCKET, WATER_BUCKET, LAVA_BUCKET):
     ITEMS[_id]["max_stack"] = 1
 add_item(MINECART, "Minecart", max_stack=1)
 add_item(CHEST_MINECART, "Minecart with Chest", max_stack=1)
+add_item(FURNACE_MINECART, "Minecart with Furnace", max_stack=1)
 add_item(CAKE, "Cake", max_stack=1)
 add_item(MILK_BUCKET, "Milk Bucket", max_stack=1)
 add_item(SIGN, "Sign", max_stack=16)

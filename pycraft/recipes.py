@@ -54,6 +54,7 @@ SHAPED = [
     (('PPP', 'CIC', 'CRC'), {'P': PLANKS, 'C': b.COBBLESTONE, 'I': i.IRON_INGOT, 'R': i.REDSTONE}, b.PISTON, 1),
     (('S', 'P'), {'S': i.SLIMEBALL, 'P': b.PISTON}, b.STICKY_PISTON, 1),
     (('C', 'M'), {'C': b.CHEST, 'M': i.MINECART}, i.CHEST_MINECART, 1),
+    (('F', 'M'), {'F': b.FURNACE, 'M': i.MINECART}, i.FURNACE_MINECART, 1),
 ]
 
 for _material, _slab, _stairs in (

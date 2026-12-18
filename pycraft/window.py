@@ -1476,6 +1476,9 @@ class Window(pyglet.window.Window):
         if button == mouse.RIGHT and cart:
             if cart['kind'] == 'chest':
                 self._toggle_inventory(chest=[cart])
+            elif cart['kind'] == 'furnace':
+                if self.minecarts.refuel(cart, self.held_stack, self.position) and self.is_survival:
+                    self._use_one_held()
             elif self.riding is None and not self.sneaking:
                 self.ride_minecart(cart)
             return

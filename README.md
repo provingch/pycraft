@@ -57,7 +57,7 @@
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: the furnace minecart, trading with villagers, the End, music and multiplayer.
+Not there yet: trading with villagers, the End, music and multiplayer.
 
 ## Quick start
 

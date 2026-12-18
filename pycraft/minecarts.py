@@ -30,7 +30,13 @@ SEAT = 0.3
 # Hits that break it, as damage taken; it heals with time.
 SOLID_DAMAGE = 40
 
-KINDS = {items.MINECART: 'minecart', items.CHEST_MINECART: 'chest'}
+KINDS = {items.MINECART: 'minecart', items.CHEST_MINECART: 'chest', items.FURNACE_MINECART: 'furnace'}
+# What else a minecart is made of, dropped when it breaks.
+CARRIES = {'chest': blocks.CHEST, 'furnace': blocks.FURNACE}
+# Seconds that a piece of coal keeps a furnace minecart going, the speed it keeps and how fast it gets there.
+FUEL_SECONDS = 180.0
+FURNACE_SPEED, FURNACE_PULL = 4.0, 8.0
+FUELS = (items.COAL, items.CHARCOAL)
 ITEM_OF = {kind: item_id for item_id, kind in KINDS.items()}
 
 
@@ -46,7 +52,7 @@ class Minecarts(object):
         self.all = []
 
     def state(self):
-        keep = ('kind', 'yaw', 'items')
+        keep = ('kind', 'yaw', 'items', 'fuel', 'push')
         return [dict({k: cart[k] for k in keep if k in cart}, pos=[round(c, 3) for c in cart['pos']],
                      velocity=[round(c, 3) for c in cart['velocity']]) for cart in self.all]
 
@@ -54,6 +60,9 @@ class Minecarts(object):
         for entry in saved:
             cart = self.add(entry['kind'], entry['pos'], entry.get('yaw', 0.0))
             cart['velocity'] = list(entry.get('velocity', (0.0, 0.0, 0.0)))
+            for name in ('fuel', 'push'):
+                if name in entry:
+                    cart[name] = entry[name]
             if 'items' in entry:
                 cart['items'] = [self.game._load_stack(stack) if stack else None for stack in entry['items']]
 
@@ -62,6 +71,8 @@ class Minecarts(object):
                 'damage': 0.0, 'shake': 0.0, 'rail': None}
         if kind == 'chest':
             cart['items'] = [None] * CHEST_SLOTS
+        if kind == 'furnace':
+            cart['fuel'], cart['push'] = 0.0, [0.0, 0.0]
         self.all.append(cart)
         return cart
 
@@ -197,11 +208,38 @@ class Minecarts(object):
                 speed *= BRAKE ** dt
                 if abs(speed) < 0.3:
                     speed = 0.0
+        if cart.get('fuel', 0) > 0:
+            speed = self._burn(cart, way, speed, dt)
         drag = RIDDEN_DRAG if game.riding is cart else EMPTY_DRAG
         speed *= (1 - drag) ** dt
         if abs(speed) < 0.02:
             speed = 0.0
         return max(-TOP_SPEED, min(TOP_SPEED, speed))
+
+    def _burn(self, cart, way, speed, dt):
+        """Let a furnace minecart push itself on, the way it was sent or the way it goes."""
+        cart['fuel'] = max(0.0, cart['fuel'] - dt)
+        push = cart['push'][0] * way[0] + cart['push'][1] * way[1]
+        sign = math.copysign(1.0, speed) if abs(speed) > 0.1 else math.copysign(1.0, push) if abs(push) > 0.1 else 0.0
+        if sign:
+            # It follows the rail round the curves.
+            cart['push'] = [way[0] * sign, way[1] * sign]
+            if speed * sign < FURNACE_SPEED:
+                speed = sign * min(FURNACE_SPEED, speed * sign + FURNACE_PULL * dt) / (1 - EMPTY_DRAG) ** dt
+        if random.random() < dt * 4:
+            x, y, z = cart['pos']
+            self.game.puff((x, y + 1.0, z), 0.3, size=0.12, count=1, color=(90, 90, 90))
+        return speed
+
+    def refuel(self, cart, stack, position):
+        """Give coal to a furnace minecart and send it away from ``position``. Return whether it took it."""
+        if not stack or stack['id'] not in FUELS:
+            return False
+        dx, dz = cart['pos'][0] - position[0], cart['pos'][2] - position[2]
+        far = math.hypot(dx, dz) or 1.0
+        cart['push'] = [dx / far, dz / far]
+        cart['fuel'] += FUEL_SECONDS
+        return True
 
     def _fly(self, cart, dt):
         """Move off the rails: it falls and slides on the ground."""
@@ -257,8 +295,8 @@ class Minecarts(object):
         x, y, z = cart['pos']
         if drop:
             game.drop_stack((x, y + 0.3, z), items.make_stack(items.MINECART))
-            if cart['kind'] == 'chest':
-                game.drop_stack((x, y + 0.3, z), items.make_stack(blocks.CHEST))
+            if cart['kind'] in CARRIES:
+                game.drop_stack((x, y + 0.3, z), items.make_stack(CARRIES[cart['kind']]))
         if cart['kind'] == 'chest':
             for stack in cart['items']:
                 if stack:
