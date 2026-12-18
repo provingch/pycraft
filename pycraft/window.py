@@ -88,6 +88,8 @@ from .utils import normalize, sectorize, xrange
 THIRD_PERSON_DISTANCE = 4.0
 # How far the head turns from the body before the body follows it, in degrees.
 BODY_TWIST = 50
+# Moving further than this in one tick is a jump, such as through a portal: it isn't drawn on the way.
+TELEPORT = 4.0
 # The textures of each material of armor, in the order of their items.
 ARMOR_TEXTURES = ('leather', 'gold', 'chainmail', 'iron', 'diamond')
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
@@ -209,6 +211,8 @@ class Window(pyglet.window.Window):
         self.on_ground = False
         # How far the eyes still are below their place after climbing a step.
         self.step_offset = 0.0
+        # Where the player was before the last tick, and when it was: to draw between them.
+        self.tick_from, self.tick_time = None, 0.0
         self.sector = None
         # Render distance the fog is set for.
         self.fog_distance = None
@@ -908,6 +912,7 @@ class Window(pyglet.window.Window):
         self.model.update_meshes()
         self.sector = sector
 
+        self.tick_from, self.tick_time = self.position, time.perf_counter()
         m = 8
         dt = min(dt, 0.2)
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
@@ -1111,6 +1116,24 @@ class Window(pyglet.window.Window):
     @property
     def eye_position(self):
         x, y, z = self.position
+        return x, y + EYE_OFFSET - self.step_offset - self.crouch * 0.15, z
+
+    @property
+    def drawn_position(self):
+        """Where the player is drawn: between the last two ticks, by the time since the last one.
+
+        The world moves in ticks, and the screen is drawn whenever it can, so without this the view
+        would stand still some frames and jump others.
+        """
+        start, end = self.tick_from, self.position
+        if start is None or sum((a - b) ** 2 for a, b in zip(start, end)) > TELEPORT ** 2:
+            return end
+        along = min(1.0, max(0.0, (time.perf_counter() - self.tick_time) * TICKS_PER_SEC))
+        return tuple(a + (b - a) * along for a, b in zip(start, end))
+
+    @property
+    def drawn_eye(self):
+        x, y, z = self.drawn_position
         return x, y + EYE_OFFSET - self.step_offset - self.crouch * 0.15, z
 
     def _current_sector(self):
@@ -3134,10 +3157,10 @@ class Window(pyglet.window.Window):
     def _camera(self):
         """Return where the camera looks and where it is: the eyes, or behind or in front of the player."""
         if not self.view or not self.alive:
-            return self.rotation, self.eye_position
+            return self.rotation, self.drawn_eye
         sight = self.get_sight_vector()
         away = -1 if self.view == 1 else 1
-        eye = self.eye_position
+        eye = self.drawn_eye
         reach = THIRD_PERSON_DISTANCE
         # Closer when a wall is in the way, so as not to see through it.
         for step in range(1, int(THIRD_PERSON_DISTANCE * 10) + 1):
@@ -3153,7 +3176,7 @@ class Window(pyglet.window.Window):
 
     def _draw_player(self):
         """Draw the player, as seen from outside."""
-        x, y, z = self.position
+        x, y, z = self.drawn_position
         head = 180 - self.rotation[0]
         now = time.perf_counter()
         dt, self.body_turned = min(0.1, now - self.body_turned), now
