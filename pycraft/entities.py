@@ -537,20 +537,31 @@ def draw_tnt(gui, tnt, light):
 
 def draw_held(gui, stack, light):
     """Draw what a player holds, from their right hand, as seen from outside."""
-    glRotatef(90, 1, 0, 0)
-    if is_flat(stack):
+    pixel = 1 / 16.0
+    if is_flat(stack) and not items.is_tool(stack):
+        # Torches, flowers, food and the like stand up from the fist.
+        glTranslatef(0, -1.5 * pixel, 3 * pixel)
+        glRotatef(40, 1, 0, 0)
         glRotatef(90, 0, 1, 0)
-        glRotatef(-45, 0, 0, 1)
-        glTranslatef(0.1, 0.1, 0)
+        glScalef(0.5, 0.5, 0.5)
+        glTranslatef(0, 0.4, 0)
+    elif is_flat(stack):
+        # Gripped by the end of its handle, pointing forward and a little up, its face to the sides.
+        glTranslatef(0, -1.5 * pixel, 1 * pixel)
+        glRotatef(60, 1, 0, 0)
+        glRotatef(90, 0, 1, 0)
         glScalef(0.6, 0.6, 0.6)
+        glTranslatef(0, 0.5, 0)
+        glRotatef(45, 0, 0, 1)
     else:
-        glTranslatef(0, -0.05, -0.1)
-        glScalef(0.3, 0.3, 0.3)
+        # A small block, held in front of the fist.
+        glTranslatef(0, -2.5 * pixel, 3.5 * pixel)
+        glScalef(0.375, 0.375, 0.375)
     draw_stack(gui, stack, light)
 
 
-def _draw_arm(gui, light, place, lift):
-    """Draw the right arm of the player, raised toward the middle of the view."""
+def _draw_arm(gui, light, place, lift, hold=None):
+    """Draw the right arm of the player, raised toward the middle of the view, and what ``hold`` draws in its fist."""
     texture = gui.texture('entity/player/wide/steve')
     color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)
     glPushMatrix()
@@ -562,6 +573,14 @@ def _draw_arm(gui, light, place, lift):
     glScalef(0.75, -0.75, 0.75)
     _skin_box(texture, 40, 16, 4, 12, 4, -2, -8, -2, color)
     _end(texture)
+    if hold is not None:
+        glScalef(1 / 0.75, -1 / 0.75, 1 / 0.75)
+        # Out of the end of the fist, facing the view again.
+        glTranslatef(0, 0.375, 0)
+        glRotatef(-35, 0, 1, 0)
+        glRotatef(-20, 0, 0, 1)
+        glRotatef(60, 1, 0, 0)
+        hold()
     glPopMatrix()
 
 
@@ -598,10 +617,12 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull
         glScalef(0.48, 0.48, 0.48)
         draw_stack(gui, stack, light, pull)
     else:
-        _draw_arm(gui, light, (0.56, -0.74, -0.84), -60 - punch * 40)
-        glTranslatef(0.6, -0.48, -0.95)
-        glRotatef(-punch * 40, 1, 0, 0)
-        glRotatef(45, 0, 1, 0)
-        glScalef(0.3, 0.3, 0.3)
-        draw_stack(gui, stack, light)
+        # The block sits on the fist, which holds it from below, and moves with it.
+        def hold():
+            glTranslatef(-0.05, 0.1, -0.12)
+            glRotatef(45, 0, 1, 0)
+            glScalef(0.24, 0.24, 0.24)
+            draw_stack(gui, stack, light)
+
+        _draw_arm(gui, light, (0.62, -0.66, -0.8), -60 - punch * 40, hold)
     glPopMatrix()
