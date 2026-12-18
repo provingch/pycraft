@@ -86,6 +86,8 @@ from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
 # Mouse sensitivity choices, in percent.
+# How far behind or in front of the player the camera goes, seen from outside.
+THIRD_PERSON_DISTANCE = 4.0
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
 # Sound volumes, in percent.
 VOLUMES = [100, 75, 50, 25, 0]
@@ -145,6 +147,8 @@ class Window(pyglet.window.Window):
         self.gui.resize(self.width, self.height)
         self.hud = HUD(self.gui)
         self.show_debug = False
+        # 0 from the eyes, 1 from behind, 2 from the front.
+        self.view = 0
         self.num_keys = [
             key._1, key._2, key._3, key._4, key._5,
             key._6, key._7, key._8, key._9,
@@ -2566,6 +2570,8 @@ class Window(pyglet.window.Window):
             self.wants_screenshot = True
         elif symbol == key.F3:
             self.show_debug = not self.show_debug
+        elif symbol == key.F5:
+            self.view = (self.view + 1) % 3
         elif symbol == key.E:
             self._toggle_inventory()
         elif self.inventory_ui.open:
@@ -3115,15 +3121,47 @@ class Window(pyglet.window.Window):
             renderer.apply_fog_for_render_distance(self.render_distance)
             renderer.apply_sky_for_time(self.time_of_day, self.weather.sky_color)
 
+    def _camera(self):
+        """Return where the camera looks and where it is: the eyes, or behind or in front of the player."""
+        if not self.view or not self.alive:
+            return self.rotation, self.eye_position
+        sight = self.get_sight_vector()
+        away = -1 if self.view == 1 else 1
+        eye = self.eye_position
+        reach = THIRD_PERSON_DISTANCE
+        # Closer when a wall is in the way, so as not to see through it.
+        for step in range(1, int(THIRD_PERSON_DISTANCE * 10) + 1):
+            spot = [e + away * step * 0.1 * s for e, s in zip(eye, sight)]
+            if any(blocks.is_solid(self.model.world.get(normalize([c + d for c, d in zip(spot, around)])) or 0)
+                   for around in ((0, 0, 0), (0.2, 0, 0), (-0.2, 0, 0), (0, 0.2, 0), (0, -0.2, 0), (0, 0, 0.2),
+                                  (0, 0, -0.2))):
+                reach = max(0.0, step * 0.1 - 0.2)
+                break
+        position = tuple(e + away * reach * s for e, s in zip(eye, sight))
+        x, y = self.rotation
+        return (self.rotation if self.view == 1 else (x + 180, -y)), position
+
+    def _draw_player(self):
+        """Draw the player, as seen from outside."""
+        x, y, z = self.position
+        pitch = self.rotation[1]
+        me = {'kind': 'player', 'pos': (x, y - PLAYER_FEET - self.crouch * 0.1, z), 'yaw': 180 - self.rotation[0],
+              'tilt': -pitch, 'walk': self.bob_phase / 3, 'stride': min(1.0, self.bob_amount * 1.5),
+              'punch': math.sin(self.swing * math.pi)}
+        held, light = self.held_stack, self._light_at(self.eye_position)
+        hand = None if held is None else lambda: entities.draw_held(self.gui, held, light)
+        models.draw(self.gui, me, light, hand)
+
     def _draw_game(self):
         if self.moving_tiles is not None:
             self.moving_tiles.update(time.time())
-        bob_amount = self.bob_amount if self.options['view_bobbing'] else 0.0
+        bob_amount = self.bob_amount if self.options['view_bobbing'] and not self.view else 0.0
+        rotation, camera = self._camera()
         renderer.set_3d(
             self.width,
             self.height,
-            self.rotation,
-            self.eye_position,
+            rotation,
+            camera,
             pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
@@ -3135,8 +3173,10 @@ class Window(pyglet.window.Window):
             renderer.apply_liquid_view(liquid == blocks.LAVA, daylight)
         elif self.model.dimension == OVERWORLD:
             sky.draw(self.gui, self.time_of_day, self.eye_position, 1 - self.weather.rain)
-        renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
+        renderer.draw_world(self.model, daylight, camera, self.render_distance)
         self._draw_mobs()
+        if self.view and self.alive:
+            self._draw_player()
         for cart in self.minecarts.all:
             x, y, z = cart['pos']
             entities.draw_minecart(self.gui, cart, self._light_at((x, y + 0.5, z)))
@@ -3184,7 +3224,7 @@ class Window(pyglet.window.Window):
             if crack is not None:
                 renderer.draw_breaking(
                     self.mining_pos, shapes.selection_at(self.model.world, self.mining_pos), crack)
-        if self.menu_screen is None and not self.hide_hud:
+        if self.menu_screen is None and not self.hide_hud and not self.view:
             entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
                                self.swing, self._light_at(self.eye_position), self.eating,
                                draw_power(self.drawing) if self.drawing is not None else 0.0)

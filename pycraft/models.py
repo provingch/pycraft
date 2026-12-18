@@ -156,7 +156,29 @@ SCALES = {'ghast': ('ghast', 4.0), 'magma_cube': ('magma_cube', 4.08), 'medium_m
           'small_magma_cube': ('magma_cube', 1.02), 'slime': ('slime', 4.08), 'medium_slime': ('slime', 2.04),
           'small_slime': ('slime', 1.02), 'cave_spider': ('cave_spider', 0.7)}
 
+def _player(outer):
+    """Return the player: the skin, or ``outer``, its second layer of hair and clothes."""
+    grow = 0.5 if outer else 0.0
+    cloth = 0.25 if outer else 0.0
+
+    def box(u, v, w, x, y, z, width, height, depth):
+        u, v = (u + w[0], v + w[1]) if outer else (u, v)
+        return (u, v, x, y, z, width, height, depth, w[2])
+
+    return [
+        Part((0, 0, 0), box(0, 0, (32, 0, grow), -4, -8, -4, 8, 8, 8)),
+        Part((0, 0, 0), box(16, 16, (0, 16, cloth), -4, 0, -2, 8, 12, 4)),
+        Part((-5, 2, 0), box(40, 16, (0, 16, cloth), -3, -2, -2, 4, 12, 4), swing=1),
+        Part((5, 2, 0), box(32, 48, (16, 0, cloth), -1, -2, -2, 4, 12, 4), swing=-1),
+        Part((-1.9, 12, 0), box(0, 16, (0, 16, cloth), -2, 0, -2, 4, 12, 4), swing=-1),
+        Part((1.9, 12, 0), box(16, 48, (-16, 0, cloth), -2, 0, -2, 4, 12, 4), swing=1),
+    ]
+
+
 MODELS = {
+    'player': [Layer(('entity/player/wide/steve', 'entity/steve', 'char'), (0.55, 0.4, 0.3), _player(False),
+                     size=(64, 64)),
+               Layer(('entity/player/wide/steve', 'entity/steve'), None, _player(True), size=(64, 64))],
     'pigman': [Layer(('entity/piglin/zombified_piglin',), (0.85, 0.5, 0.5), _pigman(), size=(64, 64))],
     'ghast': [Layer(('entity/ghast/ghast', 'entity/ghast'), (0.95, 0.95, 0.95), _ghast(), size=(64, 32),
                     shooting=('entity/ghast/ghast_shooting', 'entity/ghast_fire'))],
@@ -412,8 +434,8 @@ def arm_angle(mob, side):
     return (sway + step) * (1 - aim) - bite * 45 - aim * 90
 
 
-def draw(gui, mob, light):
-    """Draw a mob with its feet at ``mob['pos']``."""
+def draw(gui, mob, light, hand=None):
+    """Draw a mob with its feet at ``mob['pos']``. ``hand`` draws what it holds, from its right hand."""
     # Few different brightnesses, so that their lists can be reused.
     light = math.ceil(light * 24) / 24.0
     tint = (light, light * 0.45, light * 0.45) if mob.get('hurt', 0) > 0 else (light,) * 3
@@ -486,9 +508,21 @@ def draw(gui, mob, light):
                 # Both hands go to the bow.
                 glRotatef(mob.get('aim', 0.0) * (8 if side > 0 else -35), 0, 1, 0)
                 glRotatef(arm_angle(mob, side), 1, 0, 0)
+            elif kind == 'player' and part_index == 2:
+                # The right arm: forward when it holds something, and swung to hit.
+                glRotatef(step * part.swing - mob.get('punch', 0.0) * 80 - (12 if hand else 0), 1, 0, 0)
+                glRotatef(mob.get('punch', 0.0) * 20, 0, 1, 0)
             elif part.swing:
                 glRotatef(step * part.swing, *part.axis)
             glCallList(_part_list(kind, layer_index, part_index, texture, color))
+            if hand is not None and kind == 'player' and part_index == 2 and layer_index == 0:
+                glTranslatef(-1 * PIXEL, -10 * PIXEL, -1 * PIXEL)
+                hand()
+                glDisable(GL_CULL_FACE)
+                glEnable(GL_ALPHA_TEST)
+                if texture is not None:
+                    glEnable(texture.target)
+                    glBindTexture(texture.target, texture.id)
             glPopMatrix()
         if texture is not None:
             glDisable(texture.target)

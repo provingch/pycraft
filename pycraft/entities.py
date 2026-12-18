@@ -535,6 +535,20 @@ def draw_tnt(gui, tnt, light):
     glPopMatrix()
 
 
+def draw_held(gui, stack, light):
+    """Draw what a player holds, from their right hand, as seen from outside."""
+    glRotatef(90, 1, 0, 0)
+    if is_flat(stack):
+        glRotatef(90, 0, 1, 0)
+        glRotatef(-45, 0, 0, 1)
+        glTranslatef(0.1, 0.1, 0)
+        glScalef(0.6, 0.6, 0.6)
+    else:
+        glTranslatef(0, -0.05, -0.1)
+        glScalef(0.3, 0.3, 0.3)
+    draw_stack(gui, stack, light)
+
+
 def _draw_arm(gui, light, place, lift):
     """Draw the right arm of the player, raised toward the middle of the view."""
     texture = gui.texture('entity/player/wide/steve')

@@ -136,6 +136,7 @@ alike.
 | `F1` | Hide the interface |
 | `F2` | Take a screenshot, saved in `screenshots/` |
 | `F3` | Debug information |
+| `F5` | View from behind, from the front, or from the eyes |
 | `F11` | Full screen |
 
 In the inventory, `Shift` + click sends a stack to the other side, `1`-`9` swap
