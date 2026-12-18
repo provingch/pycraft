@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blaze powder and magma cream.
 - Nether fortresses: bridges, corridors, blaze spawners, chests and nether wart, which grows on soul sand.
 - Dungeons next to caves, with a monster spawner and chests.
+- Weather: rain every now and then, snow in snowy biomes that covers the ground and freezes water, and thunderstorms with lightning that starts fires and turns pigs into zombie pigmen. Rain darkens the sky, puts out fires and keeps zombies and skeletons from burning.
 - Maps: made of paper around a compass, they draw the land around you while you hold them, 1024 blocks across.
 - Furnace minecart: give it coal and it pushes itself, and the carts in front, for three minutes.
 - Leaves decay a while after their tree is cut, and may drop saplings and apples.

@@ -46,8 +46,10 @@ def apply_fog_for_render_distance(pad):
     glFogf(GL_FOG_END, far)
 
 
-def apply_sky_for_time(time_of_day):
+def apply_sky_for_time(time_of_day, tint=None):
     r, g, b = sky.sky_color(time_of_day)
+    if tint is not None:
+        r, g, b = tint((r, g, b))
     glClearColor(r, g, b, 1)
     glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
 

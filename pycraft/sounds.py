@@ -252,6 +252,8 @@ RECIPES = {
     'explode': (_explosion, 1.0),
     'fuse': (lambda r: _hiss(r, 1.5), 0.5),
     'fizz': (lambda r: _hiss(r, 0.4) * _fade(0.4, 0.15), 0.4),
+    'rain': (lambda r: _noise(r, 1.2, (3000, 2000, 1), (7000, 2500, 0.5)) * np.hanning(int(RATE * 1.2)), 0.5),
+    'thunder': (lambda r: _noise(r, 3.0, (70, 50, 1), (180, 120, 0.7), (900, 500, 0.15)) * _fade(3.0, 0.9, 0.03), 1.0),
     'splash': (_splash, 0.5),
     'swim': (lambda r: _splash(r, 0.35), 0.2),
     'fill': (lambda r: _mix(0.5, *[(0.06 * n, _drop(r)) for n in range(6)]), 0.4),

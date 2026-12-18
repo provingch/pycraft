@@ -55,6 +55,7 @@
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
   dark.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
+- **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
 Not there yet: trading with villagers, the End, music and multiplayer.
@@ -162,6 +163,7 @@ pycraft/
   fishing.py       The fishing rod and its bobber
   leaves.py        Leaves that decay without their tree
   maps.py          Maps and what they draw
+  weather.py       Rain, snow and lightning
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether

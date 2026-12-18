@@ -131,6 +131,10 @@ class Fire(object):
         endless = below == blocks.NETHERRACK
         old = world.state(cell)[1]
         age = old & OLDEST
+        if not endless and self.game.weather.rains_at(cell):
+            # Rain puts out fires under the open sky.
+            model.remove_block(cell)
+            return
         feeds = self._feeds(cell)
         if not endless and ((not feeds and (age > 3 or not self._has_ground(cell)))
                             or (age == OLDEST and below not in FLAMMABLE and random.random() < 0.25)):

@@ -48,8 +48,8 @@ def _star_vertices():
 _STARS = _star_vertices()
 
 
-def draw(gui, time_of_day, position):
-    """Draw stars, sun and moon around the camera, behind everything else."""
+def draw(gui, time_of_day, position, clear=1.0):
+    """Draw stars, sun and moon around the camera, behind everything else. Clouds hide them."""
     glPushMatrix()
     glTranslatef(*position)
     glRotatef(time_of_day * 360, 0, 0, 1)
@@ -61,10 +61,10 @@ def draw(gui, time_of_day, position):
     glBlendFunc(GL_SRC_ALPHA, GL_ONE)
     night = 1.0 - daylight(time_of_day)
     if night > 0:
-        glColor4f(1, 1, 1, night * 0.8)
+        glColor4f(1, 1, 1, night * 0.8 * clear)
         pyglet.graphics.draw(len(_STARS) // 3, GL_POINTS, ('v3f', _STARS))
-    _draw_body(gui.texture('environment/celestial/sun') or gui.texture('environment/sun'), 1, 8.0)
-    _draw_body(gui.texture('environment/celestial/moon/full_moon'), -1, 6.0)
+    _draw_body(gui.texture('environment/celestial/sun') or gui.texture('environment/sun'), 1, 8.0, clear)
+    _draw_body(gui.texture('environment/celestial/moon/full_moon'), -1, 6.0, clear)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
     glDisable(GL_BLEND)
     glDepthMask(GL_TRUE)
@@ -74,11 +74,11 @@ def draw(gui, time_of_day, position):
     glColor4f(1, 1, 1, 1)
 
 
-def _draw_body(texture, side, size):
+def _draw_body(texture, side, size, clear=1.0):
     """Draw the sun (side 1, towards +x before rotating) or the moon (-1)."""
     x = SKY_DISTANCE * side
     data = [('v3f', (x, -size, -size, x, size, -size, x, size, size, x, -size, size))]
-    glColor4f(1, 1, 1, 1)
+    glColor4f(1, 1, 1, clear)
     if texture is not None:
         u, v = texture.tex_coords[6], texture.tex_coords[7]
         data.append(('t2f', (0, 0, u, 0, u, v, 0, v)))

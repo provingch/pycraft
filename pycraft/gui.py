@@ -160,6 +160,18 @@ class Gui(object):
             self._sprites[path] = self._load_texture(path)
         return self._sprites[path]
 
+    def repeating_texture(self, path):
+        """Return a JAR texture that repeats beyond its edges, or None."""
+        key = path + '#repeat'
+        if key not in self._sprites:
+            texture = self._load_texture(path)
+            if texture is not None:
+                glBindTexture(texture.target, texture.id)
+                for parameter in (GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T):
+                    glTexParameteri(texture.target, parameter, GL_REPEAT)
+            self._sprites[key] = texture
+        return self._sprites[key]
+
     def _load_texture(self, path):
         if self._zip is None:
             return None

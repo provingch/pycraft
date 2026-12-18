@@ -59,6 +59,7 @@ from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fishing import Fishing
 from .leaves import Leaves
 from .maps import Maps
+from .weather import Weather
 from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
@@ -182,6 +183,7 @@ class Window(pyglet.window.Window):
         """Reset everything that belongs to the player or the current session."""
         self.mode = mode
         self.maps = Maps(self)
+        self.weather = Weather(self)
         self.flying = False
         self.strafe = [0, 0]
         # Whether the jump key is held, to swim up.
@@ -653,6 +655,7 @@ class Window(pyglet.window.Window):
             "flying": self.flying,
             "health": self.health,
             "maps": self.maps.state(),
+            "weather": self.weather.state(),
             "hunger": self.hunger,
             "saturation": round(self.saturation, 2),
             "exhaustion": round(self.exhaustion, 3),
@@ -685,6 +688,7 @@ class Window(pyglet.window.Window):
         self.health = int(player.get("health", self.max_health))
         self.hunger = int(player.get("hunger", self.max_hunger))
         self.maps.load(player.get("maps"))
+        self.weather.load(player.get("weather"))
         self.saturation = float(player.get("saturation", min(self.hunger, START_SATURATION)))
         self.exhaustion = float(player.get("exhaustion", 0.0))
         for name in ("level", "points", "score"):
@@ -857,6 +861,7 @@ class Window(pyglet.window.Window):
         self.fishing.tick(dt)
         self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)
+        self.weather.tick(dt)
         self.gui.casting = self.fishing.bobber is not None
         self._turn_dials(dt)
         self._tick_dropped_items(dt)
@@ -2871,7 +2876,9 @@ class Window(pyglet.window.Window):
 
     @property
     def daylight(self):
-        return 0.0 if self.model.dimension == NETHER else sky.daylight(self.time_of_day)
+        if self.model.dimension == NETHER:
+            return 0.0
+        return sky.daylight(self.time_of_day) * (1 - self.weather.darkness())
 
     def _apply_sky(self):
         """Set the color of the distance and how far one can see."""
@@ -2879,7 +2886,7 @@ class Window(pyglet.window.Window):
             renderer.apply_nether_view(self.render_distance)
         else:
             renderer.apply_fog_for_render_distance(self.render_distance)
-            renderer.apply_sky_for_time(self.time_of_day)
+            renderer.apply_sky_for_time(self.time_of_day, self.weather.sky_color)
 
     def _draw_game(self):
         if self.moving_tiles is not None:
@@ -2900,7 +2907,7 @@ class Window(pyglet.window.Window):
         if liquid:
             renderer.apply_liquid_view(liquid == blocks.LAVA, daylight)
         elif self.model.dimension == OVERWORLD:
-            sky.draw(self.gui, self.time_of_day, self.eye_position)
+            sky.draw(self.gui, self.time_of_day, self.eye_position, 1 - self.weather.rain)
         renderer.draw_world(self.model, daylight, self.eye_position, self.render_distance)
         self._draw_mobs()
         for cart in self.minecarts.all:
@@ -2937,6 +2944,7 @@ class Window(pyglet.window.Window):
         for smoke in self.explosions:
             entities.draw_explosion(self.gui, smoke, self.rotation)
         renderer.draw_translucent(self.model, daylight)
+        self.weather.draw(self.gui, self.eye_position, time.time() % 1000, max(0.2, daylight))
         if liquid:
             self._apply_sky()
 

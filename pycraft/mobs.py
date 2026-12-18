@@ -197,7 +197,7 @@ class Mobs(object):
     def light_level(self, cell):
         """Return the light level of a cell, with less sunlight at night."""
         light = self.game.model.light
-        night = 11 * (1 - sky.daylight(self.game.time_of_day))
+        night = 11 * (1 - sky.daylight(self.game.time_of_day) * (1 - self.game.weather.darkness()))
         return max(light.block_at(cell), light.sky_at(cell) - night)
 
     def _spawn_monster(self):
@@ -662,7 +662,8 @@ class Mobs(object):
             return False
         x, y, z = mob['pos']
         feet = normalize((x, y + 0.5, z))
-        return self.game.model.open_sky(feet) and self.game.model.world.get(feet) != blocks.WATER
+        return (self.game.model.open_sky(feet) and self.game.model.world.get(feet) != blocks.WATER
+                and not self.game.weather.rains_at(feet))
 
     def _tick_animal(self, mob, kind, dt):
         if mob['kind'] == 'chicken':
