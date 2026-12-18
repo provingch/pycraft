@@ -41,6 +41,9 @@
   ingredient. Redstone makes them last, glowstone makes them stronger and gunpowder lets you throw them.
 - **Rails:** they join into curves and slopes by themselves. Right click a minecart to get in,
   `W` pushes it and `Shift` gets you out. Powered rails need redstone to push it, and stop it without it.
+- **Boats:** put one on water and right click it to get in; `W` takes it where you look. Crash it fast and it breaks.
+- **Fishing:** cast the rod on water and right click again when the bobber dips.
+- **Little things:** signs you can write on, cake to share, milk that takes away effects, and a compass and a clock.
 - **Buildings:** villages with villagers, abandoned mineshafts and dungeons, and
   fortresses in the Nether, all with chests to find.
 - **Armor:** four pieces of leather, gold, chainmail, iron or diamond. Right click
@@ -100,7 +103,7 @@ alike.
 | `Space` twice | Fly (creative only); then `Space` goes up and `Shift` down |
 | Mouse | Look around |
 | Left click | Break a block or attack; hold it to keep breaking |
-| Right click | Place a block, till, sow, shear, use a bucket, get in a minecart, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, to eat or to draw a bow |
+| Right click | Place a block, till, sow, shear, use a bucket, get in a minecart or a boat, cast a fishing rod, eat cake, or use a door, lever, bed, chest, furnace or crafting table. Hold it to keep placing, to eat or to draw a bow |
 | `Shift` + right click | Place a block against one that could be used |
 | Middle click | Pick the block you look at |
 | `1`-`9`, mouse wheel | Choose a hotbar slot |
@@ -155,6 +158,8 @@ pycraft/
   rails.py         Rail shapes and how they join
   pistons.py       Pistons and the blocks they move
   minecarts.py     Minecarts and how they roll
+  boats.py         Boats on water
+  fishing.py       The fishing rod and its bobber
   fire.py          How fire spreads and burns
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether

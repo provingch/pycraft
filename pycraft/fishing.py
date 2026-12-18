@@ -55,7 +55,8 @@ class Fishing(object):
             game.drop_stack((x, y, z), items.make_stack(items.RAW_FISH))
             px, py, pz = game.position
             flight = 0.9
-            game.dropped_items[-1]['velocity'] = [(px - x) / flight * 1.3, (py - PLAYER_FEET - y) / flight + FALL * flight / 2,
+            game.dropped_items[-1]['velocity'] = [(px - x) / flight * 1.3,
+                                                  (py - PLAYER_FEET - y) / flight + FALL * flight / 2,
                                                   (pz - z) / flight * 1.3]
             game.gain_points(random.randint(1, 3)) if game.is_survival else None
             game.sounds.play('splash', bobber['pos'], volume=0.6)

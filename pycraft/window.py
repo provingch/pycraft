@@ -10,8 +10,8 @@ import pyglet
 from pyglet.graphics import TextureGroup
 from pyglet.window import key, mouse
 
-from . import assets, blocks, enchanting, entities, explosion, items, minecarts, physics, placement, potions, recipes, renderer, shader, shapes, sky, \
-    storage
+from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, physics, placement, potions,
+               recipes, renderer, shader, shapes, sky, storage)
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -62,6 +62,7 @@ from .menu import (ConfirmScreen, DeathScreen, LoadingScreen, PauseScreen, SignS
                    WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
+from .boats import Boats
 from .minecarts import Minecarts
 from .mobs import Mobs
 from .model import Model
@@ -269,6 +270,7 @@ class Window(pyglet.window.Window):
         """Forget everything that belongs to the dimension the player was in."""
         self.mobs = Mobs(self)
         self.minecarts = Minecarts(self)
+        self.boats = Boats(self)
         # The minecart the player sits in.
         self.riding = None
         self.arrows = Arrows(self)
@@ -383,6 +385,7 @@ class Window(pyglet.window.Window):
             'chests': model.chests,
             'mobs': self.mobs.state(),
             'carts': self.minecarts.state(),
+            'boats': self.boats.state(),
             'fluids': self.fluids.state(),
             'redstone': self.redstone.state(),
             'tnt': self.lit_tnt,
@@ -421,6 +424,7 @@ class Window(pyglet.window.Window):
         self.model.chests = saved['chests']
         self.mobs.load(saved.get('mobs', {}))
         self.minecarts.load(saved.get('carts', []))
+        self.boats.load(saved.get('boats', []))
         self.fire.load(saved['deltas'])
         self.fluids.load(saved.get('fluids', []))
         self.redstone.load(saved.get('redstone', []))
@@ -820,6 +824,7 @@ class Window(pyglet.window.Window):
         self.farming.tick(dt)
         self.mobs.tick(dt)
         self.minecarts.tick(dt)
+        self.boats.tick(dt)
         if self.riding is not None:
             self.dy, self.fall_start_y, self.on_ground = 0, None, True
             self.velocity = [0.0, 0.0, 0.0]
@@ -1333,13 +1338,13 @@ class Window(pyglet.window.Window):
         self.riding = cart
         self.sprinting = False
         self.velocity = [0.0, 0.0, 0.0]
-        self.sounds.play('step_metal', cart['pos'])
+        self.sounds.play('step_wood' if cart['kind'] == 'boat' else 'step_metal', cart['pos'])
 
     def leave_minecart(self):
         cart, self.riding = self.riding, None
         if cart is None:
             return
-        x, y, z = self.minecarts.exit_place(cart)
+        x, y, z = (self.boats if cart['kind'] == 'boat' else self.minecarts).exit_place(cart)
         self.position = (x, y + PLAYER_FEET, z)
         self.velocity = [0.0, 0.0, 0.0]
         self.dy, self.fall_start_y = 0, None
@@ -1424,7 +1429,8 @@ class Window(pyglet.window.Window):
         block, previous = self.aim()
 
         mob = self.mobs.aimed(self.eye_position, vector, MOB_REACH)
-        cart = None if mob else self.minecarts.aimed(self.eye_position, vector, MOB_REACH)
+        cart = None if mob else (self.minecarts.aimed(self.eye_position, vector, MOB_REACH) or
+                                 self.boats.aimed(self.eye_position, vector, MOB_REACH))
 
         if button == mouse.RIGHT and mob and mob['kind'] == 'cow' and self.held_stack and (
                 self.held_stack['id'] == items.BUCKET):
@@ -1442,6 +1448,10 @@ class Window(pyglet.window.Window):
                 self._toggle_inventory(chest=[cart])
             elif self.riding is None and not self.sneaking:
                 self.ride_minecart(cart)
+            return
+        if button == mouse.RIGHT and self.held_stack and self.held_stack['id'] == items.BOAT:
+            if self.boats.place(self.eye_position, vector, 90.0 - self.rotation[0]) is not None and self.is_survival:
+                self._use_one_held()
             return
         if button == mouse.RIGHT and block and self.held_stack and self.held_stack['id'] in minecarts.KINDS:
             if self.minecarts.place(block, self.held_stack['id'], self._facing()) is not None:
@@ -1512,7 +1522,7 @@ class Window(pyglet.window.Window):
                 self._attack_mob(mob)
                 return
             if cart:
-                self.minecarts.hit(cart, vector)
+                (self.boats if cart['kind'] == 'boat' else self.minecarts).hit(cart, vector)
                 return
             if block and previous and self.fire.put_out(previous):
                 return
@@ -2836,6 +2846,9 @@ class Window(pyglet.window.Window):
         for cart in self.minecarts.all:
             x, y, z = cart['pos']
             entities.draw_minecart(self.gui, cart, self._light_at((x, y + 0.5, z)))
+        for boat in self.boats.all:
+            x, y, z = boat['pos']
+            models.draw(self.gui, boat, self._light_at((x, y + 0.5, z)))
         self._draw_dropped_items()
         for cell, lines in self.model.signs.items():
             if math.dist(cell, self.position) < 24:

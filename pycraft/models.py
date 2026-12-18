@@ -212,6 +212,16 @@ MODELS['minecart'] = [Layer(('entity/minecart/minecart', 'entity/minecart'), (0.
     Part((0, 21, -7), _SIDE, turn=(0, 180, 0)), Part((0, 21, 7), _SIDE),
 ], size=(64, 32))]
 
+# A boat, 28 pixels long along x: a bottom and four low sides.
+_BOAT_SIDE = (-14, -7, -1, 28, 6, 2)
+MODELS['boat'] = [Layer(('entity/boat/oak', 'entity/boat'), (0.62, 0.48, 0.3), [
+    Part((0, 21, 1), (0, 0, -14, -9, -3, 28, 16, 3), turn=(90, 0, 0)),
+    Part((-15, 22, 4), (0, 19, -13, -7, -1, 18, 6, 2), turn=(0, 270, 0)),
+    Part((15, 22, 0), (0, 27, -8, -7, -1, 16, 6, 2), turn=(0, 90, 0)),
+    Part((0, 22, -9), (0, 35) + _BOAT_SIDE, turn=(0, 180, 0)),
+    Part((0, 22, 9), (0, 43) + _BOAT_SIDE),
+], size=(128, 64))]
+
 for _style in ('plains', 'desert'):
     for _job, _clothes in JOBS.items():
         MODELS['villager_%s_%s' % (_style, _job)] = [

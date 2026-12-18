@@ -182,6 +182,7 @@ SIGN = 1067
 FISHING_ROD = 1068
 COMPASS = 1069
 CLOCK = 1070
+BOAT = 1071
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -263,6 +264,7 @@ add_item(MILK_BUCKET, "Milk Bucket", max_stack=1)
 add_item(SIGN, "Sign", max_stack=16)
 add_item(COMPASS, "Compass", max_stack=1)
 add_item(CLOCK, "Clock", max_stack=1)
+add_item(BOAT, "Boat", max_stack=1)
 
 # Items that become a block with another ID.
 PLACES = {REDSTONE: blocks.REDSTONE_WIRE, CAKE: blocks.CAKE, SIGN: blocks.SIGN}

@@ -96,7 +96,7 @@ class Minecarts(object):
             if cart['pos'][1] < -10:
                 self._drop_off(cart)
                 self.all.remove(cart)
-        if game.riding is not None:
+        if game.riding is not None and game.riding['kind'] != 'boat':
             x, y, z = game.riding['pos']
             game.position = (x, y + SEAT + PLAYER_FEET, z)
 

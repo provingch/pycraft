@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blaze powder and magma cream.
 - Nether fortresses: bridges, corridors, blaze spawners, chests and nether wart, which grows on soul sand.
 - Dungeons next to caves, with a monster spawner and chests.
+- Boats: they float, go where the rider looks with `W`, and break into planks and sticks if they crash fast.
 - Compass, which points to the world spawn, and clock, which shows the sun and the moon. Both spin in the Nether.
 - Fishing rod: cast it on water, wait for the bobber to dip, and reel in a fish.
 - Signs, on the ground or on a wall, with four lines of text.
