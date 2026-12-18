@@ -21,6 +21,20 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/landscape.jpg" alt="Hills, forests, lakes and swamps seen from above" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/images/village.jpg" alt="A village among snowy trees, by a lake" width="49%">
+  <img src="docs/images/third-person.jpg" alt="The player in diamond armor, seen from the front" width="49%">
+</p>
+
+<p align="center">
+  <img src="docs/images/nether.jpg" alt="The wall of a Nether fortress, by lava, fire and glowstone" width="49%">
+  <img src="docs/images/end.jpg" alt="The ender dragon over the pillars and crystals of the End" width="49%">
+</p>
+
+<p align="center">
   <sub>Type <code>pruebas</code> as the seed for a world with every block, item and machine ready to try.</sub>
 </p>
 
@@ -70,6 +84,11 @@
 - **The Nether:** light a frame of obsidian to reach it. Ghasts, zombie pigmen, magma cubes and blazes live there.
 - **The End:** eyes of ender lead to the portal in a stronghold. Beyond it, an island floats in the void, with
   crystals on pillars of obsidian and the ender dragon. Beat it to go home and see the credits.
+
+<p align="center">
+  <img src="docs/images/test-world.jpg" alt="The test world: chests with every item, a museum of blocks, farms, pens, redstone and portals" width="100%">
+  <br><sub>The world of the seed <code>pruebas</code>.</sub>
+</p>
 
 <h3>Sound and saves</h3>
 
