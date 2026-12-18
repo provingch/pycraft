@@ -275,22 +275,32 @@ PICKS = {blocks.REDSTONE_WIRE: REDSTONE, blocks.REDSTONE_TORCH_OFF: blocks.REDST
 # Full bucket -> the liquid in it.
 BUCKETS = {WATER_BUCKET: blocks.WATER, LAVA_BUCKET: blocks.LAVA}
 
-FOOD_VALUES = {
-    APPLE: 4,
-    BREAD: 5,
-    COOKED_PORKCHOP: 8,
-    RAW_PORKCHOP: 3,
-    MUSHROOM_STEW: 8,
-    COOKIE: 1,
-    MELON_SLICE: 2,
-    GOLDEN_APPLE: 10,
-    RAW_BEEF: 3,
-    STEAK: 8,
-    RAW_CHICKEN: 2,
-    COOKED_CHICKEN: 6,
-    RAW_FISH: 2,
-    COOKED_FISH: 5,
-    ROTTEN_FLESH: 4,
+# Food -> (hunger points it fills, and how much saturation for each point), as in 1.0.
+FOODS = {
+    APPLE: (4, 0.3),
+    BREAD: (5, 0.6),
+    COOKED_PORKCHOP: (8, 0.8),
+    RAW_PORKCHOP: (3, 0.3),
+    MUSHROOM_STEW: (6, 0.6),
+    COOKIE: (2, 0.1),
+    MELON_SLICE: (2, 0.3),
+    GOLDEN_APPLE: (4, 1.2),
+    RAW_BEEF: (3, 0.3),
+    STEAK: (8, 0.8),
+    RAW_CHICKEN: (2, 0.3),
+    COOKED_CHICKEN: (6, 0.6),
+    RAW_FISH: (2, 0.3),
+    COOKED_FISH: (5, 0.6),
+    ROTTEN_FLESH: (4, 0.1),
+    SPIDER_EYE: (2, 0.8),
+}
+FOOD_VALUES = {item_id: points for item_id, (points, _) in FOODS.items()}
+# Food -> (chance, effect, level, seconds) of what it may also do.
+FOOD_EFFECTS = {
+    RAW_CHICKEN: (0.3, 'hunger', 1, 30),
+    ROTTEN_FLESH: (0.8, 'hunger', 1, 30),
+    SPIDER_EYE: (1.0, 'poison', 1, 5),
+    GOLDEN_APPLE: (1.0, 'regeneration', 1, 30),
 }
 
 

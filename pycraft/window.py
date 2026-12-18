@@ -21,6 +21,8 @@ from .config import (
     EYE_OFFSET,
     FACES,
     FLYING_SPEED,
+    EXHAUSTION,
+    EXHAUSTION_STEP,
     GRAVITY,
     GROUND_GLIDE,
     INVENTORY_SLOTS,
@@ -31,6 +33,7 @@ from .config import (
     MODE_CREATIVE,
     MODE_SURVIVAL,
     NETHER,
+    START_SATURATION,
     OVERWORLD,
     PLAYER_FEET,
     PLAYER_HALF_WIDTH,
@@ -193,6 +196,7 @@ class Window(pyglet.window.Window):
         # Survival stats.
         self.health = self.max_health
         self.hunger = self.max_hunger
+        self.saturation, self.exhaustion = START_SATURATION, 0.0
         self.fall_start_y = None
         self.hurt_cooldown = 0.0
         self.attack_cooldown = 0.0
@@ -645,6 +649,8 @@ class Window(pyglet.window.Window):
             "flying": self.flying,
             "health": self.health,
             "hunger": self.hunger,
+            "saturation": round(self.saturation, 2),
+            "exhaustion": round(self.exhaustion, 3),
             "level": self.level,
             "points": self.points,
             "score": self.score,
@@ -673,6 +679,8 @@ class Window(pyglet.window.Window):
         self.flying = bool(player.get("flying", False)) and self.is_creative
         self.health = int(player.get("health", self.max_health))
         self.hunger = int(player.get("hunger", self.max_hunger))
+        self.saturation = float(player.get("saturation", min(self.hunger, START_SATURATION)))
+        self.exhaustion = float(player.get("exhaustion", 0.0))
         for name in ("level", "points", "score"):
             setattr(self, name, max(0, int(player.get(name, 0))))
         self.effects = {name: [int(level), float(seconds)] for name, (level, seconds) in player.get("effects", {}).items()
@@ -802,7 +810,13 @@ class Window(pyglet.window.Window):
         if self.sleeping is None and self.riding is None:
             for _ in xrange(m):
                 self._update(dt / m)
-        self._update_bob(math.hypot(self.position[0] - x, self.position[2] - z), dt)
+        walked = math.hypot(self.position[0] - x, self.position[2] - z)
+        self._update_bob(walked, dt)
+        if walked and not self.flying and self.riding is None:
+            if self.fluids.depth(self.position)[0]:
+                self.exhaust('swim', walked)
+            elif self.on_ground:
+                self.exhaust('sprint' if self.sprinting else 'walk', walked)
 
         self.item_name_timer = max(0.0, self.item_name_timer - dt)
         self.swing = max(0.0, self.swing - dt * 4)
@@ -849,11 +863,8 @@ class Window(pyglet.window.Window):
                 self._die()
                 return
             self._tick_breath(dt)
-            # Hunger drain
-            if moving:
-                self.hunger = max(0.0, self.hunger - dt * 0.01)
-            if self.sprinting and moving:
-                self.hunger = max(0.0, self.hunger - dt * 0.04)
+            if 'hunger' in self.effects:
+                self.exhaust('hunger_effect', dt * self.effects['hunger'][0])
             if self.hunger > 0:
                 self.starve_timer = 0.0
             if self.hunger <= 0:
@@ -869,7 +880,7 @@ class Window(pyglet.window.Window):
                 if self.regen_timer >= 4.0:
                     self.regen_timer = 0.0
                     self.health = min(self.max_health, self.health + 1)
-                    self.hunger = max(0.0, self.hunger - 1)
+                    self.exhaust('heal')
             else:
                 self.regen_timer = 0.0
             self._tick_burning(dt)
@@ -1103,6 +1114,7 @@ class Window(pyglet.window.Window):
     def _jump(self):
         self.dy = JUMP_SPEED
         self.on_ground = False
+        self.exhaust('sprint_jump' if self.sprinting else 'jump')
         if self.sprinting:
             angle = math.radians(self.rotation[0] - 90)
             self.velocity[0] += math.cos(angle) * SPRINT_JUMP
@@ -1201,6 +1213,9 @@ class Window(pyglet.window.Window):
             damage, self.armor_left = divmod(damage * (25 - defense) * (25 - magic) + self.armor_left, 625)
         self.health = max(0, self.health - damage)
         self.hurt_cooldown = 0.5
+        if armor:
+            # What armor can't stop doesn't tire either.
+            self.exhaust('hurt')
         self.sounds.play('hurt')
         if source is not None and not self.flying:
             dx, dz = self.position[0] - source[0], self.position[2] - source[2]
@@ -1252,6 +1267,7 @@ class Window(pyglet.window.Window):
     def _respawn(self):
         self.health = self.max_health
         self.hunger = self.max_hunger
+        self.saturation, self.exhaustion = START_SATURATION, 0.0
         self.effects = {}
         self.burning = 0.0
         self.air = MAX_AIR
@@ -1378,6 +1394,7 @@ class Window(pyglet.window.Window):
         sharp = enchanting.extra_damage(held, mob['kind'])
         damage += sharp
         self.attack_cooldown = ATTACK_DELAY
+        self.exhaust('attack')
         critical = self.dy < 0 and not self.on_ground and not self.flying and not self.fluids.depth(self.position)[0]
         if critical:
             # Hitting while falling hurts more.
@@ -1740,14 +1757,32 @@ class Window(pyglet.window.Window):
             if self.is_survival and self.alive:
                 self.inventory[self.selected_slot] = items.make_stack(items.GLASS_BOTTLE)
             return
-        self.hunger = min(self.max_hunger, self.hunger + items.FOOD_VALUES[stack['id']])
-        if stack['id'] == items.GOLDEN_APPLE:
-            potions.give(self.effects, 'regeneration', 1, 30)
+        self.feed(*items.FOODS[stack['id']])
+        chance, effect, level, seconds = items.FOOD_EFFECTS.get(stack['id'], (0, None, 0, 0))
+        if random.random() < chance:
+            potions.give(self.effects, effect, level, seconds)
         stack['count'] -= 1
         if stack['count'] <= 0:
             self._use_up_held()
         if stack['id'] == items.MUSHROOM_STEW:
             self._give_item_stack(items.make_stack(items.BOWL, 1))
+
+    def feed(self, points, saturation):
+        """Fill the hunger bar, and the saturation hidden behind it."""
+        self.hunger = min(self.max_hunger, self.hunger + points)
+        self.saturation = min(float(self.hunger), self.saturation + points * saturation * 2)
+
+    def exhaust(self, action, amount=1.0):
+        """Tire the player: it takes saturation first, then hunger."""
+        if not self.is_survival:
+            return
+        self.exhaustion += EXHAUSTION[action] * amount
+        while self.exhaustion >= EXHAUSTION_STEP:
+            self.exhaustion -= EXHAUSTION_STEP
+            if self.saturation > 0:
+                self.saturation = max(0.0, self.saturation - 1)
+            else:
+                self.hunger = max(0, self.hunger - 1)
 
     def _turn_dials(self, dt):
         """Point compasses at the world spawn and turn clocks with the sun. In the Nether they spin."""
@@ -1778,7 +1813,7 @@ class Window(pyglet.window.Window):
         """Eat a slice of cake, if hungry. The sixth slice is the last."""
         if not self.is_survival or self.hunger >= self.max_hunger:
             return
-        self.hunger = min(self.max_hunger, self.hunger + CAKE_SLICE)
+        self.feed(CAKE_SLICE, 0.1)
         self.sounds.play('eat', cell)
         bites = self.model.world.state(cell)[1] + 1
         if bites >= CAKE_SLICES:
@@ -1875,6 +1910,7 @@ class Window(pyglet.window.Window):
         self.sounds.block('break', block_id, position)
         tool = self.held_stack
         self.remove_block(position, harvest=True, tool=tool)
+        self.exhaust('mine')
         if self.is_survival and block_id in ORE_POINTS and not items.enchantment(tool, 'silk_touch'):
             self.orbs.drop(position, random.randint(*ORE_POINTS[block_id]))
         if items.is_worn_by_use(self.held_stack):

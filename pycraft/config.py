@@ -35,6 +35,14 @@ CURRENT_SPEED = 1.4
 MAX_AIR = 15.0
 # The player's position is a point of the body: its distance to the feet, to the
 # top of the head and to the sides.
+# Exhaustion: every 4 points take one of saturation, or of hunger when there is none (as in 1.0).
+EXHAUSTION_STEP = 4.0
+EXHAUSTION = {
+    'walk': 0.01, 'sprint': 0.1, 'swim': 0.015,  # each block
+    'jump': 0.2, 'sprint_jump': 0.8, 'mine': 0.025, 'attack': 0.3, 'hurt': 0.3, 'heal': 3.0,
+    'hunger_effect': 0.5,  # each second
+}
+START_SATURATION = 5.0
 PLAYER_FEET = 1.25
 PLAYER_HEAD = 0.55
 PLAYER_HALF_WIDTH = 0.25

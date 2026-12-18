@@ -22,6 +22,7 @@ EFFECTS = {
     'regeneration': Effect('Regeneration', 'regeneration', (205, 92, 171)),
     'poison': Effect('Poison', 'poison', (78, 147, 49), False),
     'fire_resistance': Effect('Fire Resistance', 'fire_resistance', (228, 154, 58)),
+    'hunger': Effect('Hunger', 'hunger', (88, 118, 83), False),
 }
 # These act at once instead of lasting.
 INSTANT = ('healing', 'harming')

@@ -23,7 +23,9 @@ class HUD(object):
             heart, color = ('heart/poisoned_', (130, 140, 30, 255)) if 'poison' in (effects or {}) else (
                 'heart/', (220, 30, 30, 255))
             self._draw_bar('heart/container', heart + 'full', heart + 'half', health, color, False)
-            self._draw_bar('food_empty', 'food_full', 'food_half', hunger, (190, 120, 50, 255), True)
+            food = 'food_%s_hunger' if 'hunger' in (effects or {}) else 'food_%s'
+            self._draw_bar(food % 'empty', food % 'full', food % 'half', hunger,
+                           (110, 140, 60, 255) if 'hunger' in (effects or {}) else (190, 120, 50, 255), True)
         if health is not None:
             self._draw_experience(level, progress)
         if health is not None and armor:
