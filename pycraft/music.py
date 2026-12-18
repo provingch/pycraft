@@ -1,9 +1,9 @@
 """Note blocks, jukeboxes and the music of the game."""
 
 import random
-import threading
 
 from . import blocks, items, sounds
+from .config import END, MODE_CREATIVE, NETHER, OVERWORLD
 from .particles import note_color
 
 # A note block plays one of 25 notes, two octaves from F sharp. Its state
@@ -139,29 +139,26 @@ class Jukeboxes(object):
 # Seconds of quiet before the first tune and between tunes, as in 1.0, and
 # how loud the music is next to the sounds.
 FIRST_WAIT, WAIT = (30.0, 90.0), (120.0, 600.0)
-MUSIC_VOLUME = 0.35
+MUSIC_VOLUME = 1.0
 
 
 class Background(object):
-    """Plays a tune of the game now and then. ``game`` is the window."""
+    """Plays a piece of the music of Minecraft now and then. ``game`` is the window."""
 
     def __init__(self, game):
         self.game = game
         self.player = None
         self.wait = random.uniform(*FIRST_WAIT)
-        # The next tune, made in the background while waiting.
-        self.next = None
-        self.making = None
 
-    def _prepare(self):
-        name = random.choice(sorted(sounds.TRACKS))
-        self.next = None
-
-        def make():
-            self.next = name, sounds.song(name)
-
-        self.making = threading.Thread(target=make, daemon=True)
-        self.making.start()
+    def music(self):
+        """Return the music that fits where the player is: events of Minecraft to try, in order."""
+        game = self.game
+        dimension = game.model.dimension if game.model is not None else OVERWORLD
+        if dimension == NETHER:
+            return 'music.nether.nether_wastes', 'music.nether'
+        if dimension == END:
+            return ('music.dragon', 'music.end') if game.model.dragon == 'alive' else ('music.end',)
+        return ('music.creative', 'music.game') if game.mode == MODE_CREATIVE else ('music.game',)
 
     def tick(self, dt):
         game = self.game
@@ -178,15 +175,11 @@ class Background(object):
             return
         if not level or not game.sounds.works:
             return
-        if self.making is None:
-            self._prepare()
         self.wait -= dt
-        if self.wait <= 0 and self.next is not None:
-            name, samples = self.next
-            self.player = game.sounds.start_clip(('track', name), samples)
+        if self.wait <= 0:
+            self.player = game.sounds.start_music(self.music())
             if self.player is not None:
                 self.player.volume = level
-            self.making = self.next = None
             self.wait = random.uniform(*WAIT)
 
     def stop(self):

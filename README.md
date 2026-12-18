@@ -14,7 +14,7 @@
 <p align="center">
   <a href="#play-it"><b>Play it</b></a> ·
   <a href="#controls"><b>Controls</b></a> ·
-  <a href="#minecraft-textures"><b>Textures</b></a> ·
+  <a href="#minecraft-folder"><b>Minecraft folder</b></a> ·
   <a href="#development"><b>Development</b></a> ·
   <a href="CHANGELOG.md"><b>Changelog</b></a> ·
   <a href="docs/pruebas-manuales.md"><b>Checklist</b></a>
@@ -92,8 +92,8 @@
 
 <h3>Sound and saves</h3>
 
-- **Sound:** steps, digging, mobs, doors, explosions, water and quiet music now and then, all made from noise and
-  tones.
+- **Sound:** the sounds and music of Minecraft, from your copy of it: steps, digging, mobs, doors, explosions,
+  note blocks, music discs, and quiet music now and then that fits where you are.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
 <p align="center">
@@ -103,8 +103,8 @@
 <h2 align="center">What you need</h2>
 
 - **Python 3** and a graphics driver with **OpenGL 2.1** or later.
-- **Minecraft**, installed: PyCraft reads its textures, font and interface from your copy. See
-  [Minecraft textures](#minecraft-textures).
+- **Minecraft**, installed: PyCraft reads its textures, sounds and music from your copy. See
+  [Your Minecraft folder](#minecraft-folder).
 
 <a name="play-it"></a>
 <h2 align="center">Play it</h2>
@@ -121,23 +121,24 @@ python3 -m venv .venv
 |---|---|
 | `--seed 5` | Skip the title screen and play the world with that seed |
 | `--mode survival` | Skip the title screen and play in `survival` or `creative` |
-| `--jar /path/to/version.jar` | The version of Minecraft to read textures from; it is remembered |
+| `--minecraft /path/to/folder` | The Minecraft folder to read from; it is remembered |
+| `--version 26.3` | The version of Minecraft in that folder; the newest one if not given |
 
-<a name="minecraft-textures"></a>
-<h2 align="center">Minecraft textures</h2>
+<a name="minecraft-folder"></a>
+<h2 align="center">Your Minecraft folder</h2>
 
-PyCraft doesn't include any Minecraft files, and it doesn't run without them: it reads the textures, font
-and interface from a version of the game that you own, while it runs.
+PyCraft doesn't include any Minecraft files, and it doesn't run without them: it reads the textures, font,
+interface, sounds and music from a version of the game that you own, while it runs.
 
-The first time you start it from a terminal, it lists the versions it finds and asks which one to use, by
-number or by the path to its `.jar`. Without a terminal, give it with `--jar`. Either way, the choice is
-saved in `.pycraft_config.json`, where you can change it later:
+The first time, it asks for your Minecraft folder: the one of your launcher, with the `versions` and `assets`
+folders inside (often `.minecraft`). Choose it in the window that opens, and then the version, if there are
+several. The launcher downloads the sounds of a version the first time you play it, so play it once before.
+
+The choice is saved in `.pycraft_config.json`, where you can change it later:
 
 ```json
-{"minecraft_jar": "/path/to/version.jar"}
+{"minecraft_dir": "/path/to/folder", "minecraft_version": "26.3"}
 ```
-
-If there is no version to use, PyCraft says so and doesn't start.
 
 <a name="controls"></a>
 <h2 align="center">Controls</h2>
@@ -190,6 +191,8 @@ pycraft/
   meshes.py        Section meshes on the GPU and camera culling
   renderer.py      OpenGL setup and 3D drawing
   assets.py        Block atlas built from the Minecraft jar
+  installation.py  The Minecraft folder and version that everything is read from
+  chooser.py       The window that asks for that folder
   gui.py           2D drawing: font, sprites, buttons and item icons
   fluids.py        Flowing water and lava
   farming.py       Crops, trees and grass that grow
@@ -225,7 +228,7 @@ pycraft/
   fireballs.py     Fireballs of ghasts and blazes
   nether.py        Terrain of the Nether
   portals.py       Nether portals and the trips through them
-  sounds.py        Makes every sound from noise and tones, and plays them
+  sounds.py        Plays the sounds and music of Minecraft, by their events
   explosion.py     Blocks broken and damage done by explosions
   models.py        Shape and textures of each mob
   entities.py      Dropped items, falling blocks and the player's hand

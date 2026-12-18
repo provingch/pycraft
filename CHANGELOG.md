@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- The sounds and music are the ones of Minecraft, read from your copy of it: each sound of the game plays its event, with one of its recordings picked at random, and the music fits the place and the mode. The sounds made from noise and tones are gone.
+- PyCraft asks for the whole Minecraft folder instead of a jar, in a window with a folder dialog, and then the version if there are several. `--minecraft` and `--version` give them directly, and `--jar` is gone. A config with only a jar still works.
+
 ## [1.0.0] - 2026-12-18
 
 Everything of Minecraft 1.0: the Overworld with its biomes and buildings, the Nether, the End and its

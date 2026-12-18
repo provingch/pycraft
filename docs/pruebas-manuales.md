@@ -80,8 +80,11 @@ Arrancar con `.venv/bin/python main.py`.
 
 ## 11. La versión de Minecraft
 
-- [ ] Sin versión configurada, desde una terminal, pide elegir una por número o por ruta, y rechaza lo que no lo es.
-- [ ] Con `--jar` a algo que no es Minecraft, o sin terminal y sin versión, avisa en una ventana y no arranca.
+- [ ] Sin carpeta configurada, avisa en una ventana con el botón para elegir la carpeta de Minecraft.
+- [ ] Una carpeta sin versiones, o con una versión sin sus sonidos, se rechaza diciendo por qué.
+- [ ] Con varias versiones, pide elegir una; con una sola, arranca directamente. La próxima vez no pregunta.
+- [ ] Los pasos, los mobs, las puertas, los bloques musicales y los discos suenan como en Minecraft.
+- [ ] Al rato suena la música: la de creativo en creativo, la del Nether y la del End en cada uno.
 
 ## 12. Rendimiento
 

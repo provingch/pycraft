@@ -6,7 +6,6 @@ runtime from a Minecraft version JAR owned by the user.
 
 import io
 import json
-import os
 import zipfile
 from pathlib import Path
 
@@ -216,53 +215,6 @@ def slot(name):
     return _EXTRA_SLOTS[name]
 
 
-def _default_search_roots():
-    home = Path.home()
-    return [
-        home / '.minecraft' / 'versions',
-        home / '.sklauncher' / 'instances',
-        home / '.local' / 'share' / 'PrismLauncher' / 'instances',
-        home / '.local' / 'share' / 'multimc' / 'instances',
-        home / '.var' / 'app' / 'org.prismlauncher.PrismLauncher' / 'data'
-        / 'PrismLauncher' / 'instances',
-    ]
-
-
-def discover_minecraft_jars():
-    """Return candidate Minecraft version JARs that contain block textures."""
-    jars = []
-    seen = set()
-    for root in _default_search_roots():
-        if not root.exists():
-            continue
-        for jar in sorted(root.rglob('*.jar')):
-            name = jar.name.lower()
-            if 'fabric' in name or 'forge' in name or name.endswith('-sources.jar'):
-                continue
-            try:
-                resolved = jar.resolve()
-            except OSError:
-                continue
-            if resolved in seen:
-                continue
-            if _jar_has_block_textures(jar):
-                seen.add(resolved)
-                jars.append(jar)
-    return jars
-
-
-def _jar_has_block_textures(jar_path):
-    try:
-        with zipfile.ZipFile(jar_path) as zf:
-            names = set(zf.namelist())
-    except Exception:
-        return False
-    return (
-        'assets/minecraft/textures/block/dirt.png' in names
-        or 'assets/minecraft/textures/blocks/dirt.png' in names
-    )
-
-
 def _texture_prefix(zf):
     names = set(zf.namelist())
     if 'assets/minecraft/textures/block/dirt.png' in names:
@@ -291,67 +243,6 @@ def load_config():
 
 def save_config(data):
     CONFIG_PATH.write_text(json.dumps(data, indent=2) + '\n')
-
-
-def configured_jar():
-    data = load_config()
-    jar = data.get('minecraft_jar')
-    if not jar:
-        return None
-    path = Path(str(jar)).expanduser()
-    return path if path.exists() else None
-
-
-def use_jar(path):
-    """Remember a Minecraft JAR to read textures from. Return its path, or None if it has none."""
-    path = Path(str(path)).expanduser()
-    if not path.is_file() or not _jar_has_block_textures(path):
-        return None
-    save_config(dict(load_config(), minecraft_jar=str(path)))
-    return path
-
-
-def select_jar_interactive():
-    """Ask in the terminal which Minecraft JAR to read textures from. Return None if there is no answer."""
-    jars = discover_minecraft_jars()
-    if jars:
-        print('\nInstalaciones de Minecraft detectadas (se usan SOLO para leer texturas locales):')
-        for i, jar in enumerate(jars, 1):
-            print(f'  {i}. {jar}')
-    else:
-        print('\nNo se encontraron instalaciones de Minecraft.')
-    print('PyCraft necesita una versión de Minecraft. Elige un número o escribe la ruta a un .jar.')
-    while True:
-        try:
-            choice = input('Versión: ').strip().strip('"\'')
-        except EOFError:
-            return None
-        if not choice:
-            continue
-        if choice.isdigit() and 1 <= int(choice) <= len(jars):
-            selected = use_jar(jars[int(choice) - 1])
-        else:
-            selected = use_jar(choice)
-        if selected is not None:
-            print(f'Usando texturas de: {selected}')
-            return selected
-        print('Eso no es una versión de Minecraft con texturas de bloques.')
-
-
-def resolve_jar(explicit=None):
-    """Return the Minecraft JAR to use: the one given, the one remembered, or one the user chooses.
-
-    Return None when there is none, or one given that isn't a Minecraft version.
-    """
-    if explicit is not None:
-        return use_jar(explicit)
-    jar = configured_jar()
-    if jar and _jar_has_block_textures(jar):
-        print(f'Usando texturas de Minecraft: {jar}')
-        return jar
-    if os.isatty(0):
-        return select_jar_interactive()
-    return None
 
 
 def _read_texture_rgba(zf, prefix, name, animated=True):

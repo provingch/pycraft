@@ -134,18 +134,19 @@ TITLE_BUDGET = 0.012
 
 
 class Window(pyglet.window.Window):
-    def __init__(self, *args, texture_group, jar_path, world=None, **kwargs):
+    def __init__(self, *args, texture_group, minecraft, world=None, **kwargs):
         """Open the title screen, or go straight into ``world`` if given.
 
-        ``jar_path`` is the Minecraft version the textures, font and interface come from, and
-        ``texture_group`` the atlas of blocks made from it.
+        ``minecraft`` is the copy of Minecraft the textures, font, interface, sounds and music come from,
+        and ``texture_group`` the atlas of blocks made from it.
         """
         super(Window, self).__init__(*args, **kwargs)
 
+        jar_path = minecraft.jar
         self.texture_group = texture_group
         self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture)
         self.options = self._load_options()
-        self.sounds = Sounds(self)
+        self.sounds = Sounds(self, minecraft)
         self.gui = Gui(jar_path, texture_group.texture)
         shader.set_tints(assets.biome_tints(jar_path))
         self.gui.resize(self.width, self.height)
@@ -2649,6 +2650,9 @@ class Window(pyglet.window.Window):
             self.jumping = False
 
     def on_resize(self, width, height):
+        if not hasattr(self, 'gui'):
+            # Shown while it is still being made, after the window to choose the Minecraft folder.
+            return
         self.gui.resize(width, height)
         if self.menu_screen is not None:
             self.menu_screen.layout()

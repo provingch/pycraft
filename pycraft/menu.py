@@ -517,8 +517,7 @@ CREDITS = (
     '#The world', 'Hills, caves, ravines, lakes, villages, mineshafts,', 'dungeons and fortresses, made from a seed.', '',
     '#The End', 'An island in the void, and its dragon.', '',
     '#Its life', 'Animals, monsters, wolves and golems,', 'farms, redstone, potions and enchantments.', '',
-    '#Textures', 'Taken from your own copy of Minecraft,', 'or drawn as plain colors without one.', '',
-    '#Sounds and music', 'Made by the game itself, note by note.', '',
+    '#Textures, sounds and music', 'Taken from your own copy of Minecraft.', '',
     '#Not affiliated with Mojang', '', '', '', 'Thanks for playing!',
 )
 CREDITS_SPEED = 14.0
