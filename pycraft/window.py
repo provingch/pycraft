@@ -290,6 +290,7 @@ class Window(pyglet.window.Window):
         self.splashes = Splashes(self)
         self.throwables = Throwables(self)
         self.particles = Particles(self)
+        self.jukeboxes = music.Jukeboxes(self)
         self.fishing = Fishing(self)
         self.leaves = Leaves(self)
         self.orbs = Orbs(self)
@@ -410,6 +411,7 @@ class Window(pyglet.window.Window):
 
     def _open_dimension(self, dimension):
         """Start a dimension as it was left, or new."""
+        self.jukeboxes.stop_all()
         saved = self.elsewhere.pop(dimension, None)
         # Saves from before biomes do not store a version.
         newest = NETHER_GENERATOR if dimension == NETHER else GENERATOR
@@ -501,6 +503,7 @@ class Window(pyglet.window.Window):
         self._save_then(self._leave_world)
 
     def _leave_world(self):
+        self.jukeboxes.stop_all()
         self.model.close()
         self.model = None
         self.world_id = self.world_name = None
@@ -864,6 +867,7 @@ class Window(pyglet.window.Window):
         self.splashes.tick(dt)
         self.throwables.tick(dt)
         self.particles.tick(dt)
+        self.jukeboxes.tick()
         self.fishing.tick(dt)
         self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)
@@ -1525,6 +1529,13 @@ class Window(pyglet.window.Window):
                 if target == blocks.NOTE_BLOCK:
                     music.tune(self, block)
                     return
+                if target == blocks.JUKEBOX:
+                    held = self.held_stack
+                    empty = music.disc_in(self.model.world.state(block)[1]) is None
+                    if self.jukeboxes.use(block, held):
+                        if empty and self.is_survival:
+                            self._use_one_held()
+                        return
                 if target == blocks.ENCHANTING_TABLE:
                     self._toggle_inventory(table=block)
                     return
@@ -1974,6 +1985,8 @@ class Window(pyglet.window.Window):
         ``tool`` is what it was mined with, if that changes what it drops.
         """
         block_id, meta = self.model.world.state(position)
+        if block_id == blocks.JUKEBOX:
+            self.jukeboxes.eject(position)
         for stack in self.model.contents(position):
             self.drop_stack(position, stack)
         self.model.remove_block(position)

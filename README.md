@@ -33,6 +33,8 @@
   open doors, light TNT and move pistons, which push up to 12 blocks. Sticky ones pull one back.
 - **Note blocks:** tune them with the right button and play them with a punch or
   redstone. The block below them picks the instrument.
+- **Jukeboxes:** put in a music disc from a dungeon, or from a creeper that a
+  skeleton shot. The tunes are made up by the game.
 - **Bow:** hold the right button to draw it. Skeletons shoot back.
 - **Experience:** levels from fighting, mining and smelting. If you die, go back for your things: they last five minutes.
 - **Nether:** build a 4x5 obsidian frame (the corners are optional), light it with flint and steel and stand inside.
@@ -61,7 +63,7 @@
 - **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-Not there yet: trading with villagers, the End, music and multiplayer.
+Not there yet: trading with villagers, the End, background music and multiplayer.
 
 ## Quick start
 
@@ -148,7 +150,7 @@ pycraft/
   fluids.py        Flowing water and lava
   farming.py       Crops, trees and grass that grow
   redstone.py      Wires, switches, torches and repeaters
-  music.py         Note blocks
+  music.py         Note blocks and jukeboxes
   particles.py     Notes and other small sprites that fly for a moment
   mobs.py          Animals and monsters: spawning, movement, drops
   arrows.py        Arrows in the air and stuck in blocks

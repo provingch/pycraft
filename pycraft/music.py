@@ -1,6 +1,6 @@
-"""Note blocks: which note they play, on which instrument, and when."""
+"""Note blocks and jukeboxes."""
 
-from . import blocks, sounds
+from . import blocks, items, sounds
 from .particles import note_color
 
 # A note block plays one of 25 notes, two octaves from F sharp. Its state
@@ -48,3 +48,82 @@ def power(game, cell, powered):
         game.model.set_meta(cell, meta ^ NOTE_POWERED)
         if powered:
             play(game, cell)
+
+
+# ----------------------------------------------------------------------
+# Jukeboxes
+# ----------------------------------------------------------------------
+
+# A jukebox keeps the disc in its state: its place among the discs, plus one.
+# It is heard this far.
+JUKEBOX_REACH = 48.0
+DISC_IDS = sorted(items.DISCS)
+
+
+def disc_in(meta):
+    """Return the music disc in a jukebox with some state, or None."""
+    return DISC_IDS[meta - 1] if 0 < meta <= len(DISC_IDS) else None
+
+
+class Jukeboxes(object):
+    """The tunes that jukeboxes play. ``game`` is the window."""
+
+    def __init__(self, game):
+        self.game = game
+        # Cell -> player of its tune.
+        self.playing = {}
+
+    def use(self, cell, held):
+        """Put the held disc in a jukebox, or take out the one in it. Return whether something happened."""
+        game = self.game
+        meta = game.model.world.state(cell)[1]
+        if disc_in(meta) is not None:
+            self.eject(cell)
+            return True
+        if held is None or held['id'] not in items.DISCS:
+            return False
+        game.model.set_meta(cell, DISC_IDS.index(held['id']) + 1)
+        self.start(cell)
+        return True
+
+    def start(self, cell):
+        self.stop(cell)
+        disc = disc_in(self.game.model.world.state(cell)[1])
+        if disc is None:
+            return
+        name = items.DISCS[disc]
+        self.game._show_message('Now playing: %s' % name)
+        player = self.game.sounds.start_song(name)
+        if player is not None:
+            player.volume = self.game.sounds.loudness(cell, JUKEBOX_REACH)
+            self.playing[cell] = player
+
+    def eject(self, cell):
+        """Throw the disc of a jukebox out of its top, and stop its tune."""
+        game = self.game
+        disc = disc_in(game.model.world.state(cell)[1])
+        self.stop(cell)
+        if disc is None:
+            return
+        if game.model.world.get(cell) == blocks.JUKEBOX:
+            game.model.set_meta(cell, 0)
+        game.drop_stack((cell[0], cell[1] + 0.7, cell[2]), items.make_stack(disc))
+
+    def stop(self, cell):
+        player = self.playing.pop(cell, None)
+        if player is not None:
+            player.pause()
+            player.delete()
+
+    def stop_all(self):
+        for cell in list(self.playing):
+            self.stop(cell)
+
+    def tick(self):
+        """Follow the player with the volume, and forget tunes that ended or lost their jukebox."""
+        world = self.game.model.world
+        for cell, player in list(self.playing.items()):
+            if player.source is None or world.get(cell) != blocks.JUKEBOX:
+                self.stop(cell)
+            else:
+                player.volume = self.game.sounds.loudness(cell, JUKEBOX_REACH)

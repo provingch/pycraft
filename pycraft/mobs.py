@@ -844,7 +844,7 @@ class Mobs(object):
             mob['egg'] -= dt
             if mob['egg'] <= 0:
                 mob['egg'] = random.uniform(300, 600)
-                self._drop(mob, items.EGG, 1)
+                self.drop(mob, items.EGG, 1)
                 self.game.sounds.play('pop', mob['pos'])
         mob['panic'] = max(0.0, mob.get('panic', 0.0) - dt)
         home = mob.get('home')
@@ -976,10 +976,10 @@ class Mobs(object):
             self.game.orbs.drop(mob['pos'], KINDS[mob['kind']].points if KINDS[mob['kind']].hostile else random.randint(1, 3))
         mob['swell'] = 0.0
         for item_id, fewest, most in KINDS[mob['kind']].drops:
-            self._drop(mob, ROASTED.get(item_id, item_id) if mob.get('fire', 0.0) > 0 else item_id,
+            self.drop(mob, ROASTED.get(item_id, item_id) if mob.get('fire', 0.0) > 0 else item_id,
                        random.randint(fewest, most + looting))
         if mob['kind'] == 'sheep' and not mob.get('sheared'):
-            self._drop(mob, WOOL[mob['color']], 1)
+            self.drop(mob, WOOL[mob['color']], 1)
         smaller = KINDS[mob['kind']].splits
         for _ in range(random.randint(2, 4) if smaller else 0):
             x, y, z = mob['pos']
@@ -1054,10 +1054,10 @@ class Mobs(object):
         if mob['kind'] != 'sheep' or mob.get('sheared'):
             return False
         mob['sheared'] = True
-        self._drop(mob, WOOL[mob['color']], random.randint(1, 3))
+        self.drop(mob, WOOL[mob['color']], random.randint(1, 3))
         return True
 
-    def _drop(self, mob, item_id, count):
+    def drop(self, mob, item_id, count):
         if count:
             x, y, z = mob['pos']
             self.game.drop_stack((x, y + 0.5, z), items.make_stack(item_id, count))

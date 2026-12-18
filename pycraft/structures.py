@@ -36,7 +36,7 @@ FORTRESS_LOOT = (
 DUNGEON_LOOT = (
     (items.IRON_INGOT, 1, 4, 10), (items.BREAD, 1, 2, 10), (items.WHEAT, 1, 4, 10), (items.GUNPOWDER, 1, 4, 10),
     (items.STRING, 1, 4, 10), (items.BUCKET, 1, 1, 10), (items.REDSTONE, 1, 4, 10), (items.COCOA_BEANS, 1, 2, 8),
-    (items.GOLDEN_APPLE, 1, 1, 1), (items.BOOK, 1, 2, 4),
+    (items.GOLDEN_APPLE, 1, 1, 1), (items.BOOK, 1, 2, 4), (items.DISC_13, 1, 1, 1), (items.DISC_CAT, 1, 1, 1),
 )
 MINESHAFT_LOOT = (
     (items.IRON_INGOT, 1, 5, 10), (items.GOLD_INGOT, 1, 3, 5), (items.REDSTONE, 4, 9, 5), (items.LAPIS, 4, 9, 5),

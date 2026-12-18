@@ -185,6 +185,10 @@ CLOCK = 1070
 BOAT = 1071
 FURNACE_MINECART = 1072
 MAP = 1073
+# The eleven music discs of 1.0, by name.
+DISC_NAMES = ('13', 'cat', 'blocks', 'chirp', 'far', 'mall', 'mellohi', 'stal', 'strad', 'ward', '11')
+DISCS = {1074 + i: name for i, name in enumerate(DISC_NAMES)}
+DISC_13, DISC_CAT = 1074, 1075
 SHEARS = 1021
 WOODEN_HOE = 1022
 STONE_HOE = 1023
@@ -272,6 +276,8 @@ for _id in (SNOWBALL, EGG):
 add_item(COMPASS, "Compass", max_stack=1)
 add_item(CLOCK, "Clock", max_stack=1)
 add_item(BOAT, "Boat", max_stack=1)
+for _id, _name in DISCS.items():
+    add_item(_id, "Music Disc %s" % _name, max_stack=1)
 
 # Items that become a block with another ID.
 PLACES = {REDSTONE: blocks.REDSTONE_WIRE, CAKE: blocks.CAKE, SIGN: blocks.SIGN}

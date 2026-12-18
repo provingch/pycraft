@@ -44,6 +44,7 @@ ITEM_TEXTURE_NAMES = {
     items.SLIMEBALL: 'slime_ball',
     items.GLISTERING_MELON: 'glistering_melon_slice',
 }
+ITEM_TEXTURE_NAMES.update((item_id, 'music_disc_' + name) for item_id, name in items.DISCS.items())
 ITEM_TEXTURE_NAMES.update((item_id, 'splash_potion' if potion.splash else 'potion')
                           for item_id, potion in potions.POTIONS.items())
 

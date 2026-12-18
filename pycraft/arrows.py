@@ -126,4 +126,8 @@ class Arrows(object):
             self.game.damage_player(damage, source=behind, cause='projectile')
         else:
             self.game.mobs.hurt(who, damage, behind, push=1.0 + arrow['punch'], by_player=arrow['shooter'] is None)
+            shooter = arrow['shooter']
+            if who['health'] <= 0 and who['kind'] == 'creeper' and shooter is not None and shooter['kind'] == 'skeleton':
+                # A creeper shot by a skeleton leaves a music disc.
+                self.game.mobs.drop(who, random.choice(list(items.DISCS)), 1)
         self.game.sounds.play('arrow_hit', arrow['pos'])
