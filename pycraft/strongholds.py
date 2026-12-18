@@ -186,15 +186,13 @@ class Stronghold(Building):
         f.fill(-6, 0, -half, 6, height + 1, 11, WORN)
         f.fill(-5, 1, 1 - half, 5, height, 10, B.AIR)
         f.fill(-1, 1, -half, 1, 3, -half, B.AIR)
-        # Stairs up to a platform.
+        # Stairs up to the frames, which stand on a small base with lava inside.
         for step in range(3):
             if step:
-                f.fill(-1, 1, step - 1, 1, step, step - 1, WORN)
-            f.fill(-1, step + 1, step - 1, 1, step + 1, step - 1, B.STONE_BRICK_STAIRS, f.facing(0))
-        f.fill(-3, 1, 2, 3, 3, 10, WORN)
-        # The ring of frames, looking in, around lava.
+                f.fill(-1, 1, step + 1, 1, step, step + 1, WORN)
+            f.fill(-1, step + 1, step + 1, 1, step + 1, step + 1, B.STONE_BRICK_STAIRS, f.facing(0))
+        f.fill(-2, 1, 4, 2, 2, 8, WORN)
         f.fill(-1, 2, 5, 1, 2, 7, B.LAVA)
-        f.fill(-1, 3, 5, 1, 3, 7, B.AIR)
         for u in range(-2, 3):
             for v in range(4, 9):
                 edge_u, edge_v = abs(u) == 2, v in (4, 8)
@@ -203,7 +201,8 @@ class Stronghold(Building):
                 facing = (f.facing(0) if v == 4 else f.facing(2)) if edge_v else (f.facing(1) if u < 0 else f.facing(3))
                 eye = EYE if rng.random() < EYE_CHANCE else 0
                 self._put(f, u, 3, v, B.END_PORTAL_FRAME, facing | eye)
-        self._put(f, 0, 4, 3, B.MOB_SPAWNER, 4)
+        # The cage of silverfish, on the top step.
+        self._put(f, 0, 3, 3, B.MOB_SPAWNER, 4)
         # Windows of iron bars, and torches.
         for u in (-6, 6):
             for v in (-3, 1, 5, 9):
