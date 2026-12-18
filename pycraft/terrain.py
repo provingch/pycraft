@@ -74,7 +74,7 @@ def terrain_height(x, z):
     height -= 14
     if _modern:
         x, z = np.array([x]), np.array([z])
-        height = float(_reshape(x, z, np.array([height]))[0])
+        height = float(_land(x, z, np.array([height]), False)[0][0])
     h = int(round(height))
     # Keep within world bounds, leaving room for bedrock and sky.
     return max(5, min(WORLD_HEIGHT - 16, h))
@@ -82,8 +82,9 @@ def terrain_height(x, z):
 
 # The functions below work on arrays of whole chunks.
 
-PLAINS, BIRCH_FOREST, DESERT, SNOWY, FOREST, TAIGA, HILLS, SWAMP = range(8)
-BIOME_NAMES = ('Plains', 'Birch Forest', 'Desert', 'Tundra', 'Forest', 'Taiga', 'Extreme Hills', 'Swampland')
+PLAINS, BIRCH_FOREST, DESERT, SNOWY, FOREST, TAIGA, HILLS, SWAMP, RIVER, MUSHROOM, OCEAN = range(11)
+BIOME_NAMES = ('Plains', 'Birch Forest', 'Desert', 'Tundra', 'Forest', 'Taiga', 'Extreme Hills', 'Swampland', 'River',
+               'Mushroom Island', 'Ocean')
 # Biomes where it snows instead of raining.
 COLD = (SNOWY, TAIGA)
 
@@ -138,15 +139,27 @@ def noise(x, z):
     return ix0 + (ix1 - ix0) * sz
 
 
-def heights(x, z):
-    """Same as ``terrain_height`` for arrays."""
+def _old_heights(x, z):
+    """Return the heights of the old rules, before rounding."""
     height = SEA_LEVEL + 2 + noise(x * 0.03, z * 0.03) * 14
     height = height + noise(x * 0.08, z * 0.08) * 5
     height = height + noise(x * 0.015, z * 0.015) * 10
-    height = height - 14
+    return height - 14
+
+
+def heights(x, z):
+    """Same as ``terrain_height`` for arrays."""
+    return land(x, z)[0]
+
+
+def land(x, z, with_biomes=False):
+    """Return the ground height of some columns, and their biomes if asked."""
+    base = _old_heights(x, z)
     if _modern:
-        height = _reshape(x, z, height)
-    return np.clip(np.rint(height).astype(np.int64), 5, WORLD_HEIGHT - 16)
+        height, biome = _land(x, z, base, with_biomes)
+    else:
+        height, biome = base, _old_biomes(x, z) if with_biomes else None
+    return np.clip(np.rint(height).astype(np.int64), 5, WORLD_HEIGHT - 16), biome
 
 
 def _smooth(value):
@@ -158,8 +171,12 @@ def _temperature(x, z):
     return noise(x * 0.008 + 900, z * 0.008 + 900) * 0.85 + noise(x * 0.05, z * 0.05 + 40) * 0.15
 
 
-def _climate(x, z):
-    """Return the temperature, and how much hills and swamp there is, of some columns."""
+def _land(x, z, height, with_biomes=True):
+    """Raise the hills, flatten the swamps and dig the rivers of the new rules.
+
+    Return the new heights, before rounding, and the biomes if asked.
+    """
+    fade = _fade(x, z)
     temperature = _temperature(x, z)
     # Hills and swamps fade out towards deserts and snow, slowly so that they
     # have no cliffs: only the slow part of the temperature counts.
@@ -167,19 +184,40 @@ def _climate(x, z):
     mild = _smooth((slow - 0.3) / 0.12) * _smooth((0.72 - slow) / 0.12)
     hills = _smooth((noise(x * 0.006 - 2300, z * 0.006 + 2300) - 0.63) / 0.12) * mild
     swamp = _smooth((noise(x * 0.009 + 1700, z * 0.009 - 1700) - 0.64) / 0.08) * mild * (1 - hills)
-    return temperature, hills, swamp
-
-
-def _reshape(x, z, height):
-    """Raise the hills and flatten the swamps of the new rules."""
-    _, hills, swamp = _climate(x, z)
-    fade = _fade(x, z)
+    # The ocean lowers the land to its floor.
+    ocean = _smooth((noise(x * 0.0025 + 7000, z * 0.0025 - 7000) - 0.62) / 0.12) * fade
+    floor = SEA_LEVEL - 16 + 8 * noise(x * 0.02 - 7000, z * 0.02 + 7000)
+    height = height + (np.minimum(height, floor) - height) * ocean
+    # Mushroom islands are far out in the deep sea.
+    spots = noise(x * 0.005 + 5000, z * 0.005 - 5000)
+    island = _smooth((spots - 0.8) / 0.05) * _smooth((SEA_LEVEL - 5 - height) / 5) * fade
+    hills, swamp = hills * (1 - ocean), swamp * (1 - ocean)
     peaks = 12 + 24 * noise(x * 0.025 + 500, z * 0.025 - 500) + 5 * noise(x * 0.09 - 80, z * 0.09 + 80)
     height = height + hills * fade * peaks
     # Swamps lie just around the sea level, with pools of water.
     flat = SEA_LEVEL - 1.3 + 2.2 * noise(x * 0.1 + 900, z * 0.1 - 900)
     shore = np.minimum(height, flat + 2)
-    return height + (shore + (flat - shore) * _smooth((height - SEA_LEVEL + 4) / 4) - height) * swamp * fade
+    height = height + (shore + (flat - shore) * _smooth((height - SEA_LEVEL + 4) / 4) - height) * swamp * fade
+    # Mushroom islands rise a little over the sea.
+    height = height + (SEA_LEVEL + 1 + 7 * _smooth((spots - 0.82) / 0.06) - height) * island
+    # Rivers follow a line where a slow noise is in the middle. They are three
+    # blocks deep, and never deeper than the land around.
+    river = _smooth((0.022 - np.abs(noise(x * 0.0035 - 4000, z * 0.0035 + 4000) - 0.5)) / 0.014)
+    bed = np.minimum(height, SEA_LEVEL - 3)
+    height = height + (bed - height) * river * fade * (1 - island) * (1 - ocean)
+    if not with_biomes:
+        return height, None
+    forest = noise(x * 0.012 - 500, z * 0.012 + 500)
+    birch = noise(x * 0.02 + 3100, z * 0.02 + 3100) > 0.6
+    # Frozen rivers stay part of the snow around them.
+    river = (river > 0.5) & (temperature >= 0.3)
+    new = np.select([island > 0.5, ocean > 0.5, river, temperature > 0.66, (temperature < 0.3) & (forest > 0.5),
+                     temperature < 0.3, hills > 0.5, swamp > 0.5, (forest > 0.55) & birch, forest > 0.55],
+                    [MUSHROOM, OCEAN, RIVER, DESERT, TAIGA, SNOWY, HILLS, SWAMP, BIRCH_FOREST, FOREST], PLAINS)
+    old = _old_columns(x, z)
+    if old.any():
+        new = np.where(old, _old_biomes(x, z, temperature), new)
+    return height, new
 
 
 def _old_columns(x, z):
@@ -212,8 +250,9 @@ def _fade(x, z):
     return _smooth((distance - 1) / FADE)
 
 
-def _old_biomes(x, z):
-    temperature = _temperature(x, z)
+def _old_biomes(x, z, temperature=None):
+    if temperature is None:
+        temperature = _temperature(x, z)
     forest = noise(x * 0.012 - 500, z * 0.012 + 500) > 0.6
     return np.select([temperature > 0.66, temperature < 0.3, forest],
                      [DESERT, SNOWY, BIRCH_FOREST], PLAINS)
@@ -221,16 +260,7 @@ def _old_biomes(x, z):
 
 def biomes(x, z):
     """Return the biome of each column, from slow temperature and forest noise."""
-    old = _old_biomes(x, z)
-    if not _modern:
-        return old
-    temperature, hills, swamp = _climate(x, z)
-    forest = noise(x * 0.012 - 500, z * 0.012 + 500)
-    birch = noise(x * 0.02 + 3100, z * 0.02 + 3100) > 0.6
-    new = np.select([temperature > 0.66, (temperature < 0.3) & (forest > 0.5), temperature < 0.3,
-                     hills > 0.5, swamp > 0.5, (forest > 0.55) & birch, forest > 0.55],
-                    [DESERT, TAIGA, SNOWY, HILLS, SWAMP, BIRCH_FOREST, FOREST], PLAINS)
-    return np.where(_old_columns(x, z), old, new)
+    return land(x, z, True)[1]
 
 
 def _lattice(coordinates, salt):

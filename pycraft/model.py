@@ -169,9 +169,8 @@ class Model(object):
         else:
             # Chunks known before lakes came keep the land they had.
             meta = np.zeros(SHAPE, np.uint8)
-            array = generate(key[0], key[1], self.generator, self.kept.get(LAKES_SINCE, frozenset()), meta)
-            zs, xs = np.mgrid[key[1] * 16:key[1] * 16 + 16, key[0] * 16:key[0] * 16 + 16]
-            biome = terrain.biomes(xs, zs).astype(np.uint8)
+            biome = np.zeros((16, 16), np.uint8)
+            array = generate(key[0], key[1], self.generator, self.kept.get(LAKES_SINCE, frozenset()), meta, biome)
         structures.build(array, meta, key[0], key[1], self.dimension, self.generator, self.kept)
         meta = bytearray(meta.tobytes())
         for (x, y, z), value in self._chunk_deltas.get(key, {}).items():

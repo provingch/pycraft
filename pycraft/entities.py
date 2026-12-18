@@ -90,6 +90,8 @@ def draw_mob(gui, mob, light):
         _draw_bow(gui, mob, light)
     if mob['kind'] == 'pigman' and 'dying' not in mob:
         _draw_sword(gui, mob, light)
+    if mob['kind'] == 'mooshroom':
+        _draw_mushrooms(gui, mob, light)
     if mob['kind'] == 'snow_golem':
         _draw_pumpkin(gui, mob, light)
     if mob.get('burning') or (mob['kind'] == 'blaze' and mob.get('shooting')):
@@ -113,6 +115,29 @@ def _draw_bow(gui, mob, light):
     glScalef(0.9, 0.9, 0.9)
     draw_stack(gui, items.make_stack(items.BOW), light, pull=aim if aim > 0.3 else 0.0)
     glPopMatrix()
+
+
+# Where the mushrooms of a mooshroom grow, in pixels across, up and back: two
+# on its back and one on its head.
+MOOSHROOM_SPOTS = ((2, 26, 4), (-3, 26, -1), (0, 28, -9))
+
+
+def _draw_mushrooms(gui, mob, light):
+    """Draw the red mushrooms on the back of a mooshroom."""
+    for side, up, back in MOOSHROOM_SPOTS:
+        glPushMatrix()
+        glTranslatef(*mob['pos'])
+        glRotatef(mob['yaw'], 0, 1, 0)
+        if 'dying' in mob:
+            glRotatef(90 * min(1.0, math.sqrt(mob['dying'] * 2.5)), 0, 0, 1)
+        glTranslatef(side * PIXEL, up * PIXEL, back * PIXEL)
+        for turn in (0, 90):
+            glPushMatrix()
+            glRotatef(45 + turn, 0, 1, 0)
+            glScalef(0.6, 0.6, 0.6)
+            draw_stack(gui, {'kind': 'block', 'id': blocks.RED_MUSHROOM}, light)
+            glPopMatrix()
+        glPopMatrix()
 
 
 def _draw_pumpkin(gui, mob, light):

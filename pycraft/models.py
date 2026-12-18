@@ -237,6 +237,9 @@ MODELS = {
 
 # A minecart: a bottom and four sides, 20 pixels long along x.
 _SIDE = (0, 0, -8, -9, -1, 16, 8, 2)
+# A red cow, with mushrooms on its back drawn apart.
+MODELS['mooshroom'] = [Layer(('entity/cow/mooshroom_red', 'entity/cow/red_mooshroom', 'entity/redcow'), (0.6, 0.12, 0.1),
+                             MODELS['cow'][0].parts)]
 MODELS['minecart'] = [Layer(('entity/minecart/minecart', 'entity/minecart'), (0.45, 0.45, 0.48), [
     Part((0, 21, 0), (0, 10, -10, -8, -1, 20, 16, 2), turn=(90, 0, 0)),
     Part((-9, 21, 0), _SIDE, turn=(0, 270, 0)), Part((9, 21, 0), _SIDE, turn=(0, 90, 0)),

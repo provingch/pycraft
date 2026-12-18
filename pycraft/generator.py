@@ -2,13 +2,13 @@
 
 import numpy as np
 
-from . import blocks, lakes
+from . import blocks, lakes, terrain
 from .chunks import SHAPE
 from .config import SEA_LEVEL, WORLD_HEIGHT
 from .shapes import DIRECTIONS
 from .terrain import (
-    BIRCH_FOREST, COLD, DESERT, FOREST, HILLS, LAVA_LEVEL, SWAMP, bedrock_mask, biomes,
-    carved, hashes, heights, noise, noise3_grid, old_rules, ores, touches_old,
+    BIRCH_FOREST, COLD, DESERT, FOREST, HILLS, LAVA_LEVEL, MUSHROOM, SWAMP, bedrock_mask,
+    carved, hashes, land, noise, noise3_grid, old_rules, ores, touches_old,
 )
 
 # Current terrain rules. Version 1 had no biomes or plants.
@@ -21,7 +21,7 @@ LAKES_SINCE = 6
 # the leaves that can stop those trees from growing. Swamp trees reach 4.
 MARGIN = 4
 # One column in this many has a tree, by biome.
-DENSITY = np.array([97, 97, 97, 97, 24, 21, 110, 60])
+DENSITY = np.array([97, 97, 97, 97, 24, 21, 110, 60, 97, 45, 97])
 # The state of a vine that hangs from the one above.
 HANGS = 4
 
@@ -82,8 +82,30 @@ def _swamp_tree(height, roll):
     return cells
 
 
+# Blocks of trees that give way to what is already there.
+_SOFT = blocks.LEAF_BLOCKS | {blocks.VINE, blocks.BROWN_MUSHROOM_BLOCK, blocks.RED_MUSHROOM_BLOCK}
+
+
+def _huge_mushroom(height, roll):
+    """Return the cells of a huge mushroom, as the ones that grow from small ones."""
+    top = 4 + roll % 3
+    if roll // 3 % 2:
+        cap = blocks.BROWN_MUSHROOM_BLOCK
+        # A flat cap at the top, seven wide without its corners.
+        cells = [(dx, height + 1 + top, dz, cap) for dx in range(-3, 4) for dz in range(-3, 4) if abs(dx) + abs(dz) < 6]
+    else:
+        cap = blocks.RED_MUSHROOM_BLOCK
+        # A dome: the top, and a ring of sides below it.
+        cells = [(dx, height + 1 + top, dz, cap) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+        cells += [(dx, height + 1 + dy, dz, cap) for dy in range(top - 3, top) for dx in range(-2, 3)
+                  for dz in range(-2, 3) if max(abs(dx), abs(dz)) == 2 and abs(dx) + abs(dz) < 4]
+    return cells + [(0, height + 1 + dy, 0, blocks.MUSHROOM_STEM) for dy in range(top)]
+
+
 def tree(kind, height, roll):
-    """Return the cells of an 'oak', 'birch', 'spruce' or 'swamp' tree over a ground height."""
+    """Return the cells of an 'oak', 'birch', 'spruce', 'swamp' tree or a 'mushroom' over a ground height."""
+    if kind == 'mushroom':
+        return _huge_mushroom(height, roll)
     if kind == 'swamp':
         return _swamp_tree(height, roll)
     if kind == 'spruce':
@@ -93,27 +115,30 @@ def tree(kind, height, roll):
     return _tree(height, 4 + roll % 2, blocks.OAK_LOG, blocks.LEAVES)
 
 
-def generate(cx, cz, generator, known=frozenset(), meta=None):
+def generate(cx, cz, generator, known=frozenset(), meta=None, biomes_out=None):
     """Return the blocks of a chunk as an array indexed by [y, z, x].
 
     ``known`` are the chunks that the player saw before lakes, which don't get any.
-    The state of the blocks that need one goes to ``meta``, if given.
+    The state of the blocks that need one goes to ``meta``, and the biomes of its
+    columns, by [z, x], to ``biomes_out``, if given.
     """
     with old_rules(touches_old([(cx, cz)])):
-        return _generate(cx, cz, generator, known, meta)
+        return _generate(cx, cz, generator, known, meta, biomes_out)
 
 
-def _generate(cx, cz, generator, known, meta):
+def _generate(cx, cz, generator, known, meta, biomes_out):
     x0, z0 = cx * 16 - MARGIN, cz * 16 - MARGIN
     # Columns including the margin, indexed by [z, x].
     zs, xs = np.mgrid[z0:z0 + 16 + 2 * MARGIN, x0:x0 + 16 + 2 * MARGIN]
-    all_heights = heights(xs, zs)
+    all_heights, biome = land(xs, zs, True)
+    if biomes_out is not None:
+        biomes_out[:] = biome[MARGIN:-MARGIN, MARGIN:-MARGIN]
     inner = (slice(MARGIN, -MARGIN),) * 2
     world = _terrain(xs[inner], zs[inner], all_heights[inner])
     if generator >= 2:
         lakes_on = generator >= LAKES_SINCE and (cx, cz) not in known
         ponds = lakes.footprint(x0, z0, 16 + 2 * MARGIN, known) if lakes_on else set()
-        _decorate(world, xs, zs, all_heights, caves=generator >= 3, ponds=ponds, meta=meta)
+        _decorate(world, xs, zs, all_heights, biome, caves=generator >= 3, ponds=ponds, meta=meta)
         if generator >= 3:
             _carve(world, xs[inner], zs[inner], all_heights[inner])
         if lakes_on:
@@ -161,7 +186,7 @@ def _grow(world, trees, meta=None):
             lx, lz = x + dx, z + dz
             if not (0 <= lx < 16 and 0 <= lz < 16 and 0 <= y < WORLD_HEIGHT):
                 continue
-            if (block_id in blocks.LEAF_BLOCKS or block_id == blocks.VINE) and world[y, lz, lx]:
+            if block_id in _SOFT and world[y, lz, lx]:
                 continue
             world[y, lz, lx] = block_id
             if state and meta is not None:
@@ -182,10 +207,9 @@ def _carve(world, xs, zs, height):
             y += 1
 
 
-def _decorate(world, xs, zs, all_heights, caves, ponds=frozenset(), meta=None):
+def _decorate(world, xs, zs, all_heights, biome, caves, ponds=frozenset(), meta=None):
     """Add biome surface, trees and plants."""
     n = hashes(xs, zs)
-    biome = biomes(xs, zs)
     density = DENSITY[biome]
     grown = {}
     covered = {}
@@ -220,6 +244,14 @@ def _decorate(world, xs, zs, all_heights, caves, ponds=frozenset(), meta=None):
     steep = np.max([np.abs(all_heights[m:-m, m:-m] - all_heights[m + dz:16 + m + dz, m + dx:16 + m + dx])
                     for dx, dz in DIRECTIONS], axis=0) >= 3
     steep = (steep & (biome[inner] == HILLS)).tolist()
+    # Sand beaches, within two blocks of the water, with the new rules.
+    coast = np.zeros((16, 16), bool)
+    if terrain._modern:
+        for dx in range(-2, 3):
+            for dz in range(-2, 3):
+                coast |= water[m + dz:16 + m + dz, m + dx:16 + m + dx]
+        coast &= ~np.isin(biome[inner], (SWAMP, MUSHROOM) + COLD)
+    coast = coast.tolist()
     height, n, biome, density = (all_heights[inner].tolist(), n[inner].tolist(), biome[inner].tolist(),
                                  density[inner].tolist())
 
@@ -235,6 +267,13 @@ def _decorate(world, xs, zs, all_heights, caves, ponds=frozenset(), meta=None):
                 continue
             if steep[z][x]:
                 world[h - 3:h + 1, z, x] = blocks.STONE
+            elif coast[z][x] and h <= SEA_LEVEL + 1:
+                world[h - 2:h + 1, z, x] = blocks.SAND
+                if h == SEA_LEVEL and shore[z][x] and value % 6 == 0:
+                    world[h + 1:h + 2 + value // 6 % 3, z, x] = blocks.SUGAR_CANE
+                continue
+            elif kind == MUSHROOM and world[h, z, x] == blocks.GRASS:
+                world[h, z, x] = blocks.MYCELIUM
             if kind == DESERT:
                 world[h - 2:h + 1, z, x] = blocks.SAND
                 world[h - 5:h - 2, z, x] = blocks.SANDSTONE
@@ -267,6 +306,8 @@ def _tree_kind(biome, roll):
         return 'birch' if roll % 5 == 0 else 'oak'
     if biome == HILLS:
         return 'spruce' if roll % 3 == 0 else 'oak'
+    if biome == MUSHROOM:
+        return 'mushroom'
     return 'swamp' if biome == SWAMP else 'oak'
 
 
@@ -274,6 +315,8 @@ def _plant(value, biome, patch, pumpkins):
     roll = value % 1000
     if biome in COLD:
         return blocks.FERN if roll < 25 else blocks.SNOW_LAYER
+    if biome == MUSHROOM:
+        return blocks.BROWN_MUSHROOM if roll < 20 else blocks.RED_MUSHROOM if roll < 32 else None
     if biome == SWAMP:
         return (blocks.TALL_GRASS if roll < 160 else blocks.BROWN_MUSHROOM if roll < 175 else
                 blocks.RED_MUSHROOM if roll < 182 else None)

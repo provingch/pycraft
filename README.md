@@ -20,7 +20,8 @@
 
 - **World:** endless terrain from a seed, with caves, ravines, ores, lakes,
   trees and plants. Its biomes are plains, forests, birch forests, deserts,
-  tundra, taiga, extreme hills and swamps, each with its own grass color.
+  tundra, taiga, extreme hills, swamps, rivers, oceans and mushroom islands,
+  each with its own grass color.
 - **Building:** over 100 blocks, including doors, stairs, slabs, fences, glass
   panes and ladders that keep their orientation. Sand and gravel fall.
 - **Water and lava:** they flow, carry you along and make rock where they meet.
@@ -58,8 +59,8 @@
 - **Sound:** steps, digging, mobs, doors, explosions, water and more, and some
   quiet music now and then, all made by the game itself.
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
-  wool, and squids swim in deep water. Snow golems, made of snow and a pumpkin,
-  throw snowballs at monsters.
+  wool, squids swim in deep water and mooshrooms live on mushroom islands.
+  Snow golems, made of snow and a pumpkin, throw snowballs at monsters.
 - **Wolves:** tame one with bones and it follows you, sits when told and fights
   for you. Hit a wild one and its pack comes for you.
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is

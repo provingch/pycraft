@@ -81,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Credits, from the options: they go up the screen under the logo, faster after pressing space.
 - Biomes: forests of oak and some birch, snowy taigas full of spruce, extreme hills with steep slopes, and swamps just above the sea with pools, lily pads, and oaks hung with vines. Grass and oak leaves take the color of their biome. Worlds made before keep the land they had where the player has been; the new one fades in around it.
 - Vines: climbable, gathered with shears and placed on walls. Lily pads float on still water and can be stood on.
+- Oceans, rivers and beaches: wide, deep seas between the lands, rivers that wind across them and sand along the water. Far out at sea, rare mushroom islands of mycelium and huge mushrooms, where no monsters come and mooshrooms live: milk or mushroom stew from them, and five red mushrooms with shears, which turns them into cows.
 - Weather: rain every now and then, snow in snowy biomes that covers the ground and freezes water, and thunderstorms with lightning that starts fires and turns pigs into zombie pigmen. Rain darkens the sky, puts out fires and keeps zombies and skeletons from burning.
 - Maps: made of paper around a compass, they draw the land around you while you hold them, 1024 blocks across.
 - Furnace minecart: give it coal and it pushes itself, and the carts in front, for three minutes.

@@ -135,6 +135,8 @@ KINDS = {
     'small_slime': Kind(1, 1.7, 0.25, 0.51, [(items.SLIMEBALL, 0, 2)], hostile=True, weight=0, hop=7.0, voice='slime',
                         points=1),
     'cow': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=8),
+    # Only on mushroom islands.
+    'mooshroom': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=0, voice='cow'),
     'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
     'villager': Kind(20, 0.9, 0.3, 1.95, [], weight=0),
@@ -258,7 +260,9 @@ class Mobs(object):
                 pos = None
         else:
             pos = self._dark_place(kind, 8 if dimension == OVERWORLD else 16)
-        if pos is None:
+        if pos is None or (dimension == OVERWORLD and self.game.weather.biome(
+                int(math.floor(pos[0])), int(math.floor(pos[2]))) == terrain.MUSHROOM):
+            # Mushroom islands have no monsters.
             return
         fortress = dimension == NETHER and structures.fortress_at(
             pos[0], pos[2], self.game.model.kept.get(structures.SINCE['fortress'], frozenset()))
@@ -327,14 +331,18 @@ class Mobs(object):
         """Put two to four animals of a kind on the grass of a chunk."""
         chunk = self.game.model.world.chunks[key]
         middle = key[0] * 16 + 8, key[1] * 16 + 8
-        wild = self.game.weather.biome(*middle) in WOLF_BIOMES
+        biome = self.game.weather.biome(*middle)
+        wild = biome in WOLF_BIOMES
         kind = _pick(rng, {name: k.weight for name, k in KINDS.items() if not k.hostile and (wild or name != 'wolf')})
+        ground = blocks.GRASS
+        if biome == terrain.MUSHROOM:
+            kind, ground = 'mooshroom', blocks.MYCELIUM
         left = rng.randint(2, 4)
         for _ in range(20):
             x, z = rng.randrange(16), rng.randrange(16)
             y = chunk.heights[z << 4 | x]
             pos = key[0] * 16 + x, y + 0.5, key[1] * 16 + z
-            if chunk.blocks[y << 8 | z << 4 | x] == blocks.GRASS and self._fits(kind, pos):
+            if chunk.blocks[y << 8 | z << 4 | x] == ground and self._fits(kind, pos):
                 self.spawn(kind, pos)
                 left -= 1
                 if not left:
@@ -1170,7 +1178,13 @@ class Mobs(object):
             self._sound(mob, '_hurt')
 
     def shear(self, mob):
-        """Take the wool of a sheep. Return whether it had any."""
+        """Take the wool of a sheep or the mushrooms of a mooshroom. Return whether it had any."""
+        if mob['kind'] == 'mooshroom':
+            # Without its mushrooms, it is a cow.
+            mob['kind'] = 'cow'
+            self.drop(mob, blocks.RED_MUSHROOM, 5)
+            self.game.particles.spray('big_smoke', [mob['pos'][0], mob['pos'][1] + 0.8, mob['pos'][2]], 8)
+            return True
         if mob['kind'] != 'sheep' or mob.get('sheared'):
             return False
         mob['sheared'] = True

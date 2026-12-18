@@ -1518,7 +1518,19 @@ class Window(pyglet.window.Window):
                 if used and self.is_survival:
                     self._use_one_held()
                 return
-        if button == mouse.RIGHT and mob and mob['kind'] == 'cow' and self.held_stack and (
+        if button == mouse.RIGHT and mob and mob['kind'] == 'mooshroom' and self.held_stack and (
+                self.held_stack['id'] == items.BOWL):
+            # Mushroom stew, in a bowl.
+            stew = items.make_stack(items.MUSHROOM_STEW)
+            if self.is_survival:
+                if self.held_stack['count'] == 1:
+                    self.inventory[self.selected_slot] = stew
+                else:
+                    self._use_one_held()
+                    self._give_or_drop(stew)
+            self.sounds.play('fill', mob['pos'])
+            return
+        if button == mouse.RIGHT and mob and mob['kind'] in ('cow', 'mooshroom') and self.held_stack and (
                 self.held_stack['id'] == items.BUCKET):
             if self.is_survival:
                 self.inventory[self.selected_slot] = items.make_stack(items.MILK_BUCKET)
