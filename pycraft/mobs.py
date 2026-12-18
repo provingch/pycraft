@@ -106,6 +106,12 @@ KINDS = {
                               home=NETHER, fireproof=True, hop=11.5, splits='small_magma_cube', voice='magma_cube', points=2),
     'small_magma_cube': Kind(1, 3.2, 0.25, 0.51, [], hostile=True, damage=3, weight=5, home=NETHER, fireproof=True,
                              hop=9.5, voice='magma_cube', points=1),
+    # Slimes appear only deep down, in some chunks, as one of three sizes.
+    'slime': Kind(16, 2.4, 1.0, 2.04, [], hostile=True, damage=4, weight=10, hop=9.0, splits='medium_slime', points=4),
+    'medium_slime': Kind(4, 2.0, 0.5, 1.02, [], hostile=True, damage=2, weight=0, hop=8.0, splits='small_slime',
+                         voice='slime', points=2),
+    'small_slime': Kind(1, 1.7, 0.25, 0.51, [(items.SLIMEBALL, 0, 2)], hostile=True, weight=0, hop=7.0, voice='slime',
+                        points=1),
     'cow': Kind(10, 1.0, 0.45, 1.4, [(items.LEATHER, 0, 2), (items.RAW_BEEF, 1, 3)], weight=8),
     'pig': Kind(10, 1.1, 0.45, 0.9, [(items.RAW_PORKCHOP, 1, 3)], weight=10),
     'sheep': Kind(8, 1.0, 0.45, 1.3, [], weight=12),
@@ -123,6 +129,16 @@ WOOL = {
 }
 # How common each color of sheep is, in thousandths.
 SHEEP_COLORS = {'white': 818, 'black': 50, 'gray': 50, 'light_gray': 50, 'brown': 30, 'pink': 2}
+
+
+# Slimes appear below this height, in about one chunk in ten.
+SLIME_HEIGHT, SLIME_CHUNKS = 40, 0.1
+SLIME_SIZES = ('slime', 'medium_slime', 'small_slime')
+
+
+def is_slime_chunk(seed, cx, cz):
+    """Return whether slimes can appear in a chunk of a world."""
+    return random.Random('slime %d %d %d' % (seed, cx, cz)).random() < SLIME_CHUNKS
 
 
 def _pick(rng, weights):
@@ -207,6 +223,12 @@ class Mobs(object):
             if sum(mob['kind'] == 'ghast' for mob in self.all) >= MAX_GHASTS:
                 return
             pos = self._open_place(kind)
+        elif kind == 'slime':
+            kind = random.choice(SLIME_SIZES)
+            pos = self._dark_place(kind, 16)
+            if pos is not None and (pos[1] >= SLIME_HEIGHT or not is_slime_chunk(
+                    self.game.seed, int(math.floor(pos[0])) >> 4, int(math.floor(pos[2])) >> 4)):
+                pos = None
         else:
             pos = self._dark_place(kind, 8 if dimension == OVERWORLD else 16)
         if pos is None:
@@ -535,7 +557,7 @@ class Mobs(object):
     def _touch(self, mob, kind, dt):
         """Hurt the player by contact."""
         mob['attack_cooldown'] = max(0.0, mob['attack_cooldown'] - dt)
-        if mob['attack_cooldown'] > 0:
+        if mob['attack_cooldown'] > 0 or not kind.damage:
             return
         (low, high), (feet, head) = self.body(mob), self.game.body()
         if all(high[a] + 0.15 > feet[a] and low[a] - 0.15 < head[a] for a in range(3)):

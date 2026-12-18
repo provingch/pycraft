@@ -53,7 +53,7 @@
 - **Animals:** cows, pigs, sheep and chickens give food, leather, feathers and
   wool.
 - **Monsters:** zombies, skeletons, spiders and creepers appear wherever it is
-  dark.
+  dark, and slimes hop around deep underground.
 - **Light:** sunlight and torches spread block by block, with a 20-minute day.
 - **Weather:** rain, snow in cold places, and thunderstorms with lightning.
 - **Saved worlds:** as many as you want, each with its own seed and mode.

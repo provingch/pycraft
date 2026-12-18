@@ -36,7 +36,7 @@ class Part(object):
 class Layer(object):
     """Parts that share a texture. The first texture found is used."""
 
-    def __init__(self, textures, color, parts, wool=False, glows=False, size=None, shooting=None):
+    def __init__(self, textures, color, parts, wool=False, glows=False, size=None, shooting=None, clear=False):
         self.textures, self.color, self.parts = textures, color, parts
         # Measures of the texture that the boxes use, if it may come with others.
         self.size = size
@@ -44,6 +44,8 @@ class Layer(object):
         self.shooting = shooting
         # Wool is dyed and can be sheared; what glows ignores the light.
         self.wool, self.glows = wool, glows
+        # It lets through what is inside it.
+        self.clear = clear
 
 
 def _legs(u, v, size, length, x, back, front, top, left=0):
@@ -148,7 +150,8 @@ def villager_kind(mob):
 
 # Mobs that are another one with a different size.
 SCALES = {'ghast': ('ghast', 4.0), 'magma_cube': ('magma_cube', 4.08), 'medium_magma_cube': ('magma_cube', 2.04),
-          'small_magma_cube': ('magma_cube', 1.02)}
+          'small_magma_cube': ('magma_cube', 1.02), 'slime': ('slime', 4.08), 'medium_slime': ('slime', 2.04),
+          'small_slime': ('slime', 1.02)}
 
 MODELS = {
     'pigman': [Layer(('entity/piglin/zombified_piglin',), (0.85, 0.5, 0.5), _pigman(), size=(64, 64))],
@@ -158,6 +161,17 @@ MODELS = {
         Part((0, 0, 0), (0, 0, -4, -4, -4, 8, 8, 8))] + [
             Part((0, 0, 0), (0, 16, 0, 0, 0, 2, 8, 2)) for _ in range(12)], glows=True)],
     'magma_cube': [Layer(('entity/slime/magmacube',), (0.3, 0.1, 0.05), _magma_cube(), size=(64, 64), glows=True)],
+    # A slime: a core with eyes and a mouth inside a jelly that lets it be seen.
+    'slime': [
+        Layer(('entity/slime/slime', 'entity/slime'), (0.3, 0.6, 0.25), [
+            Part((0, 0, 0), (0, 16, -3, 17, -3, 6, 6, 6)),
+            Part((0, 0, 0), (32, 0, -3.25, 18, -3.5, 2, 2, 2), (32, 4, 1.25, 18, -3.5, 2, 2, 2),
+                 (32, 8, 0, 21, -3.5, 1, 1, 1)),
+        ], size=(64, 32)),
+        Layer(('entity/slime/slime', 'entity/slime'), (0.45, 0.8, 0.4), [
+            Part((0, 0, 0), (0, 0, -4, 16, -4, 8, 8, 8)),
+        ], size=(64, 32), clear=True),
+    ],
     'zombie': [Layer(('entity/zombie/zombie', 'entity/zombie'), (0.25, 0.5, 0.25), _person(4, True))],
     'skeleton': [Layer(('entity/skeleton/skeleton', 'entity/skeleton'), (0.8, 0.8, 0.8), _person(2, False))],
     'creeper': [Layer(('entity/creeper/creeper', 'entity/creeper'), (0.35, 0.75, 0.3), [
@@ -349,6 +363,9 @@ def draw(gui, mob, light):
         if texture is not None:
             glEnable(texture.target)
             glBindTexture(texture.target, texture.id)
+        if layer.clear and texture is not None:
+            glEnable(GL_BLEND)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         for part_index, part in enumerate(layer.parts):
             glPushMatrix()
             x, y, z = _blaze_rod(part_index - 1, age) if kind == 'blaze' and part_index else part.pivot
@@ -370,6 +387,8 @@ def draw(gui, mob, light):
             glPopMatrix()
         if texture is not None:
             glDisable(texture.target)
+        if layer.clear and texture is not None:
+            glDisable(GL_BLEND)
     glPopMatrix()
     glDisable(GL_ALPHA_TEST)
     glEnable(GL_CULL_FACE)
