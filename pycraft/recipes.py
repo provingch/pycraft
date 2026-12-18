@@ -47,6 +47,7 @@ SHAPED = [
     (('P P', 'PPP'), {'P': PLANKS}, i.BOAT, 1),
     (('PPP', 'PPP', ' S '), {'P': PLANKS, 'S': i.STICK}, i.SIGN, 3),
     ((' I ', 'IRI', ' I '), {'I': i.IRON_INGOT, 'R': i.REDSTONE}, i.COMPASS, 1),
+    (('PPP', 'PCP', 'PPP'), {'P': i.PAPER, 'C': i.COMPASS}, i.MAP, 1),
     ((' G ', 'GRG', ' G '), {'G': i.GOLD_INGOT, 'R': i.REDSTONE}, i.CLOCK, 1),
     (('  T', ' TS', 'T S'), {'T': i.STICK, 'S': i.STRING}, i.FISHING_ROD, 1),
     (('T  ', 'ST ', 'S T'), {'T': i.STICK, 'S': i.STRING}, i.FISHING_ROD, 1),

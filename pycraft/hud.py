@@ -2,8 +2,10 @@
 
 import time
 
+import pyglet
 from pyglet.gl import *
 
+from . import maps as map_data
 from . import potions
 from .gui import GRAY, RED, WHITE
 
@@ -35,6 +37,41 @@ class HUD(object):
         self._draw_effects(effects or {})
         if item_name:
             self.gui.text(item_name, self.gui.width / 2, 34 if health is None else 56 if armor else 46, align='center')
+
+    def draw_map(self, maps, number, position, yaw, here):
+        """Draw the map in the player's hand above the hotbar, with an arrow where they are."""
+        gui, m = self.gui, maps.all[number]
+        key = (number, m['version'])
+        if getattr(self, '_map_key', None) != key:
+            image = pyglet.image.ImageData(map_data.SIZE, map_data.SIZE, 'RGBA', maps.image(m),
+                                           pitch=-map_data.SIZE * 4)
+            self._map_texture, self._map_key = image.get_texture(), key
+            glBindTexture(self._map_texture.target, self._map_texture.id)
+            glTexParameteri(self._map_texture.target, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+            glTexParameteri(self._map_texture.target, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+        size = map_data.SIZE
+        x, y = int(gui.width / 2 - size / 2), 56
+        if not gui.sprite('map/map_background', x - 8, y - 8, size + 16, size + 16):
+            gui.rect(x - 6, y - 6, size + 12, size + 12, (205, 180, 130, 255))
+        texture = self._map_texture
+        glEnable(texture.target)
+        glBindTexture(texture.target, texture.id)
+        # Land not seen yet stays the color of the paper.
+        texture.blit(x, y, width=size, height=size)
+        glDisable(texture.target)
+        glColor4f(1, 1, 1, 1)
+        if not here:
+            return
+        px, pz = maps.pixel(m, position)
+        inside = 0 <= px < size and 0 <= pz < size
+        px, pz = min(size - 1, max(0, px)), min(size - 1, max(0, pz))
+        glPushMatrix()
+        glTranslatef(x + px + 0.5, y + size - pz - 0.5, 0)
+        if inside:
+            glRotatef(-yaw, 0, 0, 1)
+        if not gui.sprite('map/decorations/player' if inside else 'map/decorations/player_off_map', -4, -4, 8, 8):
+            gui.rect(-2, -2, 4, 4, (255, 255, 255, 255))
+        glPopMatrix()
 
     def _draw_effects(self, effects):
         """List the effects of potions in the top right corner, with the time they have left."""

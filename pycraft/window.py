@@ -58,6 +58,7 @@ from .fireballs import Fireballs
 from .farming import CROPS, SEEDS, Farming, drops as crop_drops
 from .fishing import Fishing
 from .leaves import Leaves
+from .maps import Maps
 from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
@@ -180,6 +181,7 @@ class Window(pyglet.window.Window):
     def _reset_player(self, mode):
         """Reset everything that belongs to the player or the current session."""
         self.mode = mode
+        self.maps = Maps(self)
         self.flying = False
         self.strafe = [0, 0]
         # Whether the jump key is held, to swim up.
@@ -650,6 +652,7 @@ class Window(pyglet.window.Window):
             "mode": self.mode,
             "flying": self.flying,
             "health": self.health,
+            "maps": self.maps.state(),
             "hunger": self.hunger,
             "saturation": round(self.saturation, 2),
             "exhaustion": round(self.exhaustion, 3),
@@ -681,6 +684,7 @@ class Window(pyglet.window.Window):
         self.flying = bool(player.get("flying", False)) and self.is_creative
         self.health = int(player.get("health", self.max_health))
         self.hunger = int(player.get("hunger", self.max_hunger))
+        self.maps.load(player.get("maps"))
         self.saturation = float(player.get("saturation", min(self.hunger, START_SATURATION)))
         self.exhaustion = float(player.get("exhaustion", 0.0))
         for name in ("level", "points", "score"):
@@ -717,6 +721,8 @@ class Window(pyglet.window.Window):
                                      kind=entry.get("kind", items.KIND_BLOCK))
             if items.is_tool(stack) and "durability" in entry:
                 stack["durability"] = int(entry["durability"])
+            if isinstance(entry.get("map"), int):
+                stack["map"] = entry["map"]
             enchants = enchanting.clean(entry.get("enchants"))
             if enchants:
                 stack["enchants"] = enchants
@@ -850,6 +856,7 @@ class Window(pyglet.window.Window):
         self.splashes.tick(dt)
         self.fishing.tick(dt)
         self.leaves.tick(dt)
+        self.maps.tick(dt, self.held_stack)
         self.gui.casting = self.fishing.bobber is not None
         self._turn_dials(dt)
         self._tick_dropped_items(dt)
@@ -2971,6 +2978,9 @@ class Window(pyglet.window.Window):
         )
         if self.mining_pos is not None and self._crack_texture() is None:
             self.hud.draw_mining_bar(self.mining_progress)
+        if held and held['id'] == items.MAP and held.get('map') in self.maps.all:
+            self.hud.draw_map(self.maps, held['map'], self.position, self.rotation[0],
+                              self.maps.all[held['map']]['dimension'] == self.model.dimension)
         if self.message_timer > 0:
             self.hud.draw_message(self.message)
         if self.show_debug:

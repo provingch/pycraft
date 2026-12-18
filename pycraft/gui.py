@@ -375,6 +375,8 @@ class Gui(object):
         item_id = stack['id']
         if item_id == items.FISHING_ROD and self.casting:
             return 'item/fishing_rod_cast'
+        if item_id == items.MAP:
+            return 'item/filled_map' if stack.get('map') is not None else 'item/map'
         if item_id in self.dials:
             name = 'item/%s_%02d' % ('compass' if item_id == items.COMPASS else 'clock', self.dials[item_id])
             if self.texture(name) is not None:
