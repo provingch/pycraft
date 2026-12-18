@@ -151,6 +151,7 @@ pycraft/
   enchanting.py    Enchantments and what the table offers
   potions.py       Potions, how they are brewed and their effects
   splashes.py      Splash potions in the air
+  throwables.py    Snowballs and eggs in the air
   structures.py    Where buildings go, dungeons and Nether fortresses, and their loot
   blueprint.py     Buildings as boxes of blocks, drawn chunk by chunk
   mineshafts.py    Abandoned mineshafts

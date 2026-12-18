@@ -266,6 +266,9 @@ add_item(MAP, "Map", max_stack=1)
 add_item(CAKE, "Cake", max_stack=1)
 add_item(MILK_BUCKET, "Milk Bucket", max_stack=1)
 add_item(SIGN, "Sign", max_stack=16)
+# Snowballs and eggs are thrown one at a time.
+for _id in (SNOWBALL, EGG):
+    ITEMS[_id]['max_stack'] = 16
 add_item(COMPASS, "Compass", max_stack=1)
 add_item(CLOCK, "Clock", max_stack=1)
 add_item(BOAT, "Boat", max_stack=1)

@@ -78,6 +78,7 @@ from .redstone import Redstone
 from .sounds import Sounds
 from .spawners import Spawners
 from .splashes import Splashes
+from .throwables import Throwables
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
@@ -286,6 +287,7 @@ class Window(pyglet.window.Window):
         self.fireballs = Fireballs(self)
         self.spawners = Spawners(self)
         self.splashes = Splashes(self)
+        self.throwables = Throwables(self)
         self.fishing = Fishing(self)
         self.leaves = Leaves(self)
         self.orbs = Orbs(self)
@@ -858,6 +860,7 @@ class Window(pyglet.window.Window):
         self.fireballs.tick(dt)
         self.spawners.tick(dt)
         self.splashes.tick(dt)
+        self.throwables.tick(dt)
         self.fishing.tick(dt)
         self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)
@@ -1542,7 +1545,7 @@ class Window(pyglet.window.Window):
             if items.tool_kind(self.held_stack) == items.LIGHTER:
                 self._strike(block, previous)
                 return
-            if self._use_bucket(vector, block, previous) or self._fill_bottle(vector) or self._throw_potion():
+            if self._use_bucket(vector, block, previous) or self._fill_bottle(vector) or self._throw_potion() or self._throw_ball():
                 return
             if block and self._try_farm(block, previous):
                 return
@@ -1662,6 +1665,17 @@ class Window(pyglet.window.Window):
             return False
         x, y, z = self.eye_position
         self.splashes.throw((x, y - 0.1, z), self.rotation, self.held_stack['id'])
+        self.sounds.play('throw')
+        if self.is_survival:
+            self._use_one_held()
+        return True
+
+    def _throw_ball(self):
+        """Throw the held snowball or egg. Return whether it is one."""
+        if self.held_stack is None or self.held_stack['id'] not in (items.SNOWBALL, items.EGG):
+            return False
+        x, y, z = self.eye_position
+        self.throwables.throw_from((x, y - 0.1, z), self.rotation, self.held_stack['id'])
         self.sounds.play('throw')
         if self.is_survival:
             self._use_one_held()
@@ -2935,7 +2949,7 @@ class Window(pyglet.window.Window):
                 entities.draw_spawner(self.gui, cell, self.spawners.kind(cell), self._light_at(cell))
         for ball in self.fireballs.all:
             entities.draw_fireball(self.gui, ball, self.rotation)
-        for flask in self.splashes.all:
+        for flask in self.splashes.all + self.throwables.all:
             entities.draw_flask(self.gui, flask, self.rotation, self._light_at(flask['pos']))
         for block in self.falling_blocks:
             entities.draw_falling_block(self.gui, block, self._light_at(block['pos']))
