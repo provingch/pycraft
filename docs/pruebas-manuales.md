@@ -8,7 +8,11 @@ Arrancar con `.venv/bin/python main.py`.
 
 ## 1. Menús y mundos
 
-- [ ] El título muestra el panorama y el logo; las opciones cambian distancia, sensibilidad, sonido y música.
+- [ ] El título muestra el panorama y el logo; las opciones cambian distancia, sensibilidad y FOV.
+- [ ] Las barras de música y sonido cambian el volumen al instante, también con el juego en pausa.
+- [ ] Al recibir un golpe la cámara se ladea un momento; al morir, el mundo sigue y la vista queda algo ladeada.
+- [ ] Dentro del portal del Nether la vista se marea en espiral antes de viajar.
+- [ ] Caminando con armadura, las piernas y los brazos no se salen de ella.
 - [ ] Crear un mundo con nombre y semilla; salir al título y volver a entrar: todo sigue igual.
 - [ ] La semilla `pruebas` arma el mundo de pruebas en unos segundos, con el jugador junto a los cofres.
 - [ ] Borrar un mundo desde la lista pide confirmación.

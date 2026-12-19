@@ -6,9 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- The field of view can be chosen in the options, from 30 to 110 degrees.
+- A hit tilts the view for a moment, and a dead player sees the world a little on its side.
+- Standing in a portal of the Nether makes the view swirl.
+
 ### Changed
+- The volumes of the music and the sounds are sliders, heard at once, also behind the pause menu.
+- The world goes on behind the death screen.
+- The camera, the player seen from outside and the mobs are drawn between ticks, by the real time of each one, so that they move smoothly.
 - The sounds and music are the ones of Minecraft, read from your copy of it: each sound of the game plays its event, with one of its recordings picked at random, and the music fits the place and the mode. The sounds made from noise and tones are gone.
 - PyCraft asks for the whole Minecraft folder instead of a jar, in a window with a folder dialog, and then the version if there are several. `--minecraft` and `--version` give them directly, and `--jar` is gone. A config with only a jar still works.
+
+### Fixed
+- The arms and legs of the armor swing with the ones of the player.
 
 ## [1.0.0] - 2026-12-18
 
