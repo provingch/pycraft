@@ -8,7 +8,10 @@ import math
 import random
 import time
 
-from pyglet.gl import glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
+import pyglet
+from pyglet.gl import (GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_MODELVIEW, GL_PROJECTION, GL_QUADS, glBindTexture,
+                       glClear, glDisable, glEnable, glFrustum, glLoadIdentity, glMatrixMode, glPopMatrix,
+                       glPushMatrix, glRotatef, glScalef, glTranslatef)
 from pyglet.window import key, mouse
 
 from . import storage, testworld
@@ -18,15 +21,18 @@ from .gui import GRAY, WHITE, YELLOW
 
 BUTTON_HEIGHT = 20
 
+# The letters of the logo, five blocks wide and seven high.
 LOGO = {
-    'P': ('####', '#..#', '#..#', '####', '#...', '#...', '#...'),
-    'Y': ('#..#', '#..#', '#..#', '####', '.##.', '.##.', '.##.'),
-    'C': ('####', '#...', '#...', '#...', '#...', '#...', '####'),
-    'R': ('####', '#..#', '#..#', '###.', '#..#', '#..#', '#..#'),
-    'A': ('####', '#..#', '#..#', '####', '#..#', '#..#', '#..#'),
-    'F': ('####', '#...', '#...', '###.', '#...', '#...', '#...'),
-    'T': ('####', '.##.', '.##.', '.##.', '.##.', '.##.', '.##.'),
+    'P': ('####.', '#...#', '#...#', '####.', '#....', '#....', '#....'),
+    'Y': ('#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'),
+    'C': ('.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'),
+    'R': ('####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'),
+    'A': ('.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'),
+    'F': ('#####', '#....', '#....', '####.', '#....', '#....', '#....'),
+    'T': ('#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'),
 }
+# Each block of the logo, and how far it stands out, in units of the screen.
+LOGO_BLOCK, LOGO_DEPTH = 6, 14
 DEFAULT_SPLASHES = ['Made with Python!', 'Blocks!', 'Also try Minecraft!']
 
 
@@ -218,7 +224,7 @@ class TitleScreen(Screen):
         gui = self.gui
         self._draw_logo()
         glPushMatrix()
-        glTranslatef(gui.width / 2 + 92, gui.height - 74, 0)
+        glTranslatef(gui.width / 2 + 96, gui.height - 80, 0)
         glRotatef(20, 0, 0, 1)
         pulse = 1.8 - abs(math.sin(time.time() * math.pi)) * 0.1
         size = min(1.6, pulse * 100 / (gui.text_width(self.splash) + 32))
@@ -233,34 +239,70 @@ class TitleScreen(Screen):
 
 
 def draw_logo(gui, top):
-    """Draw the name as extruded cobblestone letters, from some height down."""
-    size = 6
-    word = 'PYCRAFT'
-    left = (gui.width - (len(word) * 5 - 1) * size) / 2
-    cells = []
+    """Draw the name in blocks of cobblestone that stand out of the screen, seen from below."""
+    size, word = LOGO_BLOCK, 'PYCRAFT'
+    cells = set()
     for i, letter in enumerate(word):
         for row, line in enumerate(LOGO[letter]):
             for col, mark in enumerate(line):
                 if mark == '#':
-                    cells.append((i * 5 + col, row))
+                    cells.add((i * 6 + col, row))
+    left = (gui.width - (len(word) * 6 - 1) * size) / 2.0
     u0, v0, u1 = tex_coord(3, 1)[:3]
     step = (u1 - u0) / 4
+    vertices, colors, tex = [], [], []
 
-    def layer(dy, shade, grow=0):
-        vertices, tex = [], []
-        for col, row in cells:
-            x, y = left + col * size - grow, top - (row + 1) * size + dy - grow
-            s = size + grow * 2
-            vertices += [x, y, x + s, y, x + s, y + s, x, y + s]
-            u, v = u0 + col % 4 * step, v0 + (3 - row % 4) * step
-            tex += [u, v, u + step, v, u + step, v + step, u, v + step]
-        gui._quads(vertices, (shade, shade, shade, 255) * (len(vertices) // 2), tex, gui.atlas)
+    def face(corners, shade, col, row):
+        for x, y, z in corners:
+            vertices.extend((x, y, z))
+        colors.extend((shade, shade, shade, 255) * 4)
+        u, v = u0 + col % 4 * step, v0 + (3 - row % 4) * step
+        tex.extend((u, v, u + step, v, u + step, v + step, u, v + step))
 
-    for dy in (-4, -3, -2, -1, 0):
-        layer(dy, 0, grow=1)
-    for dy in (-4, -3, -2, -1):
-        layer(dy, 90)
-    layer(0, 255)
+    back = -LOGO_DEPTH
+    for col, row in cells:
+        x0 = left + col * size
+        y1 = top - row * size
+        x1, y0 = x0 + size, y1 - size
+        face(((x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)), 255, col, row)
+        if (col, row + 1) not in cells:
+            face(((x0, y0, back), (x1, y0, back), (x1, y0, 0), (x0, y0, 0)), 70, col, row)
+        if (col, row - 1) not in cells:
+            face(((x0, y1, 0), (x1, y1, 0), (x1, y1, back), (x0, y1, back)), 200, col, row)
+        if (col - 1, row) not in cells:
+            face(((x0, y0, back), (x0, y0, 0), (x0, y1, 0), (x0, y1, back)), 120, col, row)
+        if (col + 1, row) not in cells:
+            face(((x1, y0, 0), (x1, y0, back), (x1, y1, back), (x1, y1, 0)), 120, col, row)
+    # A view from the middle of the screen, where the screen is at its own size.
+    distance = gui.height * 0.7
+    near, far = 1.0, distance + 100
+    w, h = gui.width, gui.height
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    glFrustum(-w / 2.0 * near / distance, w / 2.0 * near / distance,
+              -h / 2.0 * near / distance, h / 2.0 * near / distance, near, far)
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+    glTranslatef(-w / 2.0, -h / 2.0, -distance)
+    glClear(GL_DEPTH_BUFFER_BIT)
+    glEnable(GL_DEPTH_TEST)
+    glEnable(gui.atlas.target)
+    glBindTexture(gui.atlas.target, gui.atlas.id)
+    pyglet.graphics.draw(len(vertices) // 3, GL_QUADS, ('v3f', vertices), ('c4B', colors), ('t2f', tex))
+    glDisable(gui.atlas.target)
+    # A dark edge around each letter, behind it.
+    edge = []
+    for col, row in cells:
+        x0, y1 = left + col * size - 1, top - row * size + 1
+        edge.extend((x0, y1 - size - 2, back, x0 + size + 2, y1 - size - 2, back, x0 + size + 2, y1, back, x0, y1, back))
+    pyglet.graphics.draw(len(edge) // 3, GL_QUADS, ('v3f', edge), ('c4B', (0, 0, 0, 255) * (len(edge) // 3)))
+    glDisable(GL_DEPTH_TEST)
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
 
 
 class WorldScreen(Screen):
