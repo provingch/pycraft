@@ -9,13 +9,25 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import blocks, items, mineshafts, strongholds, terrain, villages
+from . import blocks, items, mineshafts, strongholds, terrain, villages, villages_old
 from .blueprint import FIRM, PILLAR, Building, seeded as _random
 from .config import CHEST_SLOTS, NETHER, OVERWORLD, SEA_LEVEL
 from .shapes import DIRECTIONS
 
 # Generator version from which each kind of building exists.
 SINCE = {'fortress': 2, 'dungeon': 4, 'mineshaft': 5, 'village': 5, 'stronghold': 8}
+# Villages have their present design since this version. Chunks that existed
+# before it finish the villages they have with the old one.
+VILLAGES_SINCE = 9
+_known, _known_era = frozenset(), 0
+
+
+def set_known(chunks):
+    """Tell the chunks of the world that existed before the present design of villages."""
+    global _known, _known_era
+    chunks = frozenset(chunks)
+    if chunks != _known:
+        _known, _known_era = chunks, _known_era + 1
 
 # Monsters of a spawner, by its state.
 SPAWNER_KINDS = ('zombie', 'skeleton', 'spider', 'blaze', 'silverfish', 'cave_spider')
@@ -261,33 +273,44 @@ def mineshaft_at(x, z, kept=frozenset()):
 
 
 @lru_cache(maxsize=64)
-def _village(seed, era, rx, rz):
+def _village(seed, era, known_era, rx, rz):
+    # One of the old design that reaches known chunks is finished as it began;
+    # one of the new design can't reach them.
+    if _known:
+        found = _village_of(rx, rz, villages_old)
+        if found is not None and not _known.isdisjoint(found.chunks):
+            return found
+    found = _village_of(rx, rz, villages)
+    return None if found is None or not _known.isdisjoint(found.chunks) else found
+
+
+def _village_of(rx, rz, design):
     # One that reaches chunks with the old rules of the land stays as it was;
     # with the new rules, it can't reach them.
     with terrain.old_rules():
-        found = _place_village(rx, rz)
+        found = _place_village(rx, rz, design)
     if found is not None and terrain.touches_old(found.chunks):
         return found
     with terrain.old_rules(False):
-        found = _place_village(rx, rz)
+        found = _place_village(rx, rz, design)
     return None if found is None or terrain.touches_old(found.chunks) else found
 
 
-def _place_village(rx, rz):
+def _place_village(rx, rz, design=villages):
     region = villages.REGION
     rng = _random(rx, rz, 404)
     if rng.random() >= villages.CHANCE:
         return None
-    margin = villages.SIZE + 2
+    margin = design.SIZE + 2
     x, z = rx * region + rng.randint(margin, region - margin), rz * region + rng.randint(margin, region - margin)
     biome = int(terrain.biomes(np.array([x]), np.array([z]))[0])
     if biome not in (terrain.PLAINS, terrain.DESERT) or terrain.terrain_height(x, z) <= SEA_LEVEL:
         return None
-    return villages.Village(x, z, rng, biome == terrain.DESERT)
+    return design.Village(x, z, rng, biome == terrain.DESERT)
 
 
 def village_at(x, z, kept=frozenset()):
-    found = _village(terrain._seed, terrain.era, int(x) // villages.REGION, int(z) // villages.REGION)
+    found = _village(terrain._seed, terrain.era, _known_era, int(x) // villages.REGION, int(z) // villages.REGION)
     return found if found is not None and (not kept or kept.isdisjoint(found.chunks)) else None
 
 

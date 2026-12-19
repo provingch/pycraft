@@ -34,6 +34,7 @@ class Model(object):
         self.kept = {int(version): frozenset(tuple(key) for key in chunks) for version, chunks in (kept or {}).items()}
         if dimension == OVERWORLD:
             terrain.set_rules(generator, self.kept.get(terrain.RULES_SINCE, ()))
+            structures.set_known(self.kept.get(structures.VILLAGES_SINCE, ()))
 
         # Loaded blocks, readable like a {position: block ID} dict.
         self.world = BlockStore()

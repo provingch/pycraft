@@ -13,6 +13,7 @@ Arrancar con `.venv/bin/python main.py`.
 - [ ] Al recibir un golpe la cámara se ladea un momento; al morir, el mundo sigue y la vista queda algo ladeada.
 - [ ] Dentro del portal del Nether la vista se marea en espiral antes de viajar.
 - [ ] Caminando con armadura, las piernas y los brazos no se salen de ella.
+- [ ] Las aldeas nuevas tienen calles laterales, iglesia, herrería con cofre, biblioteca, granjas, puestos y jardines; se llega caminando a cada puerta.
 - [ ] El cactus se ve cerrado, sin bordes transparentes, y pincha al tocarlo (medio corazón cada medio segundo).
 - [ ] Crear un mundo con nombre y semilla; salir al título y volver a entrar: todo sigue igual.
 - [ ] La semilla `pruebas` arma el mundo de pruebas en unos segundos, con el jugador junto a los cofres.

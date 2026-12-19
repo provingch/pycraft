@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/village.jpg" alt="A village among snowy trees, by a lake" width="49%">
+  <img src="docs/images/village.jpg" alt="A village with a church, farms and houses along its streets, by a river" width="49%">
   <img src="docs/images/third-person.jpg" alt="The player in diamond armor, seen from the front" width="49%">
 </p>
 
@@ -213,7 +213,8 @@ pycraft/
   testworld.py     The world to try everything
   blueprint.py     Buildings as boxes of blocks, drawn chunk by chunk
   mineshafts.py    Abandoned mineshafts
-  villages.py      Villages
+  villages.py      Villages: streets, houses, workshops and farms
+  villages_old.py  Villages as they were, for the worlds that have them
   spawners.py      Cages that bring monsters
   rails.py         Rail shapes and how they join
   pistons.py       Pistons and the blocks they move
