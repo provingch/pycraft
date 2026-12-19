@@ -1,5 +1,6 @@
 """Note blocks, jukeboxes and the music of the game."""
 
+import math
 import random
 
 from . import blocks, items, sounds
@@ -162,7 +163,10 @@ class Background(object):
 
     def tick(self, dt):
         game = self.game
-        level = game.options.get('music', 100) / 100.0 * MUSIC_VOLUME
+        level = game.options['volume'] / 100.0 * game.options['music'] / 100.0 * MUSIC_VOLUME
+        # Shorter waits between pieces when they are wanted more often; none when always.
+        often = (1.0, 0.3, 0.0)[game.options['music_frequency']]
+        self.wait = min(self.wait, WAIT[1] * often)
         if game.jukeboxes.playing:
             # A disc is heard instead.
             self.stop()
@@ -180,10 +184,38 @@ class Background(object):
             self.player = game.sounds.start_music(self.music())
             if self.player is not None:
                 self.player.volume = level
-            self.wait = random.uniform(*WAIT)
+            self.wait = random.uniform(*WAIT) * often
 
     def stop(self):
         if self.player is not None:
             self.player.pause()
             self.player.delete()
             self.player = None
+
+
+# Seconds between the sounds of the caves, heard in the dark.
+CAVE_WAIT = (60.0, 240.0)
+# Light of the sky and of blocks under which it is dark enough for them.
+CAVE_SKY, CAVE_BLOCKS = 4, 7
+
+
+class Caves(object):
+    """Now and then a sound of the caves, somewhere near the player in the dark. ``game`` is the window."""
+
+    def __init__(self, game):
+        self.game = game
+        self.wait = random.uniform(*CAVE_WAIT)
+
+    def tick(self, dt):
+        game = self.game
+        if game.model is None or game.model.dimension != OVERWORLD or not game.alive:
+            return
+        self.wait -= dt
+        if self.wait > 0:
+            return
+        self.wait = random.uniform(*CAVE_WAIT)
+        cell = tuple(int(math.floor(a)) for a in game.eye_position)
+        light = game.model.light
+        if light.sky_at(cell) <= CAVE_SKY and light.block_at(cell) <= CAVE_BLOCKS:
+            place = [a + random.uniform(-8, 8) for a in game.eye_position]
+            game.sounds.play('cave', place, vary=0.0)

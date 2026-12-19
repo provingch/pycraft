@@ -191,6 +191,25 @@ class HUD(object):
         """Show a short notice above the hotbar."""
         self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2, 72, WHITE, 'center')
 
+    def draw_subtitles(self, heard):
+        """Write what is heard at the bottom right, newest at the bottom, with where it comes from."""
+        gui = self.gui
+        lines = sorted(heard.items(), key=lambda item: -item[1][0])[-8:]
+        if not lines:
+            return
+        width = max(gui.text_width(text) for text in heard) + 24
+        x, y = gui.width - width - 2, 34
+        for i, (text, (left, side)) in enumerate(reversed(lines)):
+            fade = int(255 * min(1.0, left))
+            top = y + i * 10
+            gui.rect(x, top - 1, width, 10, (0, 0, 0, int(fade * 0.6)))
+            color = (fade, fade, fade, 255)
+            gui.text(text, x + width / 2, top, color, 'center', shadow=False)
+            if side < -0.3:
+                gui.text('<', x + 2, top, color, shadow=False)
+            elif side > 0.3:
+                gui.text('>', x + width - 8, top, color, shadow=False)
+
     def draw_warning(self, text):
         self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2,
                       self.gui.height - 22, RED, 'center')

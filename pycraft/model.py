@@ -326,6 +326,11 @@ class Model(object):
                 for cx in {x - 2 >> 4, x + 2 >> 4}:
                     sections.add((chunk.x + cx, chunk.z + cz, cy))
 
+    def remesh(self):
+        """Build again, little by little, every mesh drawn."""
+        for x, z in self.meshes.chunks():
+            self._dirty.update((x, z, section) for section in range(WORLD_HEIGHT // 16))
+
     def update_meshes(self, budget=0.004):
         """Rebuild edited sections; those that only changed light may wait."""
         start = time.perf_counter()

@@ -84,6 +84,11 @@ class Installation(object):
         path = self.objects.get(name)
         return path if path is not None and path.is_file() else None
 
+    def language(self):
+        """Return the texts of Minecraft in English: key -> text."""
+        with zipfile.ZipFile(self.jar) as zf:
+            return json.loads(zf.read('assets/minecraft/lang/en_us.json'))
+
     def read(self, name):
         path = self.path(name)
         if path is None:

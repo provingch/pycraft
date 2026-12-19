@@ -89,6 +89,9 @@ class Mesher(object):
         self.tinted = np.zeros(256, np.uint8)
         self.tinted[[blocks.GRASS, blocks.TALL_GRASS, blocks.FERN]] = 1
         self.tinted[[blocks.LEAVES, blocks.VINE]] = 2
+        # Blocks of leaves: solid with fast graphics.
+        self.leaves = np.zeros(256, bool)
+        self.leaves[list(blocks.LEAF_BLOCKS)] = True
         for block_id in blocks.BLOCKS:
             texture = blocks.texture(block_id)
             if texture is None:
@@ -106,6 +109,10 @@ class Mesher(object):
                 self.models[block_id] = True
                 self.dark[block_id] = blocks.opacity(block_id) == 15
             self.fronts[block_id] = block_id in shapes.FRONT_BLOCKS
+
+    def set_fast(self, fast):
+        """Hide the faces behind leaves, which are drawn solid, or not."""
+        self.opaque[self.leaves] = fast
 
     def build(self, chunk, section):
         """Return the (solid, water) vertex arrays of a section; either can be None."""
@@ -196,7 +203,9 @@ class Mesher(object):
     def _tint(self, kinds, biomes, z, x):
         """Return the alpha of some vertices: which biome color they take, or 255 for none."""
         tinted = self.tinted[kinds]
-        return np.where(tinted > 0, biomes[z, x] + (tinted == 2) * 16, 255).astype(np.uint8)
+        alpha = np.where(tinted > 0, biomes[z, x] + (tinted == 2) * 16, 255)
+        leaves = self.leaves[kinds]
+        return np.where(leaves, np.where(tinted > 0, alpha + 48, 96), alpha).astype(np.uint8)
 
     def _cube_faces(self, cells, faces, ids, own_meta, opaque, sky, glow, origin, surface, biomes):
         y, z, x = cells >> 8, cells >> 4 & 15, cells & 15

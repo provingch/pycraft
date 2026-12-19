@@ -14,8 +14,8 @@ from pyglet.gl import (GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_MODELVIEW, GL_PROJ
                        glPushMatrix, glRotatef, glScalef, glTranslatef)
 from pyglet.window import key, mouse
 
-from . import controls, storage, testworld
-from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, VERSION
+from . import controls, options, storage, testworld
+from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, RENDER_DISTANCES, VERSION
 from .geometry import tex_coord
 from .gui import GRAY, RED, WHITE, YELLOW
 
@@ -460,76 +460,209 @@ class CreateWorldScreen(Screen):
         self.window.open_screen(WorldScreen(self.window))
 
 
-# The least and the most mouse sensitivity, in percent.
-SENSITIVITY_RANGE = (10, 200)
-# The field of view, in degrees: the least, the most and the usual one.
-FOV_RANGE = (30, 110)
-FOV_NORMAL = 70
-
-
 def fov_name(degrees):
     """Return how the field of view is shown, as Minecraft does at both ends."""
-    return 'Normal' if degrees == FOV_NORMAL else 'Quake Pro' if degrees == FOV_RANGE[1] else str(degrees)
+    return 'Normal' if degrees == options.FOV_NORMAL else 'Quake Pro' if degrees == options.FOV_RANGE[1] else str(
+        degrees)
 
 
-class OptionsScreen(Screen):
-    title = 'Options'
+class OptionListScreen(Screen):
+    """A page of options in two columns, with Done under them. ``items`` gives them, made by the helpers below."""
 
     def __init__(self, window, parent):
-        super(OptionsScreen, self).__init__(window)
+        super(OptionListScreen, self).__init__(window)
         self.parent = parent
 
+    def items(self):
+        return []
+
     def layout(self):
-        w = self.window
-        left, top = self.center(308), int(self.gui.height) // 6 + 24
-        works = w.sounds.works
-
-        def loudness(name):
-            def label(value):
-                percent = int(round(value * 100))
-                return '%s: %s' % (name.title(), 'No device' if not works else '%d%%' % percent if percent else 'OFF')
-            return label
-
-        def volume(name):
-            return lambda value, done: w.set_volume(name, int(round(value * 100)), save=done)
-
-        low, high = FOV_RANGE
-        least, most = SENSITIVITY_RANGE
-        self.sliders = [
-            Slider(left, top, 150, w.options['music'] / 100.0, loudness('music'), volume('music'), works),
-            Slider(left + 158, top, 150, w.options['volume'] / 100.0, loudness('sound'), volume('volume'), works),
-            Slider(left, top + 24, 150, (w.options['fov'] - low) / float(high - low),
-                   lambda value: 'FOV: %s' % fov_name(int(round(low + value * (high - low)))),
-                   lambda value, done: w.set_option('fov', int(round(low + value * (high - low))), save=done)),
-            Slider(left + 158, top + 24, 150, (w.options['sensitivity'] - least) / float(most - least),
-                   lambda value: 'Sensitivity: %d%%' % int(round(least + value * (most - least))),
-                   lambda value, done: w.set_option('sensitivity', int(round(least + value * (most - least))),
-                                                    save=done)),
-        ]
-        self.buttons = [
-            Button(left, top + 48, 150, 'Render Distance: %d' % w.render_distance,
-                   lambda: self.change(w.cycle_render_distance)),
-            Button(left + 158, top + 48, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
-                   lambda: self.change(w.toggle_view_bobbing)),
-            Button(left, top + 72, 150, 'Controls...', lambda: w.open_screen(ControlsScreen(w, self))),
-            Button(left + 158, top + 72, 150, 'Credits', lambda: w.open_screen(CreditsScreen(w, self))),
-            Button(self.center(), top + 120, 200, 'Done', self.back),
-        ]
-
-    def change(self, action):
-        action()
-        self.layout()
+        # Place them: (make, column, row), a wide one alone in its row.
+        places, row, column = [], 0, 0
+        for make in self.items():
+            if getattr(make, 'wide', False):
+                if column:
+                    row, column = row + 1, 0
+                places.append((make, None, row))
+                row += 1
+            else:
+                places.append((make, column, row))
+                row, column = (row + 1, 0) if column else (row, 1)
+        rows = row + (1 if column else 0)
+        step = 24
+        top = max(28, min(int(self.gui.height) // 6, int(self.gui.height) - 40 - rows * step - 30))
+        left = self.center(308)
+        self.buttons, self.sliders = [], []
+        for make, column, row in places:
+            if column is None:
+                widget = make(left, top + row * step, 308)
+            else:
+                widget = make(left + column * 158, top + row * step, 150)
+            (self.sliders if isinstance(widget, Slider) else self.buttons).append(widget)
+        self.buttons.append(Button(self.center(), top + rows * step + 12, 200, 'Done', self.back))
 
     def back(self):
         self.window.open_screen(self.parent)
 
+    # Helpers that return how to make a widget at (x, top, width).
 
-class ControlsScreen(Screen):
-    """Choose the key or mouse button of each action: click one, then press the new one."""
+    def toggle(self, label, name, enabled=True):
+        w = self.window
+
+        def flip():
+            w.set_option(name, not w.options[name])
+            self.layout()
+        return lambda x, top, width: Button(x, top, width, '%s: %s' % (label, 'ON' if w.options[name] else 'OFF'),
+                                            flip, enabled)
+
+    def choice(self, label, name, names, enabled=True):
+        """A button that goes through some choices, kept by their number."""
+        w = self.window
+
+        def next_one():
+            value = w.options[name]
+            # A choice of two may be kept as false or true.
+            w.set_option(name, not value if isinstance(value, bool) else (value + 1) % len(names))
+            self.layout()
+        return lambda x, top, width: Button(x, top, width, '%s: %s' % (label, names[int(w.options[name])]),
+                                            next_one, enabled)
+
+    def slider(self, name, low, high, text, change=None, enabled=True, values=None):
+        """A slider over whole numbers from ``low`` to ``high``, or over some ``values``; ``text`` shows one."""
+        w = self.window
+        change = change or (lambda value, done: w.set_option(name, value, save=done))
+        if values is None:
+            values = list(range(low, high + 1))
+        current = w.options[name]
+        start = values.index(min(values, key=lambda v: abs(v - current))) / float(max(1, len(values) - 1))
+
+        def pick(fraction):
+            return values[int(round(fraction * (len(values) - 1)))]
+        return lambda x, top, width: Slider(x, top, width, start, lambda f: text(pick(f)),
+                                            lambda f, done: change(pick(f), done), enabled)
+
+    def screen(self, label, kind):
+        return lambda x, top, width: Button(x, top, width, label, lambda: self.window.open_screen(
+            kind(self.window, self)))
+
+    @staticmethod
+    def wide(make):
+        """Make a widget take both columns."""
+        make.wide = True
+        return make
+
+
+class OptionsScreen(OptionListScreen):
+    title = 'Options'
+
+    def items(self):
+        low, high = options.FOV_RANGE
+        return [
+            self.slider('fov', low, high, lambda v: 'FOV: %s' % fov_name(v)),
+            self.screen('Music & Sounds...', SoundsScreen),
+            self.screen('Video Settings...', VideoScreen),
+            self.screen('Controls...', ControlsScreen),
+            self.screen('Accessibility...', AccessibilityScreen),
+            self.wide(self.screen('Credits', CreditsScreen)),
+        ]
+
+
+def _percent_text(label, off='OFF'):
+    return lambda value: '%s: %s' % (label, '%d%%' % value if value else off)
+
+
+class SoundsScreen(OptionListScreen):
+    title = 'Music & Sound Options'
+
+    def items(self):
+        w = self.window
+        works = w.sounds.works
+
+        def volume(name, label):
+            text = _percent_text(label) if works else (lambda value: '%s: No device' % label)
+            return self.slider(name, 0, 100, text, lambda value, done: w.set_volume(name, value, save=done), works)
+        return ([self.wide(volume('volume', 'Master Volume'))]
+                + [volume(name, label) for name, label in options.SOUND_CATEGORIES]
+                + [self.choice('Music Frequency', 'music_frequency', options.MUSIC_FREQUENCIES),
+                   self.toggle('Show Subtitles', 'subtitles')])
+
+
+class VideoScreen(OptionListScreen):
+    title = 'Video Settings'
+
+    def items(self):
+        w = self.window
+        low, high = options.FPS_RANGE
+        gui_scales = ['Auto', '1', '2', '3', '4']
+
+        def brightness(value):
+            return 'Brightness: %s' % ('Moody' if value == 0 else 'Bright' if value == 100 else
+                                       'Default' if value == 50 else '+%d%%' % (value - 50) if value > 50
+                                       else '-%d%%' % (50 - value))
+        return [
+            self.choice('Graphics', 'graphics', options.GRAPHICS),
+            self.slider('render_distance', 0, 0, lambda v: 'Render Distance: %d chunks' % v,
+                        values=list(RENDER_DISTANCES)),
+            self.slider('max_fps', low, high, lambda v: 'Max Framerate: %s' % ('Unlimited' if v == high else
+                                                                            '%d fps' % v),
+                        values=list(range(low, high + 1, 10))),
+            self.toggle('VSync', 'vsync'),
+            self.choice('GUI Scale', 'gui_scale', gui_scales),
+            self.slider('brightness', 0, 100, brightness),
+            self.choice('Particles', 'particles', options.PARTICLES),
+            self.toggle('Fullscreen', 'fullscreen'),
+            self.toggle('View Bobbing', 'view_bobbing'),
+            self.slider('distortion', 0, 100, _percent_text('Distortion Effects')),
+            self.slider('fov_effects', 0, 100, _percent_text('FOV Effects')),
+            self.slider('damage_tilt', 0, 100, _percent_text('Damage Tilt')),
+        ]
+
+
+class ControlsScreen(OptionListScreen):
     title = 'Controls'
 
+    def items(self):
+        low, high = options.SENSITIVITY_RANGE
+        return [
+            self.slider('sensitivity', low, high, lambda v: 'Sensitivity: %d%%' % v),
+            self.toggle('Invert Mouse', 'invert_mouse'),
+            self.slider('scroll_sensitivity', 10, 500, lambda v: 'Scroll Sensitivity: %.1f' % (v / 100.0),
+                        values=list(range(10, 501, 10))),
+            self.toggle('Auto-Jump', 'auto_jump'),
+            self.choice('Sneak', 'toggle_sneak', HOLD_TOGGLE),
+            self.choice('Sprint', 'toggle_sprint', HOLD_TOGGLE),
+            self.wide(self.screen('Key Binds...', KeyBindsScreen)),
+        ]
+
+
+# How a key that is held works: false is Hold, true is Toggle.
+HOLD_TOGGLE = ('Hold', 'Toggle')
+
+
+class AccessibilityScreen(OptionListScreen):
+    title = 'Accessibility Settings'
+
+    def items(self):
+        return [
+            self.toggle('Show Subtitles', 'subtitles'),
+            self.toggle('Hide Lightning Flashes', 'hide_lightning'),
+            self.slider('distortion', 0, 100, _percent_text('Distortion Effects')),
+            self.slider('fov_effects', 0, 100, _percent_text('FOV Effects')),
+            self.slider('damage_tilt', 0, 100, _percent_text('Damage Tilt')),
+            self.toggle('View Bobbing', 'view_bobbing'),
+            self.choice('Sneak', 'toggle_sneak', HOLD_TOGGLE),
+            self.choice('Sprint', 'toggle_sprint', HOLD_TOGGLE),
+            self.toggle('Auto-Jump', 'auto_jump'),
+            self.slider('panorama_speed', 0, 200, _percent_text('Panorama Speed')),
+        ]
+
+
+class KeyBindsScreen(Screen):
+    """Choose the key or mouse button of each action: click one, then press the new one."""
+    title = 'Key Binds'
+
     def __init__(self, window, parent):
-        super(ControlsScreen, self).__init__(window)
+        super(KeyBindsScreen, self).__init__(window)
         self.parent = parent
         # The action waiting for its new key.
         self.waiting = None
@@ -585,11 +718,11 @@ class ControlsScreen(Screen):
             self.window.sounds.play('click')
             self._bind(self.waiting, -button)
             return
-        super(ControlsScreen, self).click(x, y, button)
+        super(KeyBindsScreen, self).click(x, y, button)
 
     def key(self, symbol):
         if self.waiting is None:
-            super(ControlsScreen, self).key(symbol)
+            super(KeyBindsScreen, self).key(symbol)
         elif symbol == key.ESCAPE:
             self.waiting = None
             self.layout()

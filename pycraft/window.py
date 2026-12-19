@@ -9,8 +9,8 @@ import time
 import pyglet
 from pyglet.window import key, mouse
 
-from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, music, physics, placement,
-               potions, recipes, renderer, shader, shapes, sky, storage, strongholds)
+from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, music, options, physics,
+               placement, potions, recipes, renderer, shader, shapes, sky, storage, strongholds)
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -64,7 +64,7 @@ from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .controls import Controls
-from .menu import (FOV_NORMAL, FOV_RANGE, SENSITIVITY_RANGE, ConfirmScreen, CreditsScreen, DeathScreen,
+from .menu import (ConfirmScreen, CreditsScreen, DeathScreen,
                    LoadingScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen, WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
@@ -155,6 +155,7 @@ class Window(pyglet.window.Window):
         self.sounds = Sounds(self, minecraft)
         self.gui = Gui(jar_path, texture_group.texture)
         shader.set_tints(assets.biome_tints(jar_path))
+        self.gui.chosen = self.options['gui_scale']
         self.gui.resize(self.width, self.height)
         self.hud = HUD(self.gui)
         self.show_debug = False
@@ -200,6 +201,9 @@ class Window(pyglet.window.Window):
             self.open_screen(TitleScreen(self))
 
         pyglet.clock.schedule_interval(self.update, 1.0 / TICKS_PER_SEC)
+        # When the last frame was drawn, and whether this one is skipped to keep to the most frames a second.
+        self._last_frame, self._skipped = 0.0, False
+        self.apply_options()
 
     def _reset_player(self, mode):
         """Reset everything that belongs to the player or the current session."""
@@ -285,6 +289,9 @@ class Window(pyglet.window.Window):
         self.bob_phase = 0.0
         self.bob_amount = 0.0
         self.sprinting = False
+        # Sneaking and sprinting turned on and off by their keys, when so chosen; and the wheel turned so far.
+        self.sneak_toggled = self.sprint_toggled = False
+        self.scrolled = 0.0
         # Speed the player carries along each axis. Up and down only when flying.
         self.velocity = [0.0, 0.0, 0.0]
         # How far down the eyes are from sneaking, and how wide the view is from sprinting (0-1).
@@ -318,6 +325,7 @@ class Window(pyglet.window.Window):
         self.particles = Particles(self)
         self.jukeboxes = music.Jukeboxes(self)
         self.background = music.Background(self)
+        self.caves = music.Caves(self)
         self.fishing = Fishing(self)
         self.leaves = Leaves(self)
         self.orbs = Orbs(self)
@@ -461,6 +469,7 @@ class Window(pyglet.window.Window):
         self.model = Model(texture_group=self.texture_group, dimension=dimension,
                            deltas=saved['deltas'] if saved else None,
                            generator=version, kept=kept)
+        self.model.mesher.set_fast(shader.solid_leaves)
         # Load the surroundings before playing.
         self.sector = None
         if not saved:
@@ -641,10 +650,11 @@ class Window(pyglet.window.Window):
         if self.panorama is None:
             set_seed(random.randrange(1, 2 ** 31))
             self.panorama = Model(texture_group=self.texture_group)
+            self.panorama.mesher.set_fast(shader.solid_leaves)
             self.panorama_position = (0, max(SEA_LEVEL, terrain_height(0, 0)) + 14, 0)
             self.panorama_angle = random.uniform(0, 360)
         self.panorama_ready = self.panorama.load_around((0, 0, 0), PANORAMA_RADIUS, TITLE_BUDGET)
-        self.panorama_angle = (self.panorama_angle + dt * 4) % 360
+        self.panorama_angle = (self.panorama_angle + dt * 4 * self.options['panorama_speed'] / 100.0) % 360
 
     def draw_panorama(self):
         """Draw the title world. Return False while it is not ready."""
@@ -667,20 +677,7 @@ class Window(pyglet.window.Window):
 
     @staticmethod
     def _load_options():
-        options = {'render_distance': RENDER_DISTANCES[0], 'sensitivity': 100, 'view_bobbing': True,
-                   'volume': 100, 'music': 100, 'fov': FOV_NORMAL}
-        saved = assets.load_config().get('options')
-        if isinstance(saved, dict):
-            if saved.get('render_distance') in RENDER_DISTANCES:
-                options['render_distance'] = saved['render_distance']
-            for name, (low, high) in (('volume', (0, 100)), ('music', (0, 100)), ('fov', FOV_RANGE),
-                                      ('sensitivity', SENSITIVITY_RANGE)):
-                if isinstance(saved.get(name), int) and low <= saved[name] <= high:
-                    options[name] = saved[name]
-            options['view_bobbing'] = bool(saved.get('view_bobbing', True))
-            if isinstance(saved.get('controls'), dict):
-                options['controls'] = saved['controls']
-        return options
+        return options.load(assets.load_config().get('options'))
 
     def bind(self, name, binding):
         """Give an action a key or mouse button, or its default one with ``name`` None for all."""
@@ -695,6 +692,7 @@ class Window(pyglet.window.Window):
     def set_option(self, name, value, save=True):
         """Change an option at once; keep it in the config only with ``save``, as when a slider is let go."""
         self.options[name] = value
+        self.apply_options()
         if not save:
             return
         try:
@@ -702,23 +700,44 @@ class Window(pyglet.window.Window):
         except OSError as exc:
             print('Could not save the options: %s' % exc, file=sys.stderr)
 
+    def apply_options(self):
+        """Make the options of the screen and of the drawing take effect."""
+        o = self.options
+        shader.gamma = (o['brightness'] - 50) / 50.0
+        fast = o['graphics'] == 0
+        if fast != shader.solid_leaves:
+            shader.solid_leaves = fast
+            for model in (self.model, self.panorama):
+                if model is not None:
+                    model.mesher.set_fast(fast)
+                    model.remesh()
+        if o['vsync'] != self.vsync:
+            self.set_vsync(o['vsync'])
+        if o['fullscreen'] != self.fullscreen:
+            self.set_fullscreen(o['fullscreen'])
+        # The game draws a frame after each tick; more often, for more frames a second.
+        pyglet.clock.unschedule(self._frame)
+        if o['max_fps'] >= options.FPS_RANGE[1]:
+            pyglet.clock.schedule(self._frame)
+        elif o['max_fps'] > TICKS_PER_SEC:
+            pyglet.clock.schedule_interval(self._frame, 1.0 / o['max_fps'])
+        if hasattr(self, 'gui') and self.gui.chosen != o['gui_scale']:
+            self.gui.chosen = o['gui_scale']
+            self.on_resize(self.width, self.height)
+
+    def _frame(self, dt):
+        """Nothing: being called makes pyglet draw a frame."""
+
+    def flip(self):
+        if not self._skipped:
+            super(Window, self).flip()
+
     def set_volume(self, name, value, save=True):
         """Change the volume of the sounds or the music, heard at once, even behind a menu."""
         self.set_option(name, value, save)
         if self.model is not None:
             self.background.tick(0.0)
             self.jukeboxes.tick()
-
-    @staticmethod
-    def _next(values, current):
-        return values[(values.index(current) + 1) % len(values)]
-
-    def cycle_render_distance(self):
-        # The world is updated on the next game tick.
-        self.set_option('render_distance', self._next(RENDER_DISTANCES, self.render_distance))
-
-    def toggle_view_bobbing(self):
-        self.set_option('view_bobbing', not self.options['view_bobbing'])
 
     def toggle_mode(self):
         self.mode = MODE_SURVIVAL if self.is_creative else MODE_CREATIVE
@@ -899,6 +918,8 @@ class Window(pyglet.window.Window):
 
     @property
     def sneaking(self):
+        if self.options['toggle_sneak']:
+            return self.sleeping is None and self.sneak_toggled
         return self.sleeping is None and not self.keys_down.isdisjoint((key.LSHIFT, key.RSHIFT))
 
     def aim(self):
@@ -1001,6 +1022,8 @@ class Window(pyglet.window.Window):
         self.particles.tick(dt)
         self.jukeboxes.tick()
         self.background.tick(dt)
+        self.caves.tick(dt)
+        self.sounds.tick_subtitles(dt)
         self.fishing.tick(dt)
         self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)
@@ -1049,6 +1072,8 @@ class Window(pyglet.window.Window):
         self.portals.tick(dt)
 
     def _update_sprint(self):
+        if self.options['toggle_sprint'] and self.sprint_toggled and self.strafe[0] < 0:
+            self.sprinting = True
         if not self.keys_down.isdisjoint((key.LCTRL, key.RCTRL)):
             self.sprinting = True
         hungry = self.is_survival and self.hunger <= 6
@@ -1269,7 +1294,11 @@ class Window(pyglet.window.Window):
         if landed and self.dy < -1:
             self.farming.trample(normalize((self.position[0], self.position[1] - PLAYER_FEET - 0.3, self.position[2])),
                                  self.dy ** 2 / (2 * GRAVITY))
-        if climbing and wall:
+        if (wall and landed and not climbed and not climbing and not liquid and self.options['auto_jump']
+                and any(self.strafe) and not self.sneaking and self._can_leave(dx, dz)):
+            # Up a step of a whole block, by itself.
+            self._jump()
+        elif climbing and wall:
             # Walking into a ladder climbs it.
             self.dy = CLIMBING_SPEED
         elif liquid and wall and self.jumping and self._can_leave(dx, dz):
@@ -2645,13 +2674,13 @@ class Window(pyglet.window.Window):
         if self.exclusive:
             m = 0.15 * self.options['sensitivity'] / 100.0
             x, y = self.rotation
-            x, y = x + dx * m, y + dy * m
+            x, y = x + dx * m, y + dy * m * (-1 if self.options['invert_mouse'] else 1)
             self.rotation = (x, max(-90, min(90, y)))
 
     def on_key_press(self, symbol, modifiers):
         action = self.controls.translate(symbol)
         if action == key.F11:
-            self.set_fullscreen(not self.fullscreen)
+            self.set_option('fullscreen', not self.fullscreen)
             return
         if self.menu_screen is not None:
             self.menu_screen.key(symbol)
@@ -2670,6 +2699,10 @@ class Window(pyglet.window.Window):
             if symbol == key.ESCAPE:
                 self.sleeping = None
             return
+        if symbol in (key.LSHIFT, key.RSHIFT):
+            self.sneak_toggled = not self.sneak_toggled
+        elif symbol in (key.LCTRL, key.RCTRL):
+            self.sprint_toggled = not self.sprint_toggled
         if symbol == key.ESCAPE:
             if self.inventory_ui.open:
                 self._toggle_inventory()
@@ -2743,7 +2776,12 @@ class Window(pyglet.window.Window):
         elif self.inventory_ui.open:
             self.inventory_ui.scroll(scroll_y)
         elif scroll_y:
-            self._select_slot(self.selected_slot + (1 if scroll_y < 0 else -1))
+            # Slots go by whole steps of the wheel, made bigger or smaller.
+            self.scrolled += scroll_y * self.options['scroll_sensitivity'] / 100.0
+            steps = int(self.scrolled)
+            if steps:
+                self.scrolled -= steps
+                self._select_slot((self.selected_slot - steps) % 9)
 
     def on_mouse_drag(self, x, y, dx, dy, buttons, modifiers):
         if self.menu_screen is not None:
@@ -3230,6 +3268,13 @@ class Window(pyglet.window.Window):
     # ------------------------------------------------------------------
 
     def on_draw(self):
+        most = self.options['max_fps']
+        if most < options.FPS_RANGE[1]:
+            now = time.perf_counter()
+            self._skipped = now - self._last_frame < 0.9 / most
+            if self._skipped:
+                return
+            self._last_frame = now
         self.clear()
         if self.model is not None:
             self._draw_game()
@@ -3316,7 +3361,8 @@ class Window(pyglet.window.Window):
             return -(40 - 8000 / (min(20.0, self.dead_for * 20) + 200))
         if self.hurt_time <= 0:
             return 0.0
-        return math.sin((self.hurt_time / HURT_SECONDS) ** 4 * math.pi) * HURT_ROLL * self.hurt_side
+        return (math.sin((self.hurt_time / HURT_SECONDS) ** 4 * math.pi) * HURT_ROLL * self.hurt_side
+                * self.options['damage_tilt'] / 100.0)
 
     def _draw_game(self):
         if self.moving_tiles is not None:
@@ -3331,10 +3377,11 @@ class Window(pyglet.window.Window):
             pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
-            zoom=1 + self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0),
+            zoom=1 + (self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0))
+            * self.options['fov_effects'] / 100.0,
             fov=self.options['fov'],
             roll=self._view_roll(),
-            warp=self.portals.charge * PORTAL_WARP,
+            warp=self.portals.charge * PORTAL_WARP * self.options['distortion'] / 100.0,
             age=time.perf_counter(),
         )
         daylight = self.daylight
@@ -3429,6 +3476,8 @@ class Window(pyglet.window.Window):
                               self.maps.all[held['map']]['dimension'] == self.model.dimension)
         if self.message_timer > 0:
             self.hud.draw_message(self.message)
+        if self.options['subtitles']:
+            self.hud.draw_subtitles(self.sounds.heard)
         dragon = next((m for m in self.mobs.all + self.mobs.dying if m['kind'] == 'ender_dragon'), None)
         if dragon is not None and math.dist(dragon['pos'], self.position) < 256:
             self.hud.draw_boss('Ender Dragon', max(0.0, dragon['health']) / MOB_KINDS['ender_dragon'].health)

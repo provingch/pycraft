@@ -122,7 +122,7 @@ class Weather(object):
         gray = sum(color) / 3 * (1 - self.thunder * 0.5)
         amount = self.rain * 0.7
         color = tuple(c + (gray - c) * amount for c in color)
-        if self.flash > 0:
+        if self.flash > 0 and not self.game.options['hide_lightning']:
             color = tuple(c + (1 - c) * self.flash * 0.6 for c in color)
         return color
 

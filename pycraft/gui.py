@@ -79,6 +79,8 @@ class Gui(object):
     def __init__(self, jar_path, atlas):
         self.atlas = atlas
         self.scale = 1
+        # The scale chosen in the options, or 0 for the largest that fits.
+        self.chosen = 0
         # Whether the player's fishing rod is cast, which changes its picture.
         self.casting = False
         # Which of their pictures compasses and clocks show now.
@@ -102,6 +104,8 @@ class Gui(object):
     def resize(self, width, height):
         """Pick the largest scale that still leaves a 320x240 GUI."""
         self.scale = max(1, min(width // 320, height // 240))
+        if self.chosen:
+            self.scale = min(self.scale, self.chosen)
         self.width = width / self.scale
         self.height = height / self.scale
 

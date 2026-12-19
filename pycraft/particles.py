@@ -13,6 +13,8 @@ from .geometry import tex_coord
 
 # Most particles at once; the oldest go first.
 MOST = 800
+# How many of them are made, by the option of particles: all, decreased and minimal.
+AMOUNTS = (1.0, 0.4, 0.1)
 # As in Minecraft, blocks this close to the player get looked at at random,
 # this many times a second, and some of them give off particles.
 AMBIENT_REACH, AMBIENT_PER_SECOND = 16, 20000
@@ -82,6 +84,9 @@ class Particles(object):
         self.ambient_left = 0.0
 
     def add(self, kind, position, velocity=(0.0, 0.0, 0.0), size=0.1, seconds=1.0, color=None, uv=None):
+        # Fewer of them, if so chosen.
+        if random.random() > AMOUNTS[self.game.options['particles']]:
+            return
         if len(self.all) >= MOST:
             del self.all[:len(self.all) - MOST + 1]
         particle = {'kind': kind, 'pos': [float(c) for c in position], 'vel': [float(v) for v in velocity],

@@ -114,6 +114,7 @@ EVENTS = {
     'enderman_stare': ('entity.enderman.stare', 1.0, 1.0),
     'slime_jump': ('entity.slime.jump', 1.0, 1.0),
     'magma_cube_jump': ('entity.magma_cube.jump', 1.0, 1.0),
+    'cave': ('ambient.cave', 0.7, 1.0),
     # Note blocks, on F sharp: they are played higher or lower.
     'note_harp': ('block.note_block.harp', 3.0, 1.0),
     'note_bass': ('block.note_block.bass', 3.0, 1.0),
@@ -141,6 +142,33 @@ EVENTS['break_glass'] = ('block.glass.break', 1.0, 1.0)
 
 # Sounds heard from further away.
 FAR = ('explode', 'thunder', 'ghast', 'ender_dragon', 'portal_open')
+
+# The mobs of Minecraft whose sounds are of hostile creatures, and of friendly ones.
+HOSTILE = ('zombie', 'skeleton', 'spider', 'cave_spider', 'zombified_piglin', 'zombie_pigman', 'ghast', 'blaze',
+           'silverfish', 'ender_dragon', 'enderman', 'creeper', 'magma_cube', 'slime')
+FRIENDLY = ('cow', 'pig', 'sheep', 'chicken', 'wolf', 'wolf_classic', 'villager', 'squid', 'snow_golem')
+# Seconds a subtitle stays after its sound starts.
+SUBTITLE_SECONDS = 3.0
+
+
+def category(event):
+    """Return the option with the volume of an event of Minecraft, or None if only the master volume counts."""
+    if event.startswith(('weather.', 'entity.lightning_bolt.')):
+        return 'weather'
+    if event.startswith(('block.note_block.', 'music_disc.', 'record.')):
+        return 'records'
+    if event.startswith('music.'):
+        return 'music'
+    if event.startswith('ambient.'):
+        return 'ambient'
+    if event.startswith('ui.'):
+        return None
+    if event.startswith('block.') or event in ('entity.tnt.primed', 'entity.generic.explode'):
+        return 'blocks'
+    if event.startswith('entity.'):
+        mob = event.split('.')[1]
+        return 'hostile' if mob in HOSTILE else 'neutral' if mob in FRIENDLY else 'players'
+    return 'players'
 
 
 # ----------------------------------------------------------------------
@@ -209,6 +237,9 @@ class Sounds(object):
         # The name and player of each sound being heard.
         self.playing = []
         self.preparing = None
+        # What is heard, for the subtitles: text -> [seconds left, side from -1 to 1].
+        self.heard = {}
+        self._lang = None
         driver = pyglet.media.get_audio_driver()
         # Without a sound card there is nothing to do.
         self.works = driver is not None and 'silent' not in type(driver).__module__
@@ -218,12 +249,49 @@ class Sounds(object):
     # ------------------------------------------------------------------
     # Recordings
 
-    def recordings(self, events):
-        """Return the recordings of the first of some events there is: (file, volume, pitch, weight, stream)."""
+    def event(self, events):
+        """Return the first of some events there is, or None."""
         for event in (events,) if isinstance(events, str) else events:
             if event in self.minecraft.events:
-                return self._expand(event, 1.0, 1.0, 0)
-        return []
+                return event
+        return None
+
+    def recordings(self, events):
+        """Return the recordings of the first of some events there is: (file, volume, pitch, weight, stream)."""
+        event = self.event(events)
+        return [] if event is None else self._expand(event, 1.0, 1.0, 0)
+
+    def volume(self, event):
+        """Return how loud the options make an event, from 0 to 1."""
+        options = self.game.options
+        kind = category(event) if event is not None else None
+        return options['volume'] / 100.0 * (options[kind] / 100.0 if kind else 1.0)
+
+    def subtitle(self, event):
+        """Return the subtitle of an event, as Minecraft writes it, or None."""
+        key = self.minecraft.events.get(event, {}).get('subtitle')
+        if key is None:
+            return None
+        if self._lang is None:
+            try:
+                self._lang = self.minecraft.language()
+            except (OSError, ValueError, KeyError):
+                self._lang = {}
+        return self._lang.get(key)
+
+    def hear(self, event, side):
+        """Show the subtitle of a sound, if they are wanted."""
+        if not self.game.options['subtitles']:
+            return
+        text = self.subtitle(event)
+        if text:
+            self.heard[text] = [SUBTITLE_SECONDS, side]
+
+    def tick_subtitles(self, dt):
+        for text in list(self.heard):
+            self.heard[text][0] -= dt
+            if self.heard[text][0] <= 0:
+                del self.heard[text]
 
     def _expand(self, event, volume, pitch, depth):
         found = []
@@ -273,8 +341,13 @@ class Sounds(object):
 
     def play(self, name, position=None, volume=1.0, pitch=1.0, vary=0.1):
         """Play a sound at a place of the world, or next to the player's ears."""
-        volume *= self.game.options['volume'] / 100.0
-        if not self.works or volume <= 0:
+        if name not in EVENTS:
+            return
+        event = self.event(EVENTS[name][0])
+        if event is None:
+            return
+        volume *= self.volume(event)
+        if volume <= 0:
             return
         side, ahead = 0.0, 1.0
         if position is not None:
@@ -288,10 +361,12 @@ class Sounds(object):
                 angle = math.radians(self.game.rotation[0])
                 side = (x * math.cos(angle) + z * math.sin(angle)) / distance
                 ahead = (x * math.sin(angle) - z * math.cos(angle)) / distance
+        # The subtitles are shown even without a device to hear the sound.
+        self.hear(event, side)
+        if not self.works:
+            return
         self.playing = [(other, player) for other, player in self.playing if player.source is not None]
         if len(self.playing) >= MAX_PLAYING or sum(other == name for other, _ in self.playing) >= MAX_EQUAL:
-            return
-        if name not in EVENTS:
             return
         events, event_volume, event_pitch = EVENTS[name]
         chosen = self._pick(events)
@@ -335,10 +410,11 @@ class Sounds(object):
         """Start the music of a disc and return its player, or None without sound."""
         return self.start_music(('music_disc.' + name, 'record.' + name))
 
-    def loudness(self, position, reach):
+    def loudness(self, position, reach, kind='records'):
         """Return how loud something is at a place of the world, from 0 to 1."""
         distance = math.dist(position, self.game.eye_position)
-        return max(0.0, 1 - distance / reach) ** 1.5 * self.game.options['volume'] / 100.0
+        options = self.game.options
+        return max(0.0, 1 - distance / reach) ** 1.5 * options['volume'] / 100.0 * options[kind] / 100.0
 
     def block(self, action, block_id, position=None, volume=1.0):
         """Play the 'step', 'dig' or 'break' sound of a block."""
