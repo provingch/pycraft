@@ -14,10 +14,10 @@ from pyglet.gl import (GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_MODELVIEW, GL_PROJ
                        glPushMatrix, glRotatef, glScalef, glTranslatef)
 from pyglet.window import key, mouse
 
-from . import storage, testworld
+from . import controls, storage, testworld
 from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, VERSION
 from .geometry import tex_coord
-from .gui import GRAY, WHITE, YELLOW
+from .gui import GRAY, RED, WHITE, YELLOW
 
 BUTTON_HEIGHT = 20
 
@@ -37,9 +37,9 @@ DEFAULT_SPLASHES = ['Made with Python!', 'Blocks!', 'Also try Minecraft!']
 
 
 class Button(object):
-    def __init__(self, x, top, w, text, action, enabled=True):
+    def __init__(self, x, top, w, text, action, enabled=True, color=None):
         self.x, self.top, self.w = x, top, w
-        self.text, self.action, self.enabled = text, action, enabled
+        self.text, self.action, self.enabled, self.color = text, action, enabled, color
 
 
 class Slider(object):
@@ -131,7 +131,7 @@ class Screen(object):
             gui.text(text, field.x + 4, bottom + 6)
         for button in self.buttons:
             gui.button(button.x, gui.height - button.top - BUTTON_HEIGHT, button.w, BUTTON_HEIGHT,
-                       button.text, self.contains(button, x, y), button.enabled)
+                       button.text, self.contains(button, x, y), button.enabled, button.color)
         for slider in self.sliders:
             gui.slider(slider.x, gui.height - slider.top - BUTTON_HEIGHT, slider.w, BUTTON_HEIGHT,
                        slider.label(slider.value), slider.value,
@@ -460,6 +460,8 @@ class CreateWorldScreen(Screen):
         self.window.open_screen(WorldScreen(self.window))
 
 
+# The least and the most mouse sensitivity, in percent.
+SENSITIVITY_RANGE = (10, 200)
 # The field of view, in degrees: the least, the most and the usual one.
 FOV_RANGE = (30, 110)
 FOV_NORMAL = 70
@@ -492,27 +494,107 @@ class OptionsScreen(Screen):
             return lambda value, done: w.set_volume(name, int(round(value * 100)), save=done)
 
         low, high = FOV_RANGE
+        least, most = SENSITIVITY_RANGE
         self.sliders = [
             Slider(left, top, 150, w.options['music'] / 100.0, loudness('music'), volume('music'), works),
             Slider(left + 158, top, 150, w.options['volume'] / 100.0, loudness('sound'), volume('volume'), works),
             Slider(left, top + 24, 150, (w.options['fov'] - low) / float(high - low),
                    lambda value: 'FOV: %s' % fov_name(int(round(low + value * (high - low)))),
                    lambda value, done: w.set_option('fov', int(round(low + value * (high - low))), save=done)),
+            Slider(left + 158, top + 24, 150, (w.options['sensitivity'] - least) / float(most - least),
+                   lambda value: 'Sensitivity: %d%%' % int(round(least + value * (most - least))),
+                   lambda value, done: w.set_option('sensitivity', int(round(least + value * (most - least))),
+                                                    save=done)),
         ]
         self.buttons = [
-            Button(left + 158, top + 24, 150, 'Sensitivity: %d%%' % w.options['sensitivity'],
-                   lambda: self.change(w.cycle_sensitivity)),
             Button(left, top + 48, 150, 'Render Distance: %d' % w.render_distance,
                    lambda: self.change(w.cycle_render_distance)),
             Button(left + 158, top + 48, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
                    lambda: self.change(w.toggle_view_bobbing)),
-            Button(left, top + 72, 150, 'Credits', lambda: w.open_screen(CreditsScreen(w, self))),
+            Button(left, top + 72, 150, 'Controls...', lambda: w.open_screen(ControlsScreen(w, self))),
+            Button(left + 158, top + 72, 150, 'Credits', lambda: w.open_screen(CreditsScreen(w, self))),
             Button(self.center(), top + 120, 200, 'Done', self.back),
         ]
 
     def change(self, action):
         action()
         self.layout()
+
+    def back(self):
+        self.window.open_screen(self.parent)
+
+
+class ControlsScreen(Screen):
+    """Choose the key or mouse button of each action: click one, then press the new one."""
+    title = 'Controls'
+
+    def __init__(self, window, parent):
+        super(ControlsScreen, self).__init__(window)
+        self.parent = parent
+        # The action waiting for its new key.
+        self.waiting = None
+        self.labels = []
+
+    def layout(self):
+        w, gui = self.window, self.gui
+        actions = [action for action in controls.ACTIONS if not action[0].startswith('hotbar')]
+        slots = [action for action in controls.ACTIONS if action[0].startswith('hotbar')]
+        rows = (len(actions) + 1) // 2
+        step = max(21, min(24, (int(gui.height) - 100) // rows))
+        left, top = self.center(370), 30
+        self.labels, self.buttons = [], []
+
+        def button(name, x, y, width):
+            binding = w.controls.bindings[name]
+            if name == self.waiting:
+                text, color = '> %s <' % controls.name_of(binding), YELLOW
+            else:
+                text, color = controls.name_of(binding), RED if w.controls.clashes(name) else None
+            self.buttons.append(Button(x, y, width, text, lambda: self._wait(name), color=color))
+
+        for i, (name, label, _) in enumerate(actions):
+            x, y = left + (i // rows) * 190, top + (i % rows) * step
+            self.labels.append((label, x, y + 6, 106))
+            button(name, x + 108, y, 72)
+        # The slots of the hotbar, in a row.
+        y = top + rows * step + 2
+        self.labels.append(('Hotbar', left, y + 6, 60))
+        for i, (name, _, _) in enumerate(slots):
+            button(name, left + 64 + i * 34, y, 32)
+        bottom = y + step + 4
+        self.buttons += [
+            Button(int(gui.width) // 2 - 154, bottom, 150, 'Reset Keys', lambda: self._bind(None, None)),
+            Button(int(gui.width) // 2 + 4, bottom, 150, 'Done', self.back),
+        ]
+
+    def draw_content(self, x, y):
+        for label, lx, top, width in self.labels:
+            self.label(self.gui.fit(label, width), lx, top)
+
+    def _wait(self, name):
+        self.waiting = name
+        self.layout()
+
+    def _bind(self, name, binding):
+        self.window.bind(name, binding)
+        self.waiting = None
+        self.layout()
+
+    def click(self, x, y, button):
+        if self.waiting is not None:
+            self.window.sounds.play('click')
+            self._bind(self.waiting, -button)
+            return
+        super(ControlsScreen, self).click(x, y, button)
+
+    def key(self, symbol):
+        if self.waiting is None:
+            super(ControlsScreen, self).key(symbol)
+        elif symbol == key.ESCAPE:
+            self.waiting = None
+            self.layout()
+        else:
+            self._bind(self.waiting, symbol)
 
     def back(self):
         self.window.open_screen(self.parent)

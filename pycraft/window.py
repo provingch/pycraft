@@ -63,8 +63,9 @@ from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import (FOV_NORMAL, FOV_RANGE, ConfirmScreen, CreditsScreen, DeathScreen, LoadingScreen, PauseScreen,
-                   SignScreen, TitleScreen, TravelScreen, WorldScreen)
+from .controls import Controls
+from .menu import (FOV_NORMAL, FOV_RANGE, SENSITIVITY_RANGE, ConfirmScreen, CreditsScreen, DeathScreen,
+                   LoadingScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen, WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
 from . import end, testworld
@@ -83,7 +84,6 @@ from .particles import Particles
 from .terrain import has_cave_entrance, set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
-# Mouse sensitivity choices, in percent.
 # How far behind or in front of the player the camera goes, seen from outside.
 THIRD_PERSON_DISTANCE = 4.0
 # How far the head turns from the body before the body follows it, in degrees.
@@ -98,7 +98,6 @@ TELEPORT = 4.0
 DRAW_BEHIND = 1.25 / TICKS_PER_SEC
 # The textures of each material of armor, in the order of their items.
 ARMOR_TEXTURES = ('leather', 'gold', 'chainmail', 'iron', 'diamond')
-SENSITIVITIES = [100, 125, 150, 200, 50, 75]
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
@@ -152,6 +151,7 @@ class Window(pyglet.window.Window):
         self.texture_group = texture_group
         self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture)
         self.options = self._load_options()
+        self.controls = Controls(self.options.get('controls'))
         self.sounds = Sounds(self, minecraft)
         self.gui = Gui(jar_path, texture_group.texture)
         shader.set_tints(assets.biome_tints(jar_path))
@@ -673,13 +673,24 @@ class Window(pyglet.window.Window):
         if isinstance(saved, dict):
             if saved.get('render_distance') in RENDER_DISTANCES:
                 options['render_distance'] = saved['render_distance']
-            if saved.get('sensitivity') in SENSITIVITIES:
-                options['sensitivity'] = saved['sensitivity']
-            for name, (low, high) in (('volume', (0, 100)), ('music', (0, 100)), ('fov', FOV_RANGE)):
+            for name, (low, high) in (('volume', (0, 100)), ('music', (0, 100)), ('fov', FOV_RANGE),
+                                      ('sensitivity', SENSITIVITY_RANGE)):
                 if isinstance(saved.get(name), int) and low <= saved[name] <= high:
                     options[name] = saved[name]
             options['view_bobbing'] = bool(saved.get('view_bobbing', True))
+            if isinstance(saved.get('controls'), dict):
+                options['controls'] = saved['controls']
         return options
+
+    def bind(self, name, binding):
+        """Give an action a key or mouse button, or its default one with ``name`` None for all."""
+        if name is None:
+            self.controls.reset()
+        else:
+            self.controls.bind(name, binding)
+        self.keys_down.clear()
+        self.mouse_buttons.clear()
+        self.set_option('controls', self.controls.saved())
 
     def set_option(self, name, value, save=True):
         """Change an option at once; keep it in the config only with ``save``, as when a slider is let go."""
@@ -705,9 +716,6 @@ class Window(pyglet.window.Window):
     def cycle_render_distance(self):
         # The world is updated on the next game tick.
         self.set_option('render_distance', self._next(RENDER_DISTANCES, self.render_distance))
-
-    def cycle_sensitivity(self):
-        self.set_option('sensitivity', self._next(SENSITIVITIES, self.options['sensitivity']))
 
     def toggle_view_bobbing(self):
         self.set_option('view_bobbing', not self.options['view_bobbing'])
@@ -1647,12 +1655,20 @@ class Window(pyglet.window.Window):
         if self.sleeping is not None:
             return
 
-        self.mouse_buttons.add(button)
-
         if not self.exclusive:
             self.set_exclusive_mouse(True)
             return
+        action = self.controls.translate(-button)
+        if action is None:
+            return
+        if action > 0:
+            self._key_down(action, modifiers)
+            return
+        self._mouse_down(-action, modifiers)
 
+    def _mouse_down(self, button, modifiers):
+        """Act on a mouse button, as the default bindings name it."""
+        self.mouse_buttons.add(button)
         if button == mouse.MIDDLE:
             self._pick_block()
             return
@@ -1810,6 +1826,15 @@ class Window(pyglet.window.Window):
     def on_mouse_release(self, x, y, button, modifiers):
         if self.menu_screen is not None:
             self.menu_screen.release(*self.gui.to_gui(x, y))
+        action = self.controls.translate(-button)
+        if action is None:
+            return
+        if action > 0:
+            self._key_up(action)
+            return
+        self._mouse_up(-action)
+
+    def _mouse_up(self, button):
         self.mouse_buttons.discard(button)
         if button == mouse.LEFT:
             self.mining_pos = None
@@ -2624,12 +2649,23 @@ class Window(pyglet.window.Window):
             self.rotation = (x, max(-90, min(90, y)))
 
     def on_key_press(self, symbol, modifiers):
-        if symbol == key.F11:
+        action = self.controls.translate(symbol)
+        if action == key.F11:
             self.set_fullscreen(not self.fullscreen)
             return
         if self.menu_screen is not None:
             self.menu_screen.key(symbol)
             return
+        if action is None:
+            return
+        if action < 0:
+            if self.exclusive and not self.inventory_ui.open:
+                self._mouse_down(-action, modifiers)
+            return
+        self._key_down(action, modifiers)
+
+    def _key_down(self, symbol, modifiers):
+        """Act on a key, as the default bindings name it."""
         if self.sleeping is not None and symbol not in (key.W, key.A, key.S, key.D):
             if symbol == key.ESCAPE:
                 self.sleeping = None
@@ -2717,6 +2753,15 @@ class Window(pyglet.window.Window):
         self.on_mouse_motion(x, y, dx, dy)
 
     def on_key_release(self, symbol, modifiers):
+        action = self.controls.translate(symbol)
+        if action is None:
+            return
+        if action < 0:
+            self._mouse_up(-action)
+            return
+        self._key_up(action)
+
+    def _key_up(self, symbol):
         self.keys_down.discard(symbol)
         self._update_strafe()
         if symbol == key.SPACE:

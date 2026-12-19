@@ -356,7 +356,7 @@ class Gui(object):
     # Widgets and items
     # ------------------------------------------------------------------
 
-    def button(self, x, y, w, h, text, hovered=False, enabled=True):
+    def button(self, x, y, w, h, text, hovered=False, enabled=True, color=None):
         name = 'button' if enabled and not hovered else 'button_highlighted' if enabled else 'button_disabled'
         path = 'gui/sprites/widget/' + name
         half = w / 2
@@ -368,7 +368,7 @@ class Gui(object):
             shade = (70 if not enabled else 125 if hovered else 105)
             self.rect(x, y, w, h, (shade, shade, shade, 255))
             self.frame(x, y, w, h, WHITE if hovered and enabled else (0, 0, 0, 255))
-        color = GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255)
+        color = color or (GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255))
         self.text(self.fit(text, w - 8), x + half, y + (h - 8) / 2, color, 'center')
 
     def slider(self, x, y, w, h, text, value, hovered=False, enabled=True):
