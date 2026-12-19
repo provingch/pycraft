@@ -897,15 +897,20 @@ class Window(pyglet.window.Window):
     def update(self, dt):
         """Game loop tick, keeping where the player ends up and when, to draw them."""
         now = time.perf_counter()
-        playing = self.model is not None and self.menu_screen is None
+        playing = self.model is not None and not self._paused
         if playing:
             self.mobs_were = {id(mob): tuple(mob['pos']) for mob in self.mobs.all + self.mobs.dying}
         self._tick(dt)
         if playing:
             self.track = (self.track + [(now, tuple(self.position))])[-4:]
 
+    @property
+    def _paused(self):
+        """Whether the world stands still: behind any menu but the one of death, where it goes on."""
+        return self.menu_screen is not None and not isinstance(self.menu_screen, DeathScreen)
+
     def _tick(self, dt):
-        if self.menu_screen is not None:
+        if self._paused:
             if isinstance(self.menu_screen, LoadingScreen):
                 if self.menu_screen.drawn:
                     self.menu_screen.load()
@@ -935,7 +940,7 @@ class Window(pyglet.window.Window):
         self._update_sprint()
         moving = any(self.strafe) and self.sleeping is None
         x, _, z = self.position
-        if self.sleeping is None and self.riding is None:
+        if self.sleeping is None and self.riding is None and self.alive:
             for _ in xrange(m):
                 self._update(dt / m)
         walked = math.hypot(self.position[0] - x, self.position[2] - z)
