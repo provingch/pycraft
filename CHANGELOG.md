@@ -7,12 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- A screen of controls, in the options, to give each action another key or mouse button.
 - The field of view can be chosen in the options, from 30 to 110 degrees.
+- The logo is made of blocks of cobblestone that stand out of the screen.
 - A hit tilts the view for a moment, and a dead player sees the world a little on its side.
 - Standing in a portal of the Nether makes the view swirl.
 - A cactus pricks the player and the mobs who touch it.
 
 ### Changed
+- What the player holds is bigger, and the same at any field of view.
+- The sensitivity of the mouse is a slider.
 - Villages are new: side streets branch from the main ones and climb the hills a block at a time, around a square with a well and lamps. They have cottages, big houses with a chimney, a library, a smithy with a forge, a church with pews and a bell tower, a butcher's with a yard, small and big farms, market stalls and gardens, and they keep off snowy lands. Worlds finish the villages they already have as they began.
 - The volumes of the music and the sounds are sliders, heard at once, also behind the pause menu.
 - The world goes on behind the death screen.

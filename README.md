@@ -168,6 +168,9 @@ The choice is saved in `.pycraft_config.json`, where you can change it later:
 In the inventory, `Shift` + click sends a stack to the other side, `1`-`9` swap
 it with a hotbar slot, `Q` throws it, and so does clicking outside.
 
+These are the usual keys: **Options → Controls** gives any action another key or
+mouse button.
+
 <a name="development"></a>
 <h2 align="center">Development</h2>
 
@@ -235,7 +238,8 @@ pycraft/
   entities.py      Dropped items, falling blocks and the player's hand
   hud.py           Crosshair, hotbar, health and hunger
   inventory_ui.py  Inventory, crafting, furnace, chest and creative screens
-  menu.py          Title, world, options and pause screens
+  menu.py          Title, world, options, controls and pause screens
+  controls.py      Which key or mouse button does each action
   items.py         Items and tools
   recipes.py       Crafting, smelting and fuel tables
   lighting.py      Sunlight and block light propagation

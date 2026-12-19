@@ -9,6 +9,8 @@ Arrancar con `.venv/bin/python main.py`.
 ## 1. Menús y mundos
 
 - [ ] El título muestra el panorama y el logo; las opciones cambian distancia, sensibilidad y FOV.
+- [ ] La sensibilidad es una barra; en Controles se puede asignar otra tecla o botón a cada acción, y Reset Keys vuelve a las de siempre.
+- [ ] Lo que se tiene en la mano se ve grande y del mismo tamaño con cualquier FOV.
 - [ ] Las barras de música y sonido cambian el volumen al instante, también con el juego en pausa.
 - [ ] Al recibir un golpe la cámara se ladea un momento; al morir, el mundo sigue y la vista queda algo ladeada.
 - [ ] Dentro del portal del Nether la vista se marea en espiral antes de viajar.
