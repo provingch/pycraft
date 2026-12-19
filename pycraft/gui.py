@@ -371,6 +371,27 @@ class Gui(object):
         color = GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255)
         self.text(self.fit(text, w - 8), x + half, y + (h - 8) / 2, color, 'center')
 
+    def slider(self, x, y, w, h, text, value, hovered=False, enabled=True):
+        """A bar with a handle at ``value``, from 0 to 1, and its text over them."""
+        bar = 'gui/sprites/widget/slider'
+        if self.texture(bar) is None:
+            bar = 'gui/sprites/widget/button_disabled'
+        half = w / 2
+        if self.texture(bar) is not None:
+            self.sprite(bar, x, y, half, h, (0, 0, half, 20))
+            self.sprite(bar, x + half, y, half, h, (200 - half, 0, half, 20))
+        else:
+            self.rect(x, y, w, h, (60, 60, 60, 255))
+            self.frame(x, y, w, h, (0, 0, 0, 255))
+        handle = x + value * (w - 8)
+        name = 'gui/sprites/widget/slider_handle' + ('_highlighted' if hovered and enabled else '')
+        if self.texture(name) is not None:
+            self.sprite(name, handle, y, 8, h, (0, 0, 8, 20))
+        else:
+            self.button(handle, y, 8, h, '', hovered, enabled)
+        color = GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255)
+        self.text(self.fit(text, w - 8), x + half, y + (h - 8) / 2, color, 'center')
+
     def panel(self, x, y, w, h):
         """Plain inventory window used when the JAR is not available."""
         self.rect(x, y, w, h, (198, 198, 198, 255))

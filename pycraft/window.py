@@ -63,8 +63,8 @@ from .fluids import Fluids
 from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
-from .menu import (ConfirmScreen, CreditsScreen, DeathScreen, LoadingScreen, PauseScreen, SignScreen, TitleScreen,
-                   TravelScreen, WorldScreen)
+from .menu import (FOV_NORMAL, FOV_RANGE, ConfirmScreen, CreditsScreen, DeathScreen, LoadingScreen, PauseScreen,
+                   SignScreen, TitleScreen, TravelScreen, WorldScreen)
 from .generator import GENERATOR
 from .nether import GENERATOR as NETHER_GENERATOR
 from . import end, testworld
@@ -99,8 +99,6 @@ DRAW_BEHIND = 1.25 / TICKS_PER_SEC
 # The textures of each material of armor, in the order of their items.
 ARMOR_TEXTURES = ('leather', 'gold', 'chainmail', 'iron', 'diamond')
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
-# Sound volumes, in percent.
-VOLUMES = [100, 75, 50, 25, 0]
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
@@ -670,25 +668,35 @@ class Window(pyglet.window.Window):
     @staticmethod
     def _load_options():
         options = {'render_distance': RENDER_DISTANCES[0], 'sensitivity': 100, 'view_bobbing': True,
-                   'volume': 100, 'music': 100}
+                   'volume': 100, 'music': 100, 'fov': FOV_NORMAL}
         saved = assets.load_config().get('options')
         if isinstance(saved, dict):
             if saved.get('render_distance') in RENDER_DISTANCES:
                 options['render_distance'] = saved['render_distance']
             if saved.get('sensitivity') in SENSITIVITIES:
                 options['sensitivity'] = saved['sensitivity']
-            for name in ('volume', 'music'):
-                if saved.get(name) in VOLUMES:
+            for name, (low, high) in (('volume', (0, 100)), ('music', (0, 100)), ('fov', FOV_RANGE)):
+                if isinstance(saved.get(name), int) and low <= saved[name] <= high:
                     options[name] = saved[name]
             options['view_bobbing'] = bool(saved.get('view_bobbing', True))
         return options
 
-    def _set_option(self, name, value):
+    def set_option(self, name, value, save=True):
+        """Change an option at once; keep it in the config only with ``save``, as when a slider is let go."""
         self.options[name] = value
+        if not save:
+            return
         try:
             assets.save_config(dict(assets.load_config(), options=self.options))
         except OSError as exc:
             print('Could not save the options: %s' % exc, file=sys.stderr)
+
+    def set_volume(self, name, value, save=True):
+        """Change the volume of the sounds or the music, heard at once, even behind a menu."""
+        self.set_option(name, value, save)
+        if self.model is not None:
+            self.background.tick(0.0)
+            self.jukeboxes.tick()
 
     @staticmethod
     def _next(values, current):
@@ -696,19 +704,13 @@ class Window(pyglet.window.Window):
 
     def cycle_render_distance(self):
         # The world is updated on the next game tick.
-        self._set_option('render_distance', self._next(RENDER_DISTANCES, self.render_distance))
+        self.set_option('render_distance', self._next(RENDER_DISTANCES, self.render_distance))
 
     def cycle_sensitivity(self):
-        self._set_option('sensitivity', self._next(SENSITIVITIES, self.options['sensitivity']))
-
-    def cycle_volume(self):
-        self._set_option('volume', self._next(VOLUMES, self.options['volume']))
-
-    def cycle_music(self):
-        self._set_option('music', self._next(VOLUMES, self.options['music']))
+        self.set_option('sensitivity', self._next(SENSITIVITIES, self.options['sensitivity']))
 
     def toggle_view_bobbing(self):
-        self._set_option('view_bobbing', not self.options['view_bobbing'])
+        self.set_option('view_bobbing', not self.options['view_bobbing'])
 
     def toggle_mode(self):
         self.mode = MODE_SURVIVAL if self.is_creative else MODE_CREATIVE
@@ -1803,6 +1805,8 @@ class Window(pyglet.window.Window):
                     self._start_mining(block)
 
     def on_mouse_release(self, x, y, button, modifiers):
+        if self.menu_screen is not None:
+            self.menu_screen.release(*self.gui.to_gui(x, y))
         self.mouse_buttons.discard(button)
         if button == mouse.LEFT:
             self.mining_pos = None
@@ -2703,6 +2707,9 @@ class Window(pyglet.window.Window):
             self._select_slot(self.selected_slot + (1 if scroll_y < 0 else -1))
 
     def on_mouse_drag(self, x, y, dx, dy, buttons, modifiers):
+        if self.menu_screen is not None:
+            self.menu_screen.drag(*self.gui.to_gui(x, y))
+            return
         # Keep looking around while a button is held (mining).
         self.on_mouse_motion(x, y, dx, dy)
 
@@ -3277,6 +3284,7 @@ class Window(pyglet.window.Window):
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
             zoom=1 + self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0),
+            fov=self.options['fov'],
             roll=self._view_roll(),
             warp=self.portals.charge * PORTAL_WARP,
             age=time.perf_counter(),

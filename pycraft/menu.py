@@ -36,6 +36,24 @@ class Button(object):
         self.text, self.action, self.enabled = text, action, enabled
 
 
+class Slider(object):
+    """A bar with a handle that is dragged: ``value`` goes from 0 to 1.
+
+    ``label`` gives its text for a value, and ``change`` is called with each new value, and with
+    ``done`` when the handle is let go.
+    """
+
+    def __init__(self, x, top, w, value, label, change, enabled=True):
+        self.x, self.top, self.w = x, top, w
+        self.value, self.label, self.change, self.enabled = value, label, change, enabled
+
+    def move_to(self, x, done=False):
+        value = min(1.0, max(0.0, (x - self.x - 4) / float(self.w - 8)))
+        if value != self.value or done:
+            self.value = value
+            self.change(value, done)
+
+
 class TextField(object):
     def __init__(self, x, top, w, text='', limit=32):
         self.x, self.top, self.w = x, top, w
@@ -61,6 +79,9 @@ class Screen(object):
         self.gui = window.gui
         self.buttons = []
         self.fields = []
+        self.sliders = []
+        # The slider being dragged.
+        self.dragging = None
 
     def layout(self):
         """Create widgets for the current GUI size."""
@@ -105,6 +126,10 @@ class Screen(object):
         for button in self.buttons:
             gui.button(button.x, gui.height - button.top - BUTTON_HEIGHT, button.w, BUTTON_HEIGHT,
                        button.text, self.contains(button, x, y), button.enabled)
+        for slider in self.sliders:
+            gui.slider(slider.x, gui.height - slider.top - BUTTON_HEIGHT, slider.w, BUTTON_HEIGHT,
+                       slider.label(slider.value), slider.value,
+                       self.dragging is slider or self.contains(slider, x, y), slider.enabled)
 
     def label(self, text, x, top, color=WHITE, align='left'):
         self.gui.text(text, x, self.gui.height - top - 8, color, align)
@@ -119,6 +144,21 @@ class Screen(object):
                 self.window.sounds.play('click')
                 widget.action()
                 return
+        for slider in self.sliders:
+            if slider.enabled and self.contains(slider, x, y):
+                self.window.sounds.play('click')
+                self.dragging = slider
+                slider.move_to(x)
+                return
+
+    def drag(self, x, y):
+        if self.dragging is not None:
+            self.dragging.move_to(x)
+
+    def release(self, x, y):
+        if self.dragging is not None:
+            self.dragging.move_to(x, done=True)
+            self.dragging = None
 
     def type(self, text):
         for field in self.fields:
@@ -378,6 +418,16 @@ class CreateWorldScreen(Screen):
         self.window.open_screen(WorldScreen(self.window))
 
 
+# The field of view, in degrees: the least, the most and the usual one.
+FOV_RANGE = (30, 110)
+FOV_NORMAL = 70
+
+
+def fov_name(degrees):
+    """Return how the field of view is shown, as Minecraft does at both ends."""
+    return 'Normal' if degrees == FOV_NORMAL else 'Quake Pro' if degrees == FOV_RANGE[1] else str(degrees)
+
+
 class OptionsScreen(Screen):
     title = 'Options'
 
@@ -388,22 +438,33 @@ class OptionsScreen(Screen):
     def layout(self):
         w = self.window
         left, top = self.center(308), int(self.gui.height) // 6 + 24
+        works = w.sounds.works
+
+        def loudness(name):
+            def label(value):
+                percent = int(round(value * 100))
+                return '%s: %s' % (name.title(), 'No device' if not works else '%d%%' % percent if percent else 'OFF')
+            return label
+
+        def volume(name):
+            return lambda value, done: w.set_volume(name, int(round(value * 100)), save=done)
+
+        low, high = FOV_RANGE
+        self.sliders = [
+            Slider(left, top, 150, w.options['music'] / 100.0, loudness('music'), volume('music'), works),
+            Slider(left + 158, top, 150, w.options['volume'] / 100.0, loudness('sound'), volume('volume'), works),
+            Slider(left, top + 24, 150, (w.options['fov'] - low) / float(high - low),
+                   lambda value: 'FOV: %s' % fov_name(int(round(low + value * (high - low)))),
+                   lambda value, done: w.set_option('fov', int(round(low + value * (high - low))), save=done)),
+        ]
         self.buttons = [
-            Button(left, top, 150, 'Render Distance: %d' % w.render_distance,
-                   lambda: self.change(w.cycle_render_distance)),
-            Button(left + 158, top, 150, 'Sensitivity: %d%%' % w.options['sensitivity'],
+            Button(left + 158, top + 24, 150, 'Sensitivity: %d%%' % w.options['sensitivity'],
                    lambda: self.change(w.cycle_sensitivity)),
-            Button(left, top + 24, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
+            Button(left, top + 48, 150, 'Render Distance: %d' % w.render_distance,
+                   lambda: self.change(w.cycle_render_distance)),
+            Button(left + 158, top + 48, 150, 'View Bobbing: %s' % ('ON' if w.options['view_bobbing'] else 'OFF'),
                    lambda: self.change(w.toggle_view_bobbing)),
-            Button(left + 158, top + 24, 150,
-                   'Sound: %s' % ('No device' if not w.sounds.works else
-                                  '%d%%' % w.options['volume'] if w.options['volume'] else 'OFF'),
-                   lambda: self.change(w.cycle_volume), enabled=w.sounds.works),
-            Button(left, top + 48, 150,
-                   'Music: %s' % ('No device' if not w.sounds.works else
-                                  '%d%%' % w.options['music'] if w.options['music'] else 'OFF'),
-                   lambda: self.change(w.cycle_music), enabled=w.sounds.works),
-            Button(left + 158, top + 48, 150, 'Credits', lambda: w.open_screen(CreditsScreen(w, self))),
+            Button(left, top + 72, 150, 'Credits', lambda: w.open_screen(CreditsScreen(w, self))),
             Button(self.center(), top + 120, 200, 'Done', self.back),
         ]
 
