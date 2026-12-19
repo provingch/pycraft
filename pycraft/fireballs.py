@@ -80,7 +80,8 @@ class Fireballs(object):
         if what == 'body':
             damage = RETURNED_DAMAGE if ball['returned'] else BIG_DAMAGE if ball['big'] else SMALL_DAMAGE
             if target is None:
-                game.damage_player(damage, source=behind, cause='fire' if not ball['big'] else 'projectile')
+                game.damage_player(damage, source=behind, cause='fire' if not ball['big'] else 'projectile',
+                                   attacker=True)
                 if not ball['big']:
                     game.burn(BURN_SECONDS)
             else:

@@ -239,6 +239,7 @@ class Window(pyglet.window.Window):
         self.attack_cooldown = 0.0
         self.regen_timer = 0.0
         self.starve_timer = 0.0
+        self.peace_timer = 0.0
         self._reset_dimension()
         # The state of the dimensions where the player is not.
         self.elsewhere = {}
@@ -1049,13 +1050,21 @@ class Window(pyglet.window.Window):
                 self.exhaust('hunger_effect', dt * self.effects['hunger'][0])
             if self.hunger > 0:
                 self.starve_timer = 0.0
+            difficulty = self.options['difficulty']
+            if difficulty == options.PEACEFUL:
+                # Health and hunger come back by themselves.
+                self.peace_timer += dt
+                if self.peace_timer >= 1.0:
+                    self.peace_timer = 0.0
+                    self.health = min(self.max_health, self.health + 1)
+                    self.hunger = min(self.max_hunger, self.hunger + 1)
             if self.hunger <= 0:
-                # Starve slowly and stop at half a heart, as on normal difficulty.
+                # Starve slowly, down to five hearts when easy, half a heart when normal, or to death when hard.
                 self.regen_timer = 0.0
                 self.starve_timer += dt
                 if self.starve_timer >= 4.0:
                     self.starve_timer = 0.0
-                    if self.health > 1:
+                    if self.health > {options.EASY: 10, options.NORMAL: 1}.get(difficulty, 0):
                         self.damage_player(1, ignore_cooldown=True, armor=False, cause='hunger')
             elif self.hunger >= 18 and 0 < self.health < self.max_health:
                 self.regen_timer += dt
@@ -1416,13 +1425,18 @@ class Window(pyglet.window.Window):
                 self.armor[slot] = None
                 self.sounds.play('break_tool')
 
-    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True, cause=None, push=True):
+    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True, cause=None, push=True,
+                      attacker=False):
         """Hurt the player, pushing them away from ``source`` if given, unless not to ``push``.
 
         Armor doesn't help with falls, hunger or drowning, but its enchantments
         do, except with hunger. ``cause`` is the kind of damage, for the ones
-        that only stop some.
+        that only stop some. The difficulty changes the damage of an ``attacker``.
         """
+        if attacker and amount > 0:
+            difficulty = self.options['difficulty']
+            amount = (0 if difficulty == options.PEACEFUL else min(amount, amount / 2.0 + 1) if difficulty == options.EASY
+                      else amount * 1.5 if difficulty == options.HARD else amount)
         if self.is_creative or amount <= 0 or not self.alive:
             return
         if cause == 'fire' and potions.level(self.effects, 'fire_resistance'):

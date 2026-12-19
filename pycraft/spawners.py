@@ -3,7 +3,7 @@
 import math
 import random
 
-from . import blocks
+from . import blocks, options
 from .mobs import KINDS
 from .structures import SPAWNER_KINDS
 from .utils import normalize
@@ -32,7 +32,7 @@ class Spawners(object):
             near = [cell for cell in self.game.model.world.find(blocks.MOB_SPAWNER, self.game.position, 1)
                     if math.dist(cell, self.game.position) < DISTANCE]
             self.waiting = {cell: self.waiting.get(cell, 1.5) for cell in near}
-        if not self.game.is_survival or not self.game.alive:
+        if not self.game.is_survival or not self.game.alive or self.game.options['difficulty'] == options.PEACEFUL:
             return
         for cell in self.waiting:
             self.waiting[cell] -= dt

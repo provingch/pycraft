@@ -3,7 +3,7 @@
 import math
 import random
 
-from . import blocks, items, physics, potions, shapes, sky, structures, terrain
+from . import blocks, items, options, physics, potions, shapes, sky, structures, terrain
 from .arrows import ARROW_GRAVITY, SKELETON_SPEED
 from .throwables import GRAVITY as THROW_GRAVITY, SPEED as THROW_SPEED
 from .fire import BURNING, HEAT
@@ -433,6 +433,10 @@ class Mobs(object):
     def tick(self, dt):
         if not self.game.is_survival:
             self.remove_monsters()
+        elif self.game.options['difficulty'] == options.PEACEFUL:
+            # No monsters, but the dragon of the End.
+            self.all = [mob for mob in self.all if mob['kind'] == 'ender_dragon' or not KINDS[mob['kind']].hostile
+                        or not KINDS[mob['kind']].despawns]
         else:
             dimension = self.game.model.dimension
             self.spawn_timer += dt
@@ -768,7 +772,7 @@ class Mobs(object):
         (a0, a1), (b0, b1) = self._dragon_box(mob, 0.5), game.body()
         if all(a0[i] < b1[i] and a1[i] > b0[i] for i in range(3)):
             mob['bump'] = 1.0
-            game.damage_player(KINDS['ender_dragon'].damage, source=mob['pos'])
+            game.damage_player(KINDS['ender_dragon'].damage, source=mob['pos'], attacker=True)
             game.dy = max(game.dy, 9.0)
             if mob['phase'] == 'charge':
                 self._dragon_leaves(mob)
@@ -934,7 +938,7 @@ class Mobs(object):
         (low, high), (feet, head) = self.body(mob), self.game.body()
         if all(high[a] + 0.15 > feet[a] and low[a] - 0.15 < head[a] for a in range(3)):
             mob['attack_cooldown'] = 0.8
-            self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
+            self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'], attacker=True)
             self.defend(mob)
 
     def _prick(self, mob):
@@ -1056,7 +1060,7 @@ class Mobs(object):
                 and mob['attack_cooldown'] <= 0:
             mob['attack_cooldown'] = 1.0
             mob['bite'] = 0.3
-            self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
+            self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'], attacker=True)
             if mob['kind'] == 'cave_spider' and self.game.is_survival and self.game.alive:
                 potions.give(self.game.effects, 'poison', 1, POISON_BITE)
             self.defend(mob)

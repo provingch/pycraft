@@ -559,6 +559,7 @@ class OptionsScreen(OptionListScreen):
         low, high = options.FOV_RANGE
         return [
             self.slider('fov', low, high, lambda v: 'FOV: %s' % fov_name(v)),
+            self.choice('Difficulty', 'difficulty', options.DIFFICULTIES),
             self.screen('Music & Sounds...', SoundsScreen),
             self.screen('Video Settings...', VideoScreen),
             self.screen('Controls...', ControlsScreen),
