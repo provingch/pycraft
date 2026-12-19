@@ -83,6 +83,8 @@ def apply_liquid_view(lava, daylight):
 
 # Height of the view in degrees.
 FIELD_OF_VIEW = 70.0
+# Degrees a second that the swirl of a portal turns, over 20.
+WARP_SPEED = 7.0
 
 
 def far_plane(pad):
@@ -126,18 +128,38 @@ def apply_view_bob(amount, phase):
     glRotatef(abs(math.cos(phase - 0.2)) * 0.5 * amount, 1, 0, 0)
 
 
+def apply_warp(strength, age):
+    """Make the view swirl, as in a portal: it stretches along an axis that turns around."""
+    if strength <= 0:
+        return
+    squeeze = 5.0 / (strength * strength + 5.0) - strength * 0.04
+    axis = (0.0, math.sqrt(0.5), math.sqrt(0.5))
+    turn = age * 20 * WARP_SPEED
+    glRotatef(turn, *axis)
+    glScalef(1.0 / (squeeze * squeeze), 1.0, 1.0)
+    glRotatef(-turn, *axis)
+
+
+def apply_hurt(roll):
+    """Tilt the view ``roll`` degrees to the right, or to the left if less than 0."""
+    if roll:
+        glRotatef(-roll, 0, 0, 1)
+
+
 def set_3d(width, height, rotation, position, pad,
-           bob_amount=0.0, bob_phase=0.0, zoom=1.0):
+           bob_amount=0.0, bob_phase=0.0, zoom=1.0, fov=FIELD_OF_VIEW, roll=0.0, warp=0.0, age=0.0):
     """Configure OpenGL for 3D drawing."""
     glEnable(GL_DEPTH_TEST)
     viewport = get_viewport_size()
     glViewport(0, 0, max(1, viewport[0]), max(1, viewport[1]))
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    gluPerspective(FIELD_OF_VIEW * zoom, width / float(height), 0.1, far_plane(pad))
+    gluPerspective(min(170.0, fov * zoom), width / float(height), 0.1, far_plane(pad))
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
     # Before the camera transform, so the view sways around the player's head.
+    apply_warp(warp, age)
+    apply_hurt(roll)
     apply_view_bob(bob_amount, bob_phase)
 
     x, y = rotation

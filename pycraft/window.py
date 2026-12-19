@@ -88,6 +88,10 @@ from .utils import normalize, sectorize, xrange
 THIRD_PERSON_DISTANCE = 4.0
 # How far the head turns from the body before the body follows it, in degrees.
 BODY_TWIST = 50
+# A hit tilts the view this many degrees, and it comes back in these seconds, as in Minecraft.
+HURT_ROLL, HURT_SECONDS = 14.0, 0.5
+# How much the view swirls in a portal about to take the player.
+PORTAL_WARP = 0.8
 # Moving further than this in one tick is a jump, such as through a portal: it isn't drawn on the way.
 TELEPORT = 4.0
 # How long ago the player is drawn, to always have a tick before and after: a bit more than one tick.
@@ -213,6 +217,8 @@ class Window(pyglet.window.Window):
         self.on_ground = False
         # How far the eyes still are below their place after climbing a step.
         self.step_offset = 0.0
+        # How long the view still tilts from a hit, to which side, and for how long the player has been dead.
+        self.hurt_time, self.hurt_side, self.dead_for = 0.0, 1.0, 0.0
         # Where the player was after the last few ticks, and when: to draw between them. And the mobs
         # before the last tick, by their id.
         self.track = []
@@ -932,6 +938,8 @@ class Window(pyglet.window.Window):
 
         m = 8
         dt = min(dt, 0.2)
+        self.hurt_time = max(0.0, self.hurt_time - dt)
+        self.dead_for = 0.0 if self.alive else self.dead_for + dt
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
         self._tick_sleep(dt)
         self.message_timer = max(0.0, self.message_timer - dt)
@@ -1389,6 +1397,13 @@ class Window(pyglet.window.Window):
             damage, self.armor_left = divmod(damage * (25 - defense) * (25 - magic) + self.armor_left, 625)
         self.health = max(0, self.health - damage)
         self.hurt_cooldown = 0.5
+        # The view tilts away from the hit: to the right, unless it came from the right.
+        self.hurt_time, self.hurt_side = HURT_SECONDS, 1.0
+        if source is not None:
+            angle = math.radians(self.rotation[0])
+            dx, dz = source[0] - self.position[0], source[2] - self.position[2]
+            if dx * math.cos(angle) + dz * math.sin(angle) > 0.1:
+                self.hurt_side = -1.0
         if armor:
             # What armor can't stop doesn't tire either.
             self.exhaust('hurt')
@@ -1441,6 +1456,7 @@ class Window(pyglet.window.Window):
         self._respawn()
 
     def _respawn(self):
+        self.hurt_time = self.dead_for = 0.0
         self.health = self.max_health
         self.hunger = self.max_hunger
         self.saturation, self.exhaustion = START_SATURATION, 0.0
@@ -3238,6 +3254,15 @@ class Window(pyglet.window.Window):
         hand = None if held is None else lambda: entities.draw_held(self.gui, held, light)
         models.draw(self.gui, me, light, hand)
 
+    def _view_roll(self):
+        """Return how far the view tilts, in degrees: for a moment after a hit, and a little once dead."""
+        if not self.alive:
+            # As Minecraft, over the 20 ticks a body takes to fall.
+            return -(40 - 8000 / (min(20.0, self.dead_for * 20) + 200))
+        if self.hurt_time <= 0:
+            return 0.0
+        return math.sin((self.hurt_time / HURT_SECONDS) ** 4 * math.pi) * HURT_ROLL * self.hurt_side
+
     def _draw_game(self):
         if self.moving_tiles is not None:
             self.moving_tiles.update(time.time())
@@ -3252,6 +3277,9 @@ class Window(pyglet.window.Window):
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
             zoom=1 + self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0),
+            roll=self._view_roll(),
+            warp=self.portals.charge * PORTAL_WARP,
+            age=time.perf_counter(),
         )
         daylight = self.daylight
         liquid = self.fluids.depth(self.eye_position)[0]
