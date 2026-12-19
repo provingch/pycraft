@@ -584,6 +584,10 @@ def _draw_arm(gui, light, place, lift, hold=None):
     glPopMatrix()
 
 
+# The hand is seen through this field of view, whatever the one of the world.
+HAND_FOV = 70.0
+
+
 def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0):
     """Draw the held item, or the arm, in front of the camera.
 
@@ -592,37 +596,45 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull
     """
     # The hand must never be cut by nearby blocks.
     glClear(GL_DEPTH_BUFFER_BIT)
+    width, height = renderer.get_viewport_size()
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluPerspective(HAND_FOV, max(1, width) / float(max(1, height)), 0.05, 10.0)
+    glMatrixMode(GL_MODELVIEW)
     punch = math.sin(swing * math.pi)
+    # The punch goes forward and to the middle, and comes back with a turn.
+    reach = math.sin(math.sqrt(swing) * math.pi)
     glPushMatrix()
     glLoadIdentity()
     renderer.apply_view_bob(bob_amount, bob_phase)
-    glTranslatef(-punch * 0.25, punch * 0.1, -punch * 0.2)
+    glTranslatef(-reach * 0.4, math.sin(math.sqrt(swing) * math.pi * 2) * 0.2, -punch * 0.2)
     if eating is not None:
         near = min(1.0, eating * 6)
-        glTranslatef(-0.42 * near, (-0.02 + 0.04 * abs(math.sin(eating * 14))) * near, 0.12 * near)
+        glTranslatef(-0.5 * near, (0.06 + 0.05 * abs(math.sin(eating * 14))) * near, 0.1 * near)
     if stack is None:
-        _draw_arm(gui, light, (0.62, -0.62, -0.75), -60 - punch * 25)
+        _draw_arm(gui, light, (0.56, -0.56, -0.72), -50 - punch * 30)
     elif is_flat(stack):
-        # A bow comes to the middle, shaking when it is fully drawn.
+        # Seen from behind and a little from the side: the handle down to the right, the tip up to the left.
+        # A bow comes to the middle as it is drawn, its arrow to the cross, shaking when fully drawn.
         shake = math.sin(time.time() * 45) * 0.004 if pull >= 1 else 0.0
         raised = min(1.0, pull * 4)
-        # The hand that holds it, under it.
-        _draw_arm(gui, light, (0.64 - 0.2 * raised, -0.68 + 0.08 * raised, -0.8 + 0.12 * pull), -60 - punch * 40)
-        glTranslatef(0.52 - 0.2 * raised, -0.3 + 0.08 * raised + shake, -0.85 + 0.12 * pull)
-        glRotatef(-punch * 50, 1, 0, 0)
-        glRotatef(-70 - 12 * raised, 0, 1, 0)
-        # The arrow in the picture goes up and to the left: turn it forward.
-        glRotatef(30 * raised, 0, 0, 1)
-        glRotatef(15, 0, 0, 1)
-        glScalef(0.48, 0.48, 0.48)
+        glTranslatef(0.44 - 0.3 * raised, -0.42 + 0.17 * raised + shake, -0.75 + 0.1 * pull)
+        glRotatef(-punch * 40, 1, 0, 0)
+        glRotatef(-reach * 20, 0, 1, 0)
+        glRotatef(130 + 50 * raised, 0, 1, 0)
+        glRotatef(-20 + 25 * raised, 0, 0, 1)
+        glScalef(0.7 - 0.1 * raised, 0.7 - 0.1 * raised, 0.7 - 0.1 * raised)
+        glTranslatef(0, 0.2, 0)
         draw_stack(gui, stack, light, pull)
     else:
-        # The block sits on the fist, which holds it from below, and moves with it.
-        def hold():
-            glTranslatef(-0.05, 0.1, -0.12)
-            glRotatef(45, 0, 1, 0)
-            glScalef(0.24, 0.24, 0.24)
-            draw_stack(gui, stack, light)
-
-        _draw_arm(gui, light, (0.62, -0.66, -0.8), -60 - punch * 40, hold)
+        glTranslatef(0.42, -0.36, -0.78)
+        glRotatef(-punch * 40, 1, 0, 0)
+        glRotatef(-reach * 20, 0, 1, 0)
+        glRotatef(45, 0, 1, 0)
+        glScalef(0.38, 0.38, 0.38)
+        draw_stack(gui, stack, light)
     glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
