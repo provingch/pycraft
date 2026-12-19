@@ -90,6 +90,8 @@ THIRD_PERSON_DISTANCE = 4.0
 BODY_TWIST = 50
 # Moving further than this in one tick is a jump, such as through a portal: it isn't drawn on the way.
 TELEPORT = 4.0
+# How long ago the player is drawn, to always have a tick before and after: a bit more than one tick.
+DRAW_BEHIND = 1.25 / TICKS_PER_SEC
 # The textures of each material of armor, in the order of their items.
 ARMOR_TEXTURES = ('leather', 'gold', 'chainmail', 'iron', 'diamond')
 SENSITIVITIES = [100, 125, 150, 200, 50, 75]
@@ -211,8 +213,10 @@ class Window(pyglet.window.Window):
         self.on_ground = False
         # How far the eyes still are below their place after climbing a step.
         self.step_offset = 0.0
-        # Where the player was before the last tick, and when it was: to draw between them.
-        self.tick_from, self.tick_time = None, 0.0
+        # Where the player was after the last few ticks, and when: to draw between them. And the mobs
+        # before the last tick, by their id.
+        self.track = []
+        self.mobs_were = {}
         self.sector = None
         # Render distance the fog is set for.
         self.fog_distance = None
@@ -891,7 +895,16 @@ class Window(pyglet.window.Window):
     # ------------------------------------------------------------------
 
     def update(self, dt):
-        """Game loop tick."""
+        """Game loop tick, keeping where the player ends up and when, to draw them."""
+        now = time.perf_counter()
+        playing = self.model is not None and self.menu_screen is None
+        if playing:
+            self.mobs_were = {id(mob): tuple(mob['pos']) for mob in self.mobs.all + self.mobs.dying}
+        self._tick(dt)
+        if playing:
+            self.track = (self.track + [(now, tuple(self.position))])[-4:]
+
+    def _tick(self, dt):
         if self.menu_screen is not None:
             if isinstance(self.menu_screen, LoadingScreen):
                 if self.menu_screen.drawn:
@@ -912,7 +925,6 @@ class Window(pyglet.window.Window):
         self.model.update_meshes()
         self.sector = sector
 
-        self.tick_from, self.tick_time = self.position, time.perf_counter()
         m = 8
         dt = min(dt, 0.2)
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
@@ -1120,16 +1132,23 @@ class Window(pyglet.window.Window):
 
     @property
     def drawn_position(self):
-        """Where the player is drawn: between the last two ticks, by the time since the last one.
+        """Where the player is drawn: where they were a tick ago, between the two ticks around then.
 
-        The world moves in ticks, and the screen is drawn whenever it can, so without this the view
-        would stand still some frames and jump others.
+        The world moves in ticks that don't come at even times, and the screen is drawn whenever it
+        can, so drawing where the player is now would stand still some frames and jump others.
         """
-        start, end = self.tick_from, self.position
-        if start is None or sum((a - b) ** 2 for a, b in zip(start, end)) > TELEPORT ** 2:
-            return end
-        along = min(1.0, max(0.0, (time.perf_counter() - self.tick_time) * TICKS_PER_SEC))
-        return tuple(a + (b - a) * along for a, b in zip(start, end))
+        track = self.track
+        if not track or track[-1][1] != self.position:
+            return self.position
+        when = time.perf_counter() - DRAW_BEHIND
+        for (start, before), (end, after) in zip(reversed(track[:-1]), reversed(track)):
+            if sum((a - b) ** 2 for a, b in zip(before, after)) > TELEPORT ** 2:
+                # A jump since then, such as through a portal: seen at once.
+                return self.position
+            if start <= when:
+                along = min(1.0, (when - start) / max(1e-6, end - start))
+                return tuple(a + (b - a) * along for a, b in zip(before, after))
+        return track[0][1]
 
     @property
     def drawn_eye(self):
@@ -3106,9 +3125,22 @@ class Window(pyglet.window.Window):
     def is_night(self):
         return sky.daylight(self.time_of_day) < 0.3
 
+    def _drawn_mob(self, mob, along):
+        """Return a mob as drawn: between where it was before the last tick and where it is, as the player."""
+        was = self.mobs_were.get(id(mob))
+        if was is None or sum((a - b) ** 2 for a, b in zip(was, mob['pos'])) > TELEPORT ** 2:
+            return mob
+        return dict(mob, pos=tuple(a + (b - a) * along for a, b in zip(was, mob['pos'])))
+
     def _draw_mobs(self):
         ahead = self.get_sight_vector()
+        along = 1.0
+        if len(self.track) >= 2:
+            (start, _), (end, _) = self.track[-2:]
+            # One tick behind, which is as far as what is kept of them reaches.
+            along = min(1.0, max(0.0, (time.perf_counter() - end) / max(1e-6, end - start)))
         for mob in self.mobs.all + self.mobs.dying:
+            mob = self._drawn_mob(mob, along)
             x, y, z = mob['pos']
             offset = [a - b for a, b in zip(mob['pos'], self.eye_position)]
             # Skip the ones behind the camera or lost in the fog. The giants of the End are seen from afar.
