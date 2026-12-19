@@ -482,7 +482,7 @@ class Mobs(object):
                 mob['age'] = mob.get('age', random.uniform(0, 9)) + dt
                 if mob.get('effects'):
                     self._tick_effects(mob, kind, dt)
-                if self._burn(mob, kind, dt):
+                if self._burn(mob, kind, dt) or self._prick(mob):
                     continue
                 self._look(mob, kind, dt)
                 mob['talk'] = mob.get('talk', random.uniform(1, TALK_SECONDS[1])) - dt
@@ -936,6 +936,13 @@ class Mobs(object):
             mob['attack_cooldown'] = 0.8
             self.game.damage_player(potions.hit(mob.get('effects'), kind.damage), source=mob['pos'])
             self.defend(mob)
+
+    def _prick(self, mob):
+        """Hurt a mob against a cactus, as often as a hit can. Return whether it died."""
+        if mob.get('hurt', 0.0) > 0 or self.game.fire.cactus(*self.body(mob)) is None:
+            return False
+        self.hurt(mob, 1, mob['pos'], push=0.0)
+        return mob['health'] <= 0
 
     def burn(self, mob, seconds):
         """Set a mob on fire."""

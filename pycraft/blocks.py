@@ -212,7 +212,8 @@ _def(REDSTONE_ORE, "Redstone Ore", ((0, 3), (0, 3), (0, 3)), hardness=3.0, drop=
 _def(GLASS, "Glass", ((1, 2), (1, 2), (1, 2)), transparent=True, hardness=0.3, drop=None)
 _def(OBSIDIAN, "Obsidian", ((3, 2), (3, 2), (3, 2)), hardness=50.0)
 _def(SNOW_BLOCK, "Snow", ((3, 3), (3, 3), (3, 3)), hardness=0.2)
-_def(CACTUS, "Cactus", ((4, 3), (4, 3), (4, 2)), transparent=True, hardness=0.4)
+_def(CACTUS, "Cactus", ((4, 3), (4, 3), (4, 2)), transparent=True, hardness=0.4,
+     shape="cactus")
 _def(CLAY, "Clay", ((5, 2), (5, 2), (5, 2)), hardness=0.6)
 _def(ICE, "Ice", ((5, 3), (5, 3), (5, 3)), transparent=True, hardness=0.5, drop=None)
 _def(SANDSTONE, "Sandstone", ((6, 2), (7, 2), (6, 3)), hardness=0.8)

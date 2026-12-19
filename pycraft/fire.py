@@ -201,6 +201,15 @@ class Fire(object):
         ranges = [range(int(math.floor(a + 0.501)), int(math.floor(b + 0.499)) + 1) for a, b in zip(low, high)]
         return {world.get((x, y, z)) for x in ranges[0] for y in ranges[1] for z in ranges[2]} & _FELT
 
+    def cactus(self, low, high):
+        """Return a cactus a body is in, or against, or None."""
+        world = self.game.model.world
+        ranges = [range(int(math.floor(a + 0.501)), int(math.floor(b + 0.499)) + 1) for a, b in zip(low, high)]
+        for cell in ((x, y, z) for x in ranges[0] for y in ranges[1] for z in ranges[2]):
+            if world.get(cell) == blocks.CACTUS:
+                return cell
+        return None
+
     def burns(self, position):
         """Return whether things at a point burn."""
         return self.game.model.world.get(normalize(position)) in HEAT

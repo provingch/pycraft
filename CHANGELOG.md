@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The field of view can be chosen in the options, from 30 to 110 degrees.
 - A hit tilts the view for a moment, and a dead player sees the world a little on its side.
 - Standing in a portal of the Nether makes the view swirl.
+- A cactus pricks the player and the mobs who touch it.
 
 ### Changed
 - The volumes of the music and the sounds are sliders, heard at once, also behind the pause menu.
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - The arms and legs of the armor swing with the ones of the player.
+- The cactus has its shape: its sides stand a pixel in, so that it no longer looks see-through at the edges.
 
 ## [1.0.0] - 2026-12-18
 

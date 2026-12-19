@@ -1035,6 +1035,9 @@ class Window(pyglet.window.Window):
             else:
                 self.regen_timer = 0.0
             self._tick_burning(dt)
+            cactus = self.fire.cactus(*self.body())
+            if cactus is not None:
+                self.damage_player(1, source=cactus, cause='cactus', push=False)
         self.portals.tick(dt)
 
     def _update_sprint(self):
@@ -1376,8 +1379,8 @@ class Window(pyglet.window.Window):
                 self.armor[slot] = None
                 self.sounds.play('break_tool')
 
-    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True, cause=None):
-        """Hurt the player, pushing them away from ``source`` if given.
+    def damage_player(self, amount, ignore_cooldown=False, source=None, armor=True, cause=None, push=True):
+        """Hurt the player, pushing them away from ``source`` if given, unless not to ``push``.
 
         Armor doesn't help with falls, hunger or drowning, but its enchantments
         do, except with hunger. ``cause`` is the kind of damage, for the ones
@@ -1410,7 +1413,7 @@ class Window(pyglet.window.Window):
             # What armor can't stop doesn't tire either.
             self.exhaust('hurt')
         self.sounds.play('hurt')
-        if source is not None and not self.flying:
+        if source is not None and push and not self.flying:
             dx, dz = self.position[0] - source[0], self.position[2] - source[2]
             away = max(0.1, math.hypot(dx, dz))
             self.velocity[0] += dx / away * 5.0

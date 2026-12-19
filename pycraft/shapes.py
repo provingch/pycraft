@@ -486,6 +486,10 @@ def faces(block_id, meta=0, links=0):
             eye = slot('end_portal_frame_eye')
             result += _box_faces(_px(4, 13, 4, 12, 16, 12), (eye, eye, eye), (1,))
         return [face.rotated(meta & 3) for face in result]
+    if shape == 'cactus':
+        # The sides stand a pixel in, on the full top and bottom, as in Minecraft.
+        return (_box_faces(FULL, spec, (2, 3, 4, 5)) + _box_faces(_px(1, 0, 0, 15, 16, 16), spec, (0, 1, 4, 5))
+                + _box_faces(_px(0, 0, 1, 16, 16, 15), spec, (0, 1, 2, 3)))
     if shape == 'cake':
         result = _box_faces(parts(block_id, meta, links)[0], spec)
         if meta:
@@ -639,6 +643,9 @@ def collision(block_id, meta=0, links=0):
             rotate(_px(6, 0, 0, 10, 24, 6), turn) for turn in _linked(links)])
     if shape == 'gate':
         return () if meta & OPEN else (rotate(_px(0, 0, 6, 16, 24, 10), meta),)
+    if shape == 'cactus':
+        # A little smaller than its cell, so that whoever stands against it is pricked.
+        return (_px(1, 0, 1, 15, 15, 15),)
     if block_id == blocks.SOUL_SAND:
         # Feet sink a little.
         return (_px(0, 0, 0, 16, 14, 16),)
@@ -662,6 +669,8 @@ def selection(block_id, meta=0, links=0):
         return 0.15, 0.0, 0.15, 0.85, 0.8, 0.85
     if shape == 'gate':
         return rotate(_px(0, 0, 6, 16, 16, 10), meta)
+    if shape == 'cactus':
+        return _px(1, 0, 1, 15, 16, 15)
     if shape == 'wire':
         return _px(0, 0, 0, 16, 1, 16)
     if shape == 'vine':
@@ -805,6 +814,6 @@ def item_faces(block_id):
         return tuple(result)
     if shape == 'button':
         return tuple(_box_faces(_px(5, 6, 6, 11, 10, 10), blocks.BLOCKS[block_id]['tex_spec']))
-    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater', 'table', 'piston'):
+    if shape in ('slab', 'stairs', 'gate', 'trapdoor', 'chest', 'plate', 'repeater', 'table', 'piston', 'cactus'):
         return tuple(faces(block_id))
     return None
