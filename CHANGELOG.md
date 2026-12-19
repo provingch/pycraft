@@ -7,7 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- A screen of controls, in the options, to give each action another key or mouse button.
+- The options are in pages, as in Minecraft: Music & Sounds, Video Settings, Controls and Accessibility.
+- The difficulty: Peaceful, Easy, Normal or Hard.
+- A volume for each kind of sound, how often the music plays, and subtitles of what is heard.
+- Sounds of the caves, heard in the dark now and then.
+- Fast or fancy graphics, the most frames a second, VSync, the size of the interface, brightness, fewer particles, and how strong the distortion, the change of the field of view and the tilt when hurt are.
+- Inverted mouse, the speed of the wheel, auto-jump, sneaking and sprinting held or toggled, no lightning flashes, and the speed of the panorama.
+- A screen of key binds, in the controls, to give each action another key or mouse button.
 - The field of view can be chosen in the options, from 30 to 110 degrees.
 - The logo is made of blocks of cobblestone that stand out of the screen.
 - A hit tilts the view for a moment, and a dead player sees the world a little on its side.

@@ -9,7 +9,11 @@ Arrancar con `.venv/bin/python main.py`.
 ## 1. Menús y mundos
 
 - [ ] El título muestra el panorama y el logo; las opciones cambian distancia, sensibilidad y FOV.
-- [ ] La sensibilidad es una barra; en Controles se puede asignar otra tecla o botón a cada acción, y Reset Keys vuelve a las de siempre.
+- [ ] La sensibilidad es una barra; en Controles → Key Binds se puede asignar otra tecla o botón a cada acción, y Reset Keys vuelve a las de siempre.
+- [ ] En Pacífico no hay monstruos y la vida vuelve sola; en Difícil los golpes duelen más y el hambre puede matar.
+- [ ] Cada volumen de Música y sonidos se oye al momento; con subtítulos se lee lo que suena y de qué lado.
+- [ ] Gráficos rápidos dibujan las hojas opacas; el brillo, las partículas, la escala de la interfaz y los FPS máximos se notan al cambiarlos.
+- [ ] Invertir el ratón, el salto automático y agacharse o correr en modo alternar funcionan.
 - [ ] Lo que se tiene en la mano se ve grande y del mismo tamaño con cualquier FOV.
 - [ ] Las barras de música y sonido cambian el volumen al instante, también con el juego en pausa.
 - [ ] Al recibir un golpe la cámara se ladea un momento; al morir, el mundo sigue y la vista queda algo ladeada.
