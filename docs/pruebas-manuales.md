@@ -13,6 +13,8 @@ Arrancar con `.venv/bin/python main.py`.
 - [ ] En Pacífico no hay monstruos y la vida vuelve sola; en Difícil los golpes duelen más y el hambre puede matar.
 - [ ] Cada volumen de Música y sonidos se oye al momento; con subtítulos se lee lo que suena y de qué lado.
 - [ ] Gráficos rápidos dibujan las hojas opacas; el brillo, las partículas, la escala de la interfaz y los FPS máximos se notan al cambiarlos.
+- [ ] Con el inventario abierto, un botón del mouse asignado a inventario, tirar o una casilla hace eso, y una tecla asignada a atacar hace clic en la casilla.
+- [ ] Con `discord_client_id` en la config y Discord abierto, el perfil muestra el modo, el mundo, la dimensión y si está en pausa.
 - [ ] Invertir el ratón, el salto automático y agacharse o correr en modo alternar funcionan.
 - [ ] Lo que se tiene en la mano se ve grande y del mismo tamaño con cualquier FOV.
 - [ ] Las barras de música y sonido cambian el volumen al instante, también con el juego en pausa.

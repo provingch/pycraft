@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Discord shows what is being played, with the ID of a Discord application in the config.
+- Mouse buttons given to the inventory, to throwing or to a hotbar slot work with the inventory open, and keys given to attacking or using click its slots.
 - The options are in pages, as in Minecraft: Music & Sounds, Video Settings, Controls and Accessibility.
 - The difficulty: Peaceful, Easy, Normal or Hard.
 - A volume for each kind of sound, how often the music plays, and subtitles of what is heard.
