@@ -564,7 +564,8 @@ class OptionsScreen(OptionListScreen):
             self.screen('Video Settings...', VideoScreen),
             self.screen('Controls...', ControlsScreen),
             self.screen('Accessibility...', AccessibilityScreen),
-            self.wide(self.screen('Credits', CreditsScreen)),
+            self.toggle('Discord Status', 'discord'),
+            self.screen('Credits', CreditsScreen),
         ]
 
 

@@ -77,6 +77,8 @@ OPTIONS = {
     'auto_jump': (False, Flag()),
     'hide_lightning': (False, Flag()),
     'panorama_speed': _percent(100, 0, 200),
+    # Show on Discord what is being played.
+    'discord': (True, Flag()),
 }
 OPTIONS.update({name: _percent() for name, _ in SOUND_CATEGORIES})
 

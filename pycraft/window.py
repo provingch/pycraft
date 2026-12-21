@@ -9,8 +9,8 @@ import time
 import pyglet
 from pyglet.window import key, mouse
 
-from . import (assets, blocks, enchanting, entities, explosion, items, minecarts, models, music, options, physics,
-               placement, potions, recipes, renderer, shader, shapes, sky, storage, strongholds)
+from . import (assets, blocks, discord, enchanting, entities, explosion, items, minecarts, models, music, options,
+               physics, placement, potions, recipes, renderer, shader, shapes, sky, storage, strongholds)
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -152,6 +152,10 @@ class Window(pyglet.window.Window):
         self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture)
         self.options = self._load_options()
         self.controls = Controls(self.options.get('controls'))
+        self.presence = discord.Presence(self, assets.load_config().get('discord_client_id'))
+        # When the world being played was opened, for Discord; and when Discord was last told.
+        self.joined = int(time.time())
+        self.presence_timer = 0.0
         self.sounds = Sounds(self, minecraft)
         self.gui = Gui(jar_path, texture_group.texture)
         shader.set_tints(assets.biome_tints(jar_path))
@@ -397,6 +401,7 @@ class Window(pyglet.window.Window):
                                            lambda: self.open_screen(WorldScreen(self))))
             return
         self.world_id, self.world_name = world['id'], world['name']
+        self.joined = int(time.time())
         self.seed = int((save_data or world).get('seed', world['seed']))
         set_seed(self.seed)
         self.save_error = None
@@ -935,6 +940,10 @@ class Window(pyglet.window.Window):
     def update(self, dt):
         """Game loop tick, keeping where the player ends up and when, to draw them."""
         now = time.perf_counter()
+        self.presence_timer -= dt
+        if self.presence_timer <= 0:
+            self.presence_timer = 1.0
+            self.presence.tick()
         playing = self.model is not None and not self._paused
         if playing:
             self.mobs_were = {id(mob): tuple(mob['pos']) for mob in self.mobs.all + self.mobs.dying}
