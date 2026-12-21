@@ -1689,10 +1689,14 @@ class Window(pyglet.window.Window):
             self.menu_screen.click(*self.gui.to_gui(x, y), button)
             return
         if self.inventory_ui.open:
-            point = self.gui.to_gui(x, y)
-            if not self.inventory_ui.handle_click(*point, button, bool(modifiers & key.MOD_SHIFT)):
-                if self.cursor_stack and not self.inventory_ui.contains(*point):
-                    self._throw_cursor(button)
+            self.mouse_pos = (x, y)
+            action = self.controls.translate(-button)
+            if action is not None and action > 0 and button not in (mouse.LEFT, mouse.RIGHT):
+                # A button given to a key, such as the inventory, throwing or a hotbar slot.
+                self._key_down(action, modifiers)
+            else:
+                # The left and right buttons always click, even when given to something else.
+                self._click_inventory_at(x, y, -action if action is not None and action < 0 else button, modifiers)
             return
 
         if self.sleeping is not None:
@@ -1708,6 +1712,13 @@ class Window(pyglet.window.Window):
             self._key_down(action, modifiers)
             return
         self._mouse_down(-action, modifiers)
+
+    def _click_inventory_at(self, x, y, button, modifiers):
+        """Click a slot of the open inventory at a place of the window, or throw what is held outside it."""
+        point = self.gui.to_gui(x, y)
+        if not self.inventory_ui.handle_click(*point, button, bool(modifiers & key.MOD_SHIFT)):
+            if self.cursor_stack and not self.inventory_ui.contains(*point):
+                self._throw_cursor(button)
 
     def _mouse_down(self, button, modifiers):
         """Act on a mouse button, as the default bindings name it."""
@@ -2702,7 +2713,10 @@ class Window(pyglet.window.Window):
         if action is None:
             return
         if action < 0:
-            if self.exclusive and not self.inventory_ui.open:
+            if self.inventory_ui.open:
+                # A key given to a mouse button clicks where the pointer is.
+                self._click_inventory_at(*self.mouse_pos, -action, modifiers)
+            elif self.exclusive:
                 self._mouse_down(-action, modifiers)
             return
         self._key_down(action, modifiers)
