@@ -152,7 +152,7 @@ class Window(pyglet.window.Window):
         self.moving_tiles = assets.MovingTiles(jar_path, texture_group.texture)
         self.options = self._load_options()
         self.controls = Controls(self.options.get('controls'))
-        self.presence = discord.Presence(self, assets.load_config().get('discord_client_id'))
+        self.presence = discord.Presence(self, assets.load_config().get('discord_client_id') or discord.APPLICATION)
         # When the world being played was opened, for Discord; and when Discord was last told.
         self.joined = int(time.time())
         self.presence_timer = 0.0

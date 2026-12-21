@@ -142,19 +142,15 @@ The choice is saved in `.pycraft_config.json`, where you can change it later:
 
 <h3>Discord</h3>
 
-PyCraft can show on your Discord profile what you are playing: the mode, the world, where you are and for
-how long. Discord needs an application for it:
+With the Discord app open on the same computer, PyCraft shows on your profile what you are playing: the
+mode, the world, where you are and for how long. There is nothing to set up. **Options → Discord Status**
+turns it off.
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications), make a **New Application**
-   and call it `PyCraft`: that is the name Discord shows.
-2. Optionally, in **Rich Presence → Art Assets**, add a picture named `logo`.
-3. Copy its **Application ID** into `.pycraft_config.json`:
+To show your own Discord application instead, put its **Application ID** in `.pycraft_config.json`:
 
 ```json
 {"discord_client_id": "123456789012345678"}
 ```
-
-With Discord open on the same computer, it shows up by itself. **Options → Discord Status** turns it off.
 
 <a name="controls"></a>
 <h2 align="center">Controls</h2>

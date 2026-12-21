@@ -1,8 +1,8 @@
 """Discord Rich Presence: shows on the player's Discord profile what they are playing.
 
 It talks to the Discord app on this computer through its local socket, as Discord's own
-libraries do, from a thread of its own. Without Discord open, or without the ID of a Discord
-application in the config (``discord_client_id``), nothing happens.
+libraries do, from a thread of its own. It is PyCraft's own Discord application unless the
+config names another one (``discord_client_id``). Without Discord open, nothing happens.
 """
 
 import json
@@ -20,6 +20,8 @@ from .config import END, NETHER, OVERWORLD, VERSION
 EVERY = 15.0
 # Seconds between tries while Discord is closed.
 RETRY = 30.0
+# PyCraft's application on Discord, the same for every player: it gives the name Discord shows.
+APPLICATION = '1584703704878288959'
 HANDSHAKE, FRAME, CLOSE = 0, 1, 2
 
 
