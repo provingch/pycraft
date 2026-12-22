@@ -158,6 +158,7 @@ class Window(Simulation, pyglet.window.Window):
         self.sounds = Sounds(self, minecraft)
         self.gui = Gui(jar_path, texture_group.texture)
         shader.set_tints(assets.biome_tints(jar_path))
+        self.clouds = sky.Clouds(self.gui.texture('environment/clouds'))
         self.gui.chosen = self.options['gui_scale']
         self.gui.resize(self.width, self.height)
         self.hud = HUD(self.gui)
@@ -232,7 +233,6 @@ class Window(Simulation, pyglet.window.Window):
         self.mobs_were = {}
         self.sector = None
         # Render distance the fog is set for.
-        self.fog_distance = None
         self.dy = 0
 
         # Survival stats.
@@ -695,13 +695,15 @@ class Window(Simulation, pyglet.window.Window):
         if self.panorama is None or not self.panorama_ready:
             return False
         self.gui.end()
-        renderer.apply_sky_for_time(0.25)
+        fog = sky.fog_color(0.25, PANORAMA_RADIUS)
+        renderer.apply_sky_for_time(fog)
         renderer.apply_fog_for_render_distance(PANORAMA_RADIUS)
         self.clear()
-        renderer.set_3d(self.width, self.height, (self.panorama_angle, -18),
-                        self.panorama_position, pad=PANORAMA_RADIUS)
+        renderer.set_3d(self.width, self.height, (self.panorama_angle, -18), self.panorama_position)
+        sky.draw(self.gui, 0.25, self.panorama_position, PANORAMA_RADIUS, tuple, fog)
         renderer.draw_world(self.panorama, 1.0, self.panorama_position, PANORAMA_RADIUS)
         renderer.draw_translucent(self.panorama, 1.0)
+        self.clouds.draw(self.panorama_position, 0.25, tuple, fog)
         self.gui.begin()
         return True
 
@@ -1006,9 +1008,6 @@ class Window(Simulation, pyglet.window.Window):
         # The ground under the player can never wait.
         self.model.load_chunk((sector[0], sector[2]))
         self.model.load_around(sector, self.render_distance, CHUNK_BUDGET)
-        if self.sector is None or self.fog_distance != self.render_distance:
-            self.fog_distance = self.render_distance
-            self._apply_sky()
         self.model.update_meshes()
         self.sector = sector
 
@@ -1019,7 +1018,6 @@ class Window(Simulation, pyglet.window.Window):
         self.time_of_day = (self.time_of_day + dt / DAY_LENGTH_SECONDS) % 1.0
         self._tick_sleep(dt)
         self.message_timer = max(0.0, self.message_timer - dt)
-        self._apply_sky()
         self.taps = {symbol: left - dt for symbol, left in self.taps.items() if left > dt}
         self._update_sprint()
         moving = any(self.strafe) and self.sleeping is None
@@ -3281,6 +3279,9 @@ class Window(Simulation, pyglet.window.Window):
             if self._skipped:
                 return
             self._last_frame = now
+        if self.model is not None:
+            # Before clearing, which fills the screen with the color of the distance.
+            self._apply_sky()
         self.clear()
         if self.model is not None:
             self._draw_game()
@@ -3301,7 +3302,7 @@ class Window(Simulation, pyglet.window.Window):
     def daylight(self):
         if self.model.dimension != OVERWORLD:
             return 0.0
-        return sky.daylight(self.time_of_day) * (1 - self.weather.darkness())
+        return sky.light(self.time_of_day) * (1 - self.weather.darkness())
 
     def _apply_sky(self):
         """Set the color of the distance and how far one can see."""
@@ -3311,7 +3312,10 @@ class Window(Simulation, pyglet.window.Window):
             renderer.apply_end_view(self.render_distance)
         else:
             renderer.apply_fog_for_render_distance(self.render_distance)
-            renderer.apply_sky_for_time(self.time_of_day, self.weather.sky_color)
+            renderer.apply_sky_for_time(self._fog_color())
+
+    def _fog_color(self):
+        return self.weather.sky_color(sky.fog_color(self.time_of_day, self.render_distance, self.get_sight_vector()))
 
     def _camera(self):
         """Return where the camera looks and where it is: the eyes, or behind or in front of the player."""
@@ -3390,7 +3394,6 @@ class Window(Simulation, pyglet.window.Window):
             self.height,
             rotation,
             camera,
-            pad=self.render_distance,
             bob_amount=bob_amount,
             bob_phase=self.bob_phase,
             zoom=1 + (self.rush * 0.1 - (0.15 * draw_power(self.drawing) ** 2 if self.drawing is not None else 0))
@@ -3405,7 +3408,8 @@ class Window(Simulation, pyglet.window.Window):
         if liquid:
             renderer.apply_liquid_view(liquid == blocks.LAVA, daylight)
         elif self.model.dimension == OVERWORLD:
-            sky.draw(self.gui, self.time_of_day, self.eye_position, 1 - self.weather.rain)
+            sky.draw(self.gui, self.time_of_day, camera, self.render_distance, self.weather.sky_color,
+                     self._fog_color(), 1 - self.weather.rain)
         renderer.draw_world(self.model, daylight, camera, self.render_distance)
         self._draw_mobs()
         if self.view and self.alive:
@@ -3445,6 +3449,8 @@ class Window(Simulation, pyglet.window.Window):
             entities.draw_explosion(self.gui, smoke, self.rotation)
         self.particles.draw(self.gui, self.rotation, self._light_at)
         renderer.draw_translucent(self.model, daylight)
+        if self.model.dimension == OVERWORLD and not liquid:
+            self.clouds.draw(camera, self.time_of_day, self.weather.sky_color, self._fog_color())
         if self.online is not None:
             self._draw_others(rotation)
         self.weather.draw(self.gui, self.eye_position, time.time() % 1000, max(0.2, daylight))

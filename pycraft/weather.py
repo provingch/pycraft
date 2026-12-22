@@ -118,9 +118,9 @@ class Weather(object):
         return self.rain * RAIN_DARK + self.thunder * THUNDER_DARK if self.here else 0.0
 
     def sky_color(self, color):
-        """Turn the color of the sky gray under the clouds, and white in a flash."""
-        gray = sum(color) / 3 * (1 - self.thunder * 0.5)
-        amount = self.rain * 0.7
+        """Turn the color of the sky a dark gray under the clouds, and white in a flash."""
+        gray = sum(color) / 3 * 0.6 * (1 - self.thunder * 0.5)
+        amount = self.rain * 0.75
         color = tuple(c + (gray - c) * amount for c in color)
         if self.flash > 0 and not self.game.options['hide_lightning']:
             color = tuple(c + (1 - c) * self.flash * 0.6 for c in color)

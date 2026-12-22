@@ -5,7 +5,7 @@ import math
 import pyglet
 from pyglet.gl import *
 
-from . import shader, sky
+from . import shader
 from .config import END, NETHER, SECTOR_SIZE
 from .geometry import cube_vertices
 
@@ -37,22 +37,21 @@ def setup_fog():
 
 def fog_end(pad):
     """Distance where the fog hides everything."""
-    return pad * SECTOR_SIZE + SECTOR_SIZE
+    return pad * SECTOR_SIZE
 
 
 def apply_fog_for_render_distance(pad):
     """Fit fog to the current render distance."""
     far = fog_end(pad)
-    glFogf(GL_FOG_START, max(12.0, far * 0.55))
+    # Only the last stretch, to hide where the land ends.
+    glFogf(GL_FOG_START, far - max(4.0, far / 10.0))
     glFogf(GL_FOG_END, far)
 
 
-def apply_sky_for_time(time_of_day, tint=None):
-    r, g, b = sky.sky_color(time_of_day)
-    if tint is not None:
-        r, g, b = tint((r, g, b))
-    glClearColor(r, g, b, 1)
-    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(r, g, b, 1))
+def apply_sky_for_time(color):
+    """Fill the distance with the color of the horizon."""
+    glClearColor(*color, 1)
+    glFogfv(GL_FOG_COLOR, (GLfloat * 4)(*color, 1))
 
 
 def apply_end_view(pad):
@@ -87,9 +86,8 @@ FIELD_OF_VIEW = 70.0
 WARP_SPEED = 7.0
 
 
-def far_plane(pad):
-    """Camera far plane for a given render distance."""
-    return pad * SECTOR_SIZE + SECTOR_SIZE * 2
+# Beyond the furthest clouds, which are seen from further than the land.
+FAR_PLANE = 3000.0
 
 
 def get_viewport_size():
@@ -146,7 +144,7 @@ def apply_hurt(roll):
         glRotatef(-roll, 0, 0, 1)
 
 
-def set_3d(width, height, rotation, position, pad,
+def set_3d(width, height, rotation, position,
            bob_amount=0.0, bob_phase=0.0, zoom=1.0, fov=FIELD_OF_VIEW, roll=0.0, warp=0.0, age=0.0):
     """Configure OpenGL for 3D drawing."""
     glEnable(GL_DEPTH_TEST)
@@ -154,7 +152,7 @@ def set_3d(width, height, rotation, position, pad,
     glViewport(0, 0, max(1, viewport[0]), max(1, viewport[1]))
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    gluPerspective(min(170.0, fov * zoom), width / float(height), 0.1, far_plane(pad))
+    gluPerspective(min(170.0, fov * zoom), width / float(height), 0.1, FAR_PLANE)
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
     # Before the camera transform, so the view sways around the player's head.
