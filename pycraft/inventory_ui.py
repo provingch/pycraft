@@ -47,6 +47,7 @@ class InventoryUI(object):
         self.palette = creative_palette()
         self.scroll_row = 0
         self.screen = 'inventory'
+        self.dragging = False  # whether the scrollbar is held
         self.x = self.y = 0
         self._slots = []  # (x, y, payload), with y measured upwards
 
@@ -124,6 +125,13 @@ class InventoryUI(object):
             self.scroll_row -= int(amount)
             self.build()
 
+    def drag(self, y):
+        """Move the scrollbar, if it is held, to a height of the window."""
+        if self.dragging and self.screen == 'creative':
+            top = self.y + SCREENS['creative'][2] - 18
+            self.scroll_row = round((top - 7.5 - y) / (112 - 17) * self._max_scroll())
+            self.build()
+
     def _slot_at(self, x, y):
         for sx, sy, payload in self._slots:
             if sx - 1 <= x < sx + 17 and sy - 1 <= y < sy + 17:
@@ -141,7 +149,12 @@ class InventoryUI(object):
         return self.x <= x < self.x + w and self.y <= y < self.y + h
 
     def handle_click(self, x, y, button, shift=False):
-        """Handle a click in GUI units. Return True if it hit a slot."""
+        """Handle a click in GUI units. Return True if it hit something."""
+        self.dragging = (self.screen == 'creative' and button == mouse.LEFT
+                         and 174 <= x - self.x < 188 and 6 <= y - self.y < 118)
+        if self.dragging:
+            self.drag(y)
+            return True
         if self.screen == 'table' and self._offer_at(x, y) is not None:
             self.on_click('offer', self._offer_at(x, y), button, shift)
             return True

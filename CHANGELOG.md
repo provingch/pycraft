@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- The scrollbar of the creative inventory can be dragged.
 - Discord shows what is being played, with nothing to set up; the config can name another Discord application.
 - Mouse buttons given to the inventory, to throwing or to a hotbar slot work with the inventory open, and keys given to attacking or using click its slots.
 - The options are in pages, as in Minecraft: Music & Sounds, Video Settings, Controls and Accessibility.

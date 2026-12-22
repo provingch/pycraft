@@ -2824,6 +2824,8 @@ class Window(pyglet.window.Window):
         if self.menu_screen is not None:
             self.menu_screen.drag(*self.gui.to_gui(x, y))
             return
+        if self.inventory_ui.open:
+            self.inventory_ui.drag(self.gui.to_gui(x, y)[1])
         # Keep looking around while a button is held (mining).
         self.on_mouse_motion(x, y, dx, dy)
 
