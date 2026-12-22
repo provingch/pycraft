@@ -68,12 +68,6 @@ EMITTERS[[blocks.TORCH, blocks.REDSTONE_TORCH, blocks.REDSTONE_WIRE, blocks.FIRE
           blocks.NETHER_PORTAL, blocks.MOB_SPAWNER]] = True
 
 
-def note_color(note):
-    """Return the color of a note, from 0 to 24, as in Minecraft."""
-    turn = note / 24.0
-    return tuple(max(0.0, math.sin((turn + third / 3.0) * 2 * math.pi) * 0.65 + 0.35) for third in range(3))
-
-
 class Particles(object):
     """``game`` is the window."""
 

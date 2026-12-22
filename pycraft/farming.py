@@ -59,6 +59,8 @@ class Farming(object):
         self.game = game
         self.random = np.random.default_rng()
         self.chunks = []
+        # How many chunks each round visits.
+        self.around = 1
         self.due = 0.0
         self.actions = {blocks.GRASS: self._grass, blocks.FARMLAND: self._farmland,
                         blocks.SUGAR_CANE: self._tall_plant, blocks.CACTUS: self._tall_plant}
@@ -72,13 +74,16 @@ class Farming(object):
 
     def tick(self, dt):
         # Visit every chunk once per second, a few in each tick.
-        self.due += dt * (2 * RADIUS + 1) ** 2
+        self.due += dt * self.around
         while self.due >= 1:
             self.due -= 1
             if not self.chunks:
-                cx, cz = [int(round(self.game.position[a])) >> 4 for a in (0, 2)]
-                self.chunks = [(cx + dx, cz + dz) for dx in range(-RADIUS, RADIUS + 1)
-                               for dz in range(-RADIUS, RADIUS + 1)]
+                centers = {(int(round(x)) >> 4, int(round(z)) >> 4) for x, _, z in self.game.places()}
+                self.chunks = list({(cx + dx, cz + dz) for cx, cz in centers for dx in range(-RADIUS, RADIUS + 1)
+                                    for dz in range(-RADIUS, RADIUS + 1)})
+                self.around = max(1, len(self.chunks))
+                if not self.chunks:
+                    return
             chunk = self.game.model.world.chunks.get(self.chunks.pop())
             if chunk is not None and None not in (chunk.west, chunk.east, chunk.north, chunk.south):
                 self._visit(chunk)

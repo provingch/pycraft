@@ -9,17 +9,14 @@ import random
 import pyglet
 from pyglet.gl import *
 
+from .utils import daylight
+
 DAY = (0.5, 0.69, 1.0)
 NIGHT = (0.01, 0.01, 0.05)
 DUSK = (0.8, 0.45, 0.25)
 
 # Inside the far plane of the shortest render distance.
 SKY_DISTANCE = 40.0
-
-
-def daylight(time_of_day):
-    """Return how bright the sun is, from 0 at night to 1 during the day."""
-    return max(0.0, min(1.0, math.sin(time_of_day * math.pi * 2) * 2 + 0.5))
 
 
 def _mix(a, b, amount):

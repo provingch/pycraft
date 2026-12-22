@@ -48,7 +48,7 @@ def _back(by):
 
 
 class Redstone(object):
-    """Carries power through the world. ``game`` is the window."""
+    """Carries power through the world. ``game`` is a ``Simulation``."""
 
     def __init__(self, game):
         self.game = game
@@ -335,7 +335,7 @@ class Redstone(object):
     def _press_plates(self):
         """Press the plates with something on them."""
         game = self.game
-        bodies = [(body, PLATES) for body in [game.body()] + [game.mobs.body(mob) for mob in game.mobs.all]]
+        bodies = [(body, PLATES) for body in game.bodies() + [game.mobs.body(mob) for mob in game.mobs.all]]
         bodies += [(physics.body(item['pos'], 0.12, 0.5, 0.1), PLATES[1:]) for item in game.dropped_items]
         for (low, high), plates in bodies:
             y = int(math.floor(low[1] + 0.51))

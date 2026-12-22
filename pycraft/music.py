@@ -3,9 +3,8 @@
 import math
 import random
 
-from . import blocks, items, sounds
+from . import blocks, items
 from .config import END, MODE_CREATIVE, NETHER, OVERWORLD
-from .particles import note_color
 
 # A note block plays one of 25 notes, two octaves from F sharp. Its state
 # keeps the note, and whether it is powered so that it plays once per pulse.
@@ -16,8 +15,16 @@ NOTE_MASK, NOTE_POWERED = 31, 32
 INSTRUMENTS = {'wood': 'bass', 'stone': 'drum', 'sand': 'snare', 'gravel': 'snare', 'glass': 'hat'}
 
 
+def note_color(note):
+    """Return the color of a note, from 0 to 24, as in Minecraft."""
+    turn = note / 24.0
+    return tuple(max(0.0, math.sin((turn + third / 3.0) * 2 * math.pi) * 0.65 + 0.35) for third in range(3))
+
+
 def instrument(world, cell):
     """Return the instrument of a note block, from the block below it."""
+    # Here because sounds need pyglet, which a server does without.
+    from . import sounds
     below = world.get((cell[0], cell[1] - 1, cell[2]))
     return 'harp' if below is None else INSTRUMENTS.get(sounds.material(below), 'harp')
 

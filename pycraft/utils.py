@@ -1,5 +1,7 @@
 """Small shared helpers."""
 
+import math
+
 from .config import SECTOR_SIZE
 
 try:
@@ -32,3 +34,8 @@ def nearby_sectors(sector, pad):
                 continue
             result.add((sx + dx, sy, sz + dz))
     return result
+
+
+def daylight(time_of_day):
+    """Return how bright the sun is, from 0 at night to 1 during the day."""
+    return max(0.0, min(1.0, math.sin(time_of_day * math.pi * 2) * 2 + 0.5))

@@ -11,7 +11,6 @@ from .config import CHEST_SLOTS, DISPENSER_SLOTS, END, FACES, NETHER, OVERWORLD,
 from .generator import GENERATOR, LAKES_SINCE, generate
 from .lighting import LightMap
 from .mesher import Mesher
-from .meshes import MeshCache
 from .utils import nearby_sectors, xrange
 
 # Chunks this far beyond the render distance are forgotten. Player changes
@@ -23,8 +22,10 @@ class Model(object):
     """Stores block IDs and keeps the chunks around the player ready to draw."""
 
     def __init__(self, texture_group, deltas=None, generator=GENERATOR, dimension=OVERWORLD, kept=None):
+        # Without textures, as in a server, nothing is ever drawn.
         self.group = texture_group
-        self._set_nearest_filter()
+        # Called with each cell that changes and its new value, if set.
+        self.on_change = None
         # Version of the terrain rules, so old worlds keep their shape.
         self.generator = generator
         self.dimension = dimension
@@ -40,7 +41,11 @@ class Model(object):
         self.world = BlockStore()
         self.light = LightMap(self.world, sky=dimension == OVERWORLD)
         self.mesher = Mesher(self.world)
-        self.meshes = MeshCache()
+        self.meshes = None
+        if texture_group is not None:
+            from .meshes import MeshCache
+            self._set_nearest_filter()
+            self.meshes = MeshCache()
 
         # Player changes over generated terrain: pos -> block_id | meta << 8 (AIR means removed)
         self.deltas = {}
@@ -255,6 +260,8 @@ class Model(object):
         self.deltas[position] = value
         key = (position[0] >> 4, position[2] >> 4)
         self._chunk_deltas.setdefault(key, {})[position] = value
+        if self.on_change is not None:
+            self.on_change(position, value)
 
     def add_block(self, position, block_id, meta=0):
         """Place a block, replacing what was there."""
@@ -315,9 +322,10 @@ class Model(object):
         for cell in self.light.update(chunk, index, old_height, new_height):
             self._mark(cell, self._dirty)
 
-    @staticmethod
-    def _mark(cell, sections):
+    def _mark(self, cell, sections):
         """Add the sections whose mesh depends on a cell."""
+        if self.meshes is None:
+            return
         chunk, i = cell
         y, z, x = i >> 8, i >> 4 & 15, i & 15
         # Corner shadows look one cell away, and slabs take light from one more.
@@ -348,7 +356,8 @@ class Model(object):
 
     def close(self):
         """Free the meshes on the graphics card."""
-        self.meshes.clear()
+        if self.meshes is not None:
+            self.meshes.clear()
 
     # ------------------------------------------------------------------
     # Furnaces (simple block entities)
