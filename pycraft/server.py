@@ -51,6 +51,8 @@ FORBIDDEN = frozenset((blocks.NETHER_PORTAL, blocks.END_PORTAL))
 STATES = {blocks.REDSTONE_WIRE: (255, 16)}
 STATES.update((kind, (255, 5)) for kind in (blocks.TORCH, blocks.REDSTONE_TORCH, blocks.REDSTONE_TORCH_OFF))
 STATES.update((kind, (7, 6)) for kind in (blocks.PISTON, blocks.STICKY_PISTON, blocks.PISTON_HEAD))
+# What is kept of a player.
+OWN = ('position', 'rotation', 'inventory', 'armor', 'selected_slot', 'flying')
 # As far as anyone can go.
 FAR = 3e7
 
@@ -167,8 +169,10 @@ class WorldServer(Simulation):
     is_survival, is_creative = False, True
 
     def __init__(self, world_id, name=None, seed=None, port=protocol.PORT, password='',
-                 max_players=protocol.MAX_PLAYERS, host='', log=print):
+                 max_players=protocol.MAX_PLAYERS, host='', log=print, owner_name=''):
         self.log = log
+        # Who opened this world, if someone did.
+        self.owner_name = owner_name.lower()
         self.password, self.max_players = password, max_players
         self.world_id = world_id
         saved = storage.load_world(world_id)
@@ -177,7 +181,7 @@ class WorldServer(Simulation):
         self.name = self.saved.get('name') or name or world_id
         self.seed = int(self.saved.get('seed', storage.parse_seed('') if seed is None else seed))
         set_seed(self.seed)
-        # The player of this world when it is not shared. Only the time is ours to change.
+        # The player of this world when it is not shared.
         self.owner = self.saved.get('player') or {'mode': MODE_CREATIVE}
         self.visitors = self.saved.get('players') or {}
         self.time_of_day = float(self.owner.get('time_of_day', 0.25)) % 1.0
@@ -459,8 +463,7 @@ class WorldServer(Simulation):
             return self.drop(player, 'The server is full')
         self.count += 1
         player.name, player.number = name, self.count
-        # Names are the same whatever their case.
-        player.kept = next((kept for known, kept in self.visitors.items() if known.lower() == name.lower()), {})
+        player.kept = self._known(name)
         player.position = tuple(float(c) for c in player.kept.get('position') or self.spawn)
         player.rotation = tuple(float(c) for c in player.kept.get('rotation') or (0, 0))
         model = self.model
@@ -533,7 +536,10 @@ class WorldServer(Simulation):
             self.model.set_meta(cell, meta)
             return True
         loose = not old or old in blocks.REPLACEABLE or blocks.is_liquid(old)
-        if not loose and (not blocks.is_breakable(old) or self._holds(cell)):
+        if not loose and self._holds(cell):
+            player.conn.send('chat', name='', text='That still has something inside')
+            return False
+        if not loose and not blocks.is_breakable(old):
             return False
         if not block_id:
             self.remove_block(cell, harvest=False)
@@ -558,6 +564,8 @@ class WorldServer(Simulation):
         if self._within_reach(player, cell) and self.model.world.get(cell) in (blocks.SIGN, blocks.WALL_SIGN):
             self.model.signs[cell] = [protocol.printable(line, protocol.SIGN_LENGTH) for line in lines]
             self.unsaved = True
+            # The sign itself goes first: a new block starts without text.
+            self._tell()
             self.broadcast('sign', cell=cell, lines=self.model.signs[cell])
 
     def _chat(self, player, message):
@@ -594,7 +602,20 @@ class WorldServer(Simulation):
     # Saving
     # ------------------------------------------------------------------
 
+    def _known(self, name):
+        """Return what is kept of a player, whatever the case of their name."""
+        found = next((kept for known, kept in self.visitors.items() if known.lower() == name.lower()), None)
+        if name.lower() == self.owner_name and (found is None or self.owner.get('mode') == MODE_CREATIVE):
+            # As they were playing alone.
+            found = {key: self.owner[key] for key in OWN if key in self.owner}
+        return found or {}
+
     def _keep(self, player):
+        if player.name.lower() == self.owner_name and self.owner.get('mode') == MODE_CREATIVE:
+            # They go on from here alone. In survival, they would come out with things of creative.
+            self.owner.update(player.kept, position=list(player.position), rotation=list(player.rotation))
+            self.unsaved = True
+            return
         for name in [name for name in self.visitors if name.lower() == player.name.lower()]:
             del self.visitors[name]
         self.visitors[player.name] = dict(
@@ -636,11 +657,16 @@ def serve(args):
     """Run a server from the command line. Return the exit code."""
 
     def log(text):
-        print(time.strftime('%H:%M:%S ') + text, flush=True)
+        try:
+            print(time.strftime('%H:%M:%S ') + text, flush=True)
+        except OSError:
+            # Nobody listens anymore, such as when the game that started this one crashed. Saving comes first.
+            sys.stdout = open(os.devnull, 'w')
 
     try:
-        server = WorldServer(args.world, seed=args.seed, port=args.port, password=args.password or os.environ.get('PYCRAFT_PASSWORD', ''),
-                             max_players=args.max_players, log=log)
+        server = WorldServer(args.world, seed=args.seed, port=args.port,
+                             password=args.password or os.environ.get('PYCRAFT_PASSWORD', ''),
+                             max_players=args.max_players, log=log, owner_name=args.owner)
     except (OSError, ValueError, OverflowError) as exc:
         # The game that started this server reads these lines.
         print('ERROR %s' % exc, flush=True)

@@ -42,6 +42,7 @@ def main():
     shared.add_argument('--max-players', type=int, default=protocol.MAX_PLAYERS,
                         help='The most players at once; %(default)s if not given')
     shared.add_argument('--password', help='What players must know; PYCRAFT_PASSWORD can also hold it, out of sight')
+    shared.add_argument('--owner', default='', help=argparse.SUPPRESS)
     shared.add_argument('--hosted', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
 

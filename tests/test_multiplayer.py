@@ -141,6 +141,9 @@ class MultiplayerTest(unittest.TestCase):
         first.put(cell, blocks.SIGN)
         first.client.send('sign', cell=list(cell), lines=['hola', '\x00mundo', 'x' * 50, ''])
         self.until(lambda: any(m['t'] == 'sign' and m['lines'] == ['hola', 'mundo', 'x' * 15, ''] for m in second.heard))
+        # A new block starts without text, so the sign itself has to come first.
+        kinds = [m['t'] for m in second.heard if m['t'] == 'sign' or [*cell, blocks.SIGN] in m.get('cells', ())]
+        self.assertEqual(kinds, ['blocks', 'sign'])
 
     def test_what_is_not_allowed(self):
         first, second, (x, y, z) = self.pair()
@@ -271,6 +274,34 @@ class ProgramTest(unittest.TestCase):
             self.assertEqual(server.returncode, 0, output)
             with gzip.open(Path(folder) / 'saves/w/world.json.gz', 'rt') as fh:
                 self.assertEqual(json.load(fh)['seed'], 3)
+
+    def test_the_game_that_started_it_crashes(self):
+        """The world is saved even when nobody reads what the server says, with someone inside."""
+        with tempfile.TemporaryDirectory() as folder:
+            server = subprocess.Popen(
+                [sys.executable, str(ROOT / 'main.py'), '--server', '--world', 'w', '--seed', '3', '--port', '0',
+                 '--hosted', '--owner', 'Ana'], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                port = int(server.stdout.readline().split()[1])
+                client = Client('127.0.0.1', port, 'Ana')
+                limit = time.monotonic() + 10
+                while client.welcome is None and time.monotonic() < limit:
+                    time.sleep(0.01)
+                x, y, z = [int(c) for c in client.welcome['you']['position']]
+                client.send('edit', cells=[[x + 2, y, z, blocks.GLASS]])
+                while not any(m['t'] == 'blocks' for m in client.poll()) and time.monotonic() < limit:
+                    time.sleep(0.01)
+                server.stdout.close()
+                server.stdin.close()
+                server.wait(20)
+                client.close()
+            finally:
+                server.kill()
+            with gzip.open(Path(folder) / 'saves/w/world.json.gz', 'rt') as fh:
+                saved = json.load(fh)
+            self.assertIn([x + 2, y, z, blocks.GLASS], saved['deltas'])
+            # Whoever opened the world goes on alone from where they were.
+            self.assertEqual(saved['player']['position'], [x, y, z])
 
     def test_addresses(self):
         self.assertEqual(parse_address(' 10.0.0.2 '), ('10.0.0.2', protocol.PORT))
