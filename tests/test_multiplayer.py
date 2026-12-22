@@ -184,6 +184,24 @@ class MultiplayerTest(unittest.TestCase):
         self.server.max_players = 1
         self.assertEqual(self.join('Beto').client.error, 'The server is full')
 
+    def test_the_owner_of_a_survival_world(self):
+        """They build in creative with others, and find their own things when they play alone again."""
+        self.stop()
+        mine = {'mode': 'survival', 'position': [1, 70, 3], 'inventory': [items.make_stack(items.DIAMOND_SWORD)]}
+        here = dict.fromkeys(('deltas', 'furnaces', 'stands', 'signs', 'chests'), {})
+        storage.save_world('test', 'Mundo', 5, mine, {'overworld': dict(here, generator=9)})
+        self.start(owner_name='Ana')
+        owner = self.join('Ana')
+        self.assertEqual(owner.client.welcome['you']['position'], [1, 70, 3])
+        owner.go((5.0, 120.0, 5.0))
+        owner.client.send('state', inventory=[items.make_stack(blocks.GLASS)], armor=[None] * 4)
+        self.until(lambda: self.server.joined[0].position[1] == 120 and
+                   self.server.joined[0].kept['inventory'][0]['id'] == blocks.GLASS)
+        self.stop()
+        saved = storage.load_world('test')
+        self.assertEqual({key: saved['player'][key] for key in mine}, mine)
+        self.assertEqual(saved['players']['Ana']['position'], [5, 120, 5])
+
     def test_bad_messages(self):
         good = self.join('Ana')
 
