@@ -349,6 +349,8 @@ class Window(pyglet.window.Window):
         self.wants_screenshot = False
         # Arm swing progress, from 1 (just started) down to 0.
         self.swing = 0.0
+        # What the hand shows, and how far it is lowered to change it, from 0 to 1.
+        self.shown_stack, self.lowered = None, 0.0
 
     # ------------------------------------------------------------------
     # Screens and worlds
@@ -758,6 +760,17 @@ class Window(pyglet.window.Window):
             return self.inventory[self.selected_slot]
         return None
 
+    def _tick_hand(self, dt):
+        """Lower the hand to change what it holds, and raise it again."""
+        held, shown = self.held_stack, self.shown_stack
+        if (held and (held['id'], held.get('kind'))) == (shown and (shown['id'], shown.get('kind'))):
+            self.shown_stack = held
+            self.lowered = max(0.0, self.lowered - dt * 8)
+        else:
+            self.lowered = min(1.0, self.lowered + dt * 8)
+            if self.lowered >= 1:
+                self.shown_stack = held
+
     def _wear_held(self):
         """Use the held tool once, until it breaks."""
         if self.is_survival and items.damage_tool(self.held_stack, 1):
@@ -996,6 +1009,7 @@ class Window(pyglet.window.Window):
 
         self.item_name_timer = max(0.0, self.item_name_timer - dt)
         self.swing = max(0.0, self.swing - dt * 4)
+        self._tick_hand(dt)
         self._tick_buttons(dt)
         self._tick_mining(dt)
         if self.mining_pos is not None and self.swing <= 0:
@@ -3475,9 +3489,10 @@ class Window(pyglet.window.Window):
                 renderer.draw_breaking(
                     self.mining_pos, shapes.selection_at(self.model.world, self.mining_pos), crack)
         if self.menu_screen is None and not self.hide_hud and not self.view:
-            entities.draw_hand(self.gui, self.held_stack, bob_amount, self.bob_phase,
-                               self.swing, self._light_at(self.eye_position), self.eating,
-                               draw_power(self.drawing) if self.drawing is not None else 0.0)
+            entities.draw_hand(self.gui, self.shown_stack, bob_amount, self.bob_phase,
+                               1 - self.swing if self.swing else 0.0, self._light_at(self.eye_position),
+                               None if self.eating is None else min(1.0, self.eating / EATING_SECONDS),
+                               draw_power(self.drawing) if self.drawing is not None else 0.0, self.lowered)
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""

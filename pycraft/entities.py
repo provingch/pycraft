@@ -560,39 +560,38 @@ def draw_held(gui, stack, light):
     draw_stack(gui, stack, light)
 
 
-def _draw_arm(gui, light, place, lift, hold=None):
-    """Draw the right arm of the player, raised toward the middle of the view, and what ``hold`` draws in its fist."""
+def _draw_arm(gui, light, swing, lowered):
+    """Draw the bare right arm of the player, moved as Minecraft does."""
     texture = gui.texture('entity/player/wide/steve')
     color = (light,) * 3 if texture is not None else tuple(c * light for c in SKIN_COLOR)
-    glPushMatrix()
-    glTranslatef(*place)
-    glRotatef(lift, 1, 0, 0)
-    glRotatef(20, 0, 0, 1)
-    glRotatef(35, 0, 1, 0)
+    root = math.sqrt(swing)
+    glTranslatef(0.64 - 0.3 * math.sin(root * math.pi), -0.6 + 0.4 * math.sin(root * 2 * math.pi) - lowered * 0.6,
+                 -0.72 - 0.4 * math.sin(swing * math.pi))
+    glRotatef(45 + 70 * math.sin(root * math.pi), 0, 1, 0)
+    glRotatef(-20 * math.sin(swing * swing * math.pi), 0, 0, 1)
+    glTranslatef(-1, 3.6, 3.5)
+    glRotatef(120, 0, 0, 1)
+    glRotatef(200, 1, 0, 0)
+    glRotatef(-135, 0, 1, 0)
+    glTranslatef(5.6 - 5 * PIXEL, 2 * PIXEL, 0)
+    glRotatef(math.degrees(0.1), 0, 0, 1)
+    # Models have y downwards; the boxes here, upwards.
+    glRotatef(180, 1, 0, 0)
     _begin(texture)
-    glScalef(0.75, -0.75, 0.75)
-    _skin_box(texture, 40, 16, 4, 12, 4, -2, -8, -2, color)
+    _skin_box(texture, 40, 16, 4, 12, 4, -3, -10, -2, color)
     _end(texture)
-    if hold is not None:
-        glScalef(1 / 0.75, -1 / 0.75, 1 / 0.75)
-        # Out of the end of the fist, facing the view again.
-        glTranslatef(0, 0.375, 0)
-        glRotatef(-35, 0, 1, 0)
-        glRotatef(-20, 0, 0, 1)
-        glRotatef(60, 1, 0, 0)
-        hold()
-    glPopMatrix()
 
 
 # The hand is seen through this field of view, whatever the one of the world.
 HAND_FOV = 70.0
 
 
-def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0):
+def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0, lowered=0.0):
     """Draw the held item, or the arm, in front of the camera.
 
-    ``swing`` goes from 0 to 1 during a punch; ``eating`` is how long the food
-    has been in the mouth, if it is, and ``pull`` how far a bow is drawn.
+    The numbers are the ones of Minecraft. ``swing`` goes from 0 to 1 during a
+    punch, ``eating`` from 0 to 1 while the food is in the mouth, ``pull`` is
+    how far a bow is drawn, and ``lowered`` how far the hand is out of view.
     """
     # The hand must never be cut by nearby blocks.
     glClear(GL_DEPTH_BUFFER_BIT)
@@ -602,38 +601,51 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull
     glLoadIdentity()
     gluPerspective(HAND_FOV, max(1, width) / float(max(1, height)), 0.05, 10.0)
     glMatrixMode(GL_MODELVIEW)
-    punch = math.sin(swing * math.pi)
-    # The punch goes forward and to the middle, and comes back with a turn.
-    reach = math.sin(math.sqrt(swing) * math.pi)
     glPushMatrix()
     glLoadIdentity()
     renderer.apply_view_bob(bob_amount, bob_phase)
-    glTranslatef(-reach * 0.4, math.sin(math.sqrt(swing) * math.pi * 2) * 0.2, -punch * 0.2)
-    if eating is not None:
-        near = min(1.0, eating * 6)
-        glTranslatef(-0.5 * near, (0.06 + 0.05 * abs(math.sin(eating * 14))) * near, 0.1 * near)
     if stack is None:
-        _draw_arm(gui, light, (0.56, -0.56, -0.72), -50 - punch * 30)
-    elif is_flat(stack):
-        # Seen from behind and a little from the side: the handle down to the right, the tip up to the left.
-        # A bow comes to the middle as it is drawn, its arrow to the cross, shaking when fully drawn.
-        shake = math.sin(time.time() * 45) * 0.004 if pull >= 1 else 0.0
-        raised = min(1.0, pull * 4)
-        glTranslatef(0.44 - 0.3 * raised, -0.42 + 0.17 * raised + shake, -0.75 + 0.1 * pull)
-        glRotatef(-punch * 40, 1, 0, 0)
-        glRotatef(-reach * 20, 0, 1, 0)
-        glRotatef(130 + 50 * raised, 0, 1, 0)
-        glRotatef(-20 + 25 * raised, 0, 0, 1)
-        glScalef(0.7 - 0.1 * raised, 0.7 - 0.1 * raised, 0.7 - 0.1 * raised)
-        glTranslatef(0, 0.2, 0)
-        draw_stack(gui, stack, light, pull)
+        _draw_arm(gui, light, swing, lowered)
     else:
-        glTranslatef(0.42, -0.36, -0.78)
-        glRotatef(-punch * 40, 1, 0, 0)
-        glRotatef(-reach * 20, 0, 1, 0)
-        glRotatef(45, 0, 1, 0)
-        glScalef(0.38, 0.38, 0.38)
-        draw_stack(gui, stack, light)
+        if eating is not None:
+            left = 1 - eating
+            if left < 0.8:
+                glTranslatef(0, abs(math.cos(left * 8 * math.pi)) * 0.1, 0)
+            near = 1 - left ** 27
+            glTranslatef(0.6 * near, -0.5 * near, 0)
+            glRotatef(90 * near, 0, 1, 0)
+            glRotatef(10 * near, 1, 0, 0)
+            glRotatef(30 * near, 0, 0, 1)
+        elif pull <= 0:
+            root = math.sqrt(swing)
+            glTranslatef(-0.4 * math.sin(root * math.pi), 0.2 * math.sin(root * 2 * math.pi),
+                         -0.2 * math.sin(swing * math.pi))
+        glTranslatef(0.56, -0.52 - lowered * 0.6, -0.72)
+        if pull > 0:
+            # Shaking more the further it is drawn.
+            glTranslatef(-0.279, 0.183 + math.sin(time.time() * 26) * max(0.0, pull - 0.1) * 0.004, 0.157)
+            glRotatef(-13.935, 1, 0, 0)
+            glRotatef(35.3, 0, 1, 0)
+            glRotatef(-9.785, 0, 0, 1)
+            glTranslatef(0, 0, pull * 0.04)
+            glScalef(1, 1, 1 + pull * 0.2)
+            glRotatef(-45, 0, 1, 0)
+        elif eating is None:
+            punch = math.sin(math.sqrt(swing) * math.pi)
+            glRotatef(45 - 20 * math.sin(swing * swing * math.pi), 0, 1, 0)
+            glRotatef(-20 * punch, 0, 0, 1)
+            glRotatef(-80 * punch, 1, 0, 0)
+            glRotatef(-45, 0, 1, 0)
+        # How the models of items and blocks are held.
+        if is_flat(stack):
+            glTranslatef(1.13 * PIXEL, 3.2 * PIXEL, 1.13 * PIXEL)
+            glRotatef(-90, 0, 1, 0)
+            glRotatef(25, 0, 0, 1)
+            glScalef(0.68, 0.68, 0.68)
+        else:
+            glRotatef(45, 0, 1, 0)
+            glScalef(0.4, 0.4, 0.4)
+        draw_stack(gui, stack, light, pull)
     glPopMatrix()
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()
