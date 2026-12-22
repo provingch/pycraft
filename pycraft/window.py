@@ -79,7 +79,7 @@ from .spawners import Spawners
 from .splashes import Splashes
 from .throwables import Throwables
 from .particles import Particles
-from .terrain import has_cave_entrance, set_seed, terrain_height
+from .terrain import set_seed, terrain_height
 from .utils import normalize, sectorize, xrange
 
 # How far behind or in front of the player the camera goes, seen from outside.
@@ -402,6 +402,8 @@ class Window(Simulation, pyglet.window.Window):
         set_seed(self.seed)
         self.save_error = None
         self._reset_player(world.get('mode') or MODE_CREATIVE)
+        # The players who came to this world, to keep them when saving.
+        self.visitors = (save_data or {}).get('players')
         if save_data:
             self.world_name = save_data.get('name') or self.world_name
             self.elsewhere = {OVERWORLD: save_data}
@@ -571,15 +573,6 @@ class Window(Simulation, pyglet.window.Window):
                     self.mobs.portal((a[0], a[1] - 0.5, a[2]))
                 return True
         return False
-
-    def _spawn_point(self):
-        """Return a dry place close to the origin."""
-        for radius in xrange(0, 400, 8):
-            for x, z in ((radius, 0), (0, radius), (-radius, 0), (0, -radius)):
-                height = terrain_height(x, z)
-                if height > SEA_LEVEL and not (self.model.generator >= 3 and has_cave_entrance(x, z)):
-                    return (x, height + 3, z)
-        return (0, SEA_LEVEL + 3, 0)
 
     def quit_to_title(self):
         self._save_then(self._leave_world)
@@ -847,28 +840,12 @@ class Window(Simulation, pyglet.window.Window):
                     self.selected_slot = i
                     break
 
-    @staticmethod
-    def _load_stack(entry):
-        if isinstance(entry, dict) and "id" in entry:
-            stack = items.make_stack(int(entry["id"]), int(entry.get("count", 1)),
-                                     kind=entry.get("kind", items.KIND_BLOCK))
-            if items.is_tool(stack) and "durability" in entry:
-                stack["durability"] = int(entry["durability"])
-            if isinstance(entry.get("map"), int):
-                stack["map"] = entry["map"]
-            enchants = enchanting.clean(entry.get("enchants"))
-            if enchants:
-                stack["enchants"] = enchants
-            return stack
-        if isinstance(entry, int) and entry in blocks.BLOCKS:
-            return items.make_stack(entry, 64)
-        return None
-
     def save_game(self):
         self._settle()
         try:
             storage.save_world(self.world_id, self.world_name, self.seed, self._player_state(),
-                               dict(self.elsewhere, **{self.model.dimension: self._dimension_state()}))
+                               dict(self.elsewhere, **{self.model.dimension: self._dimension_state()}),
+                               self.visitors)
             self.save_error = None
         except Exception as exc:
             # Keep the game running, but never hide a failed save.
@@ -2267,13 +2244,9 @@ class Window(Simulation, pyglet.window.Window):
         cells = placement.plan(world, block_id, target, previous, self._facing(), self.rotation[1], self.rotation[0])
         if cells is None:
             return False
-        low, high = self.body()
-        for (x, y, z), block_id, meta in cells:
-            for box in shapes.collision(block_id, meta):
-                corners = [c - 0.5 + b for c, b in zip((x, y, z) * 2, box)]
-                if all(high[a] > corners[a] + 1e-6 and low[a] < corners[a + 3] - 1e-6 for a in range(3)):
-                    # Don't place inside the player.
-                    return False
+        if self._hits(self.bodies(), cells):
+            # Don't place inside the player.
+            return False
         for position, block_id, meta in cells:
             self.model.add_block(position, block_id, meta)
         self.sounds.block('break', cells[0][1], cells[0][0], 0.7)

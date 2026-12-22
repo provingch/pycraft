@@ -5,6 +5,7 @@ import json
 import os
 import random
 import re
+import shutil
 import zlib
 from pathlib import Path
 
@@ -58,10 +59,18 @@ def list_worlds():
     return sorted(worlds, key=lambda world: world['modified'], reverse=True)
 
 
+def back_up(world_id):
+    """Keep a copy of a save, if there is one."""
+    path = _world_dir(world_id) / SAVE_FILE
+    if path.exists():
+        shutil.copy2(path, path.with_name(SAVE_FILE + '.bak'))
+
+
 def delete_world(world_id):
     """Delete a save file and its folder if nothing else is in it."""
     path = _world_dir(world_id)
-    (path / SAVE_FILE).unlink(missing_ok=True)
+    for name in (SAVE_FILE, SAVE_FILE + '.bak'):
+        (path / name).unlink(missing_ok=True)
     try:
         path.rmdir()
     except OSError:
@@ -96,8 +105,11 @@ def _pack(world):
         chests=[{"pos": list(pos), "slots": slots} for pos, slots in world['chests'].items() if any(slots)])
 
 
-def save_world(world_id, name, seed, player_state, dimensions):
-    """Save the player and the state of each dimension to disk."""
+def save_world(world_id, name, seed, player_state, dimensions, players=None):
+    """Save the player and the state of each dimension to disk.
+
+    ``players`` are the ones who came to play in this world: name -> state.
+    """
     path = _world_dir(world_id)
     path.mkdir(parents=True, exist_ok=True)
     data = {
@@ -106,6 +118,8 @@ def save_world(world_id, name, seed, player_state, dimensions):
         "seed": int(seed),
         "player": player_state,
     }
+    if players:
+        data["players"] = players
     # The open world goes at the top level, as when there was nothing else.
     data.update(_pack(dimensions[OVERWORLD]))
     data.update((key, _pack(world)) for key, world in dimensions.items() if key != OVERWORLD)
