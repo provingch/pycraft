@@ -11,7 +11,7 @@ from .gui import GRAY, RED, WHITE, YELLOW
 
 HOTBAR_SLOTS = 9
 # Seconds that a line of the chat is seen, rows of text shown, and their width.
-CHAT_SECONDS, CHAT_ROWS, CHAT_WIDTH = 10.0, 10, 240
+CHAT_SECONDS, CHAT_ROWS, CHAT_WIDTH = 10.0, 10, 320
 
 
 class HUD(object):
@@ -222,10 +222,24 @@ class HUD(object):
             if left > 0:
                 rows += [(row, left, WHITE if name else YELLOW)
                          for row in gui.wrap('<%s> %s' % (name, text) if name else text, width)]
-        for i, (row, left, color) in enumerate(reversed(rows[-CHAT_ROWS:])):
-            y = 40 + i * 10
-            gui.rect(2, y - 1, width + 4, 10, (0, 0, 0, int(130 * left)))
+        for i, (row, left, color) in enumerate(reversed(rows[-CHAT_ROWS * (2 if whole else 1):])):
+            y = 41 + i * 9
+            gui.rect(0, y - 1, width + 8, 9, (0, 0, 0, int(128 * left)))
             gui.text(row, 4, y, color[:3] + (int(255 * left),))
+
+    def draw_players(self, names):
+        """Show who plays, in columns of up to 20 names, while Tab is held."""
+        gui = self.gui
+        columns = [names[i:i + 20] for i in range(0, len(names), 20)]
+        width = max(gui.text_width(name) for name in names) + 4
+        left, top = (gui.width - (width + 5) * len(columns) + 5) // 2, gui.height - 10
+        gui.rect(left - 1, top - len(columns[0]) * 9, (width + 5) * len(columns) - 3, len(columns[0]) * 9 + 1,
+                 (0, 0, 0, 128))
+        for i, column in enumerate(columns):
+            for row, name in enumerate(column):
+                x, y = left + i * (width + 5), top - (row + 1) * 9
+                gui.rect(x, y + 1, width, 8, (255, 255, 255, 32))
+                gui.text(name, x + 1, y + 1)
 
     def draw_warning(self, text):
         self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2,

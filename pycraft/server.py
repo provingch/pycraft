@@ -226,6 +226,8 @@ class WorldServer(Simulation):
             self.redstone.load(saved.get('redstone', []))
         # Cells changed since the players were last told.
         self.changed = set()
+        # The ones among them that a player placed or broke, which the others see and hear.
+        self.made = set()
         model.on_change = lambda cell, value: self.changed.add(cell)
         self.spawn = self._spawn_point()
 
@@ -368,10 +370,11 @@ class WorldServer(Simulation):
     def _tell(self):
         """Send what changed in this tick."""
         changed, self.changed = self.changed, set()
+        made, self.made = self.made, set()
         self.unsaved = self.unsaved or bool(changed)
         moved = [player for player in self.joined if player.moved]
         if changed:
-            self.broadcast('blocks', cells=self._values(changed))
+            self.broadcast('blocks', cells=self._values(changed), made=[list(cell) for cell in made & changed])
         if moved:
             everyone = protocol.pack('players', players=[player.seen() for player in moved])
             for player in self.joined:
@@ -565,6 +568,7 @@ class WorldServer(Simulation):
             return False
         if not block_id:
             self.remove_block(cell, harvest=False)
+            self.made.add(cell)
             return True
         if block_id == blocks.FIRE:
             return loose and self.fire.light(cell)
@@ -572,6 +576,7 @@ class WorldServer(Simulation):
         if self._hits(others, [(cell, block_id, meta)]):
             return False
         self.model.add_block(cell, block_id, meta)
+        self.made.add(cell)
         return True
 
     def _use(self, player, message):

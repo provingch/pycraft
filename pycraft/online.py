@@ -58,7 +58,7 @@ class Other(object):
         self.armor = [items.make_stack(piece) if piece in items.ITEMS else None for piece in seen['a']]
 
     def move(self, dt):
-        """Go on to where they were a moment ago."""
+        """Go on to where they were a moment ago. Return whether they take a step now."""
         when = time.perf_counter() - DRAW_BEHIND
         while len(self.track) > 1 and self.track[1][0] <= when:
             self.track.pop(0)
@@ -79,7 +79,9 @@ class Other(object):
         self.swing = max(0.0, self.swing - dt * 4)
         self.crouch += (self.crouching - self.crouch) * min(1.0, dt * 12)
         self.bob_amount += (min(1.0, walked / max(dt, 1e-6) / 4.0) - self.bob_amount) * min(1.0, dt * 8)
+        steps = int(self.bob_phase / math.pi)
         self.bob_phase += min(walked, 5.0 * dt) * 0.6 * math.pi
+        return int(self.bob_phase / math.pi) != steps and not self.crouching
 
 
 class Online(object):
@@ -99,6 +101,8 @@ class Online(object):
         self.told = self.carried = None
         self.move_timer = self.ping_timer = self.state_timer = 0.0
         game.model.on_change = self._change
+        if server is not None:
+            self.say('', 'Local game hosted on %s:%d' % (self.address, client.port))
         # Portals are not shared yet: fire in their frames is only fire.
         game.portals.light = lambda cell: False
 
@@ -125,7 +129,8 @@ class Online(object):
         # What a change sets in motion, the server moves.
         game.model.disturbed.clear()
         for other in self.others.values():
-            other.move(dt)
+            if other.move(dt):
+                game._sound_step(other=other)
         if game._paused:
             # The world goes on behind the menus.
             game.model.update_meshes()
@@ -133,6 +138,7 @@ class Online(object):
 
     def _blocks(self, message):
         world = self.game.model.world
+        made = {tuple(cell) for cell in message.get('made', ())}
         for x, y, z, value in message['cells']:
             if not all(type(c) is int for c in (x, y, z, value)) or (value & 255) not in blocks.BLOCKS:
                 raise ValueError('unknown block')
@@ -141,6 +147,9 @@ class Online(object):
             cell = x, y, z
             before = world.state(cell)
             self.game.model.receive(cell, value)
+            if cell in made and value & 255 != before[0]:
+                # Not by this player, who sees their own changes at once.
+                self.game.show_change(cell, before[0], value & 255)
             if value & 255 == blocks.NOTE_BLOCK == before[0] and value >> 8 != before[1] and (
                     not before[1] & music.NOTE_POWERED):
                 # Tuned by someone, or reached by power.
@@ -173,6 +182,10 @@ class Online(object):
 
     ACTIONS = {'blocks': _blocks, 'players': _players, 'join': _join, 'leave': _leave, 'sign': _sign, 'time': _time,
                'chat': _chat}
+
+    def names(self):
+        """Return who plays here, in order."""
+        return sorted([self.client.name] + [other.name for other in self.others.values()], key=str.lower)
 
     def say(self, name, text):
         """Add a line to the chat. The game doesn't say the same twice in a row."""

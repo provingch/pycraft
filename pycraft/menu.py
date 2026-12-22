@@ -936,8 +936,7 @@ class PauseScreen(Screen):
         online = self.window.online
         if online is None:
             return
-        names = ', '.join([online.client.name] + sorted(other.name for other in online.others.values()))
-        rows = ['Playing: ' + names]
+        rows = ['Playing: ' + ', '.join(online.names())]
         if online.server is not None:
             rows.insert(0, 'Others can join at %s:%d' % (online.address, online.client.port))
         for i, row in enumerate(rows):

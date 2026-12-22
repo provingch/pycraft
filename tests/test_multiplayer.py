@@ -111,6 +111,8 @@ class MultiplayerTest(unittest.TestCase):
         self.until(lambda: second.cells.get(cell) == blocks.OAK_PLANKS)
         second.put(cell, blocks.AIR)
         self.until(lambda: first.cells.get(cell) == blocks.AIR)
+        # Both are told that a player did it.
+        self.assertEqual(sum(list(cell) in m['made'] for m in first.heard if m['t'] == 'blocks'), 2)
         first.client.send('chat', text='hola')
         self.until(lambda: ('Ana', 'hola') in second.said)
         # Someone who comes later gets it all, and is told who is there.
@@ -125,6 +127,8 @@ class MultiplayerTest(unittest.TestCase):
         first.put((x - 2, y + 4, z), blocks.SAND)
         self.until(lambda: second.cells.get((x - 2, y, z)) == blocks.SAND)
         self.assertEqual(second.cells[(x - 2, y + 4, z)], blocks.AIR)
+        # Nobody placed it where it fell.
+        self.assertFalse(any([x - 2, y, z] in m['made'] for m in second.heard if m['t'] == 'blocks'))
         first.put((x, y, z - 2), blocks.LEVER)
         first.put((x + 1, y, z - 2), blocks.REDSTONE_WIRE)
         first.client.send('use', cell=[x, y, z - 2])

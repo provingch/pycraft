@@ -1196,15 +1196,23 @@ class Window(Simulation, pyglet.window.Window):
             if int(self.bob_phase / math.pi) != steps and self.on_ground and not self.sneaking:
                 self._sound_step()
 
-    def _sound_step(self, volume=1.0):
-        """Play the sound of the ground below the feet."""
-        x, y, z = self.position
+    def show_change(self, cell, old, new):
+        """Show and sound that someone else broke or placed a block."""
+        if new:
+            self.sounds.block('break', new, cell, 0.7)
+        elif old:
+            self.sounds.block('break', old, cell)
+            self.particles.crumble(cell, old)
+
+    def _sound_step(self, volume=1.0, other=None):
+        """Play the sound of the ground below the feet, of the player or of some ``other``."""
+        x, y, z = (other or self).position
         for down in (-0.05, 0.2, 0.7):
             cell = normalize((x, y - PLAYER_FEET - down, z))
             block_id = self.model.world.get(cell)
             if block_id and not blocks.is_liquid(block_id) and (
                     blocks.is_solid(block_id) or blocks.shape(block_id) == 'layer'):
-                self.sounds.block('step', block_id, volume=volume)
+                self.sounds.block('step', block_id, cell if other else None, volume)
                 return
 
     def _tick_ambient(self, dt):
@@ -3527,6 +3535,8 @@ class Window(Simulation, pyglet.window.Window):
                               self.maps.all[held['map']]['dimension'] == self.model.dimension)
         if self.online is not None:
             self.hud.draw_chat(self.online.lines)
+            if key.TAB in self.keys_down:
+                self.hud.draw_players(self.online.names())
         if self.message_timer > 0:
             self.hud.draw_message(self.message)
         if self.options['subtitles']:
