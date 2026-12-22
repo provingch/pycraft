@@ -265,13 +265,7 @@ class Window(pyglet.window.Window):
         self.time_of_day = 0.25
 
         # Inventory stores stacks.
-        self.inventory = [items.make_stack(bid, 64) for bid in blocks.INVENTORY]
-        # Add starter tools in creative-style hotbar for now.
-        self.inventory.extend([
-            items.make_stack(items.WOODEN_PICKAXE, 1),
-            items.make_stack(items.WOODEN_AXE, 1),
-            items.make_stack(items.WOODEN_SHOVEL, 1),
-        ])
+        self.inventory = []
         # Worn from head to feet, and the damage it has not let through yet.
         self.armor = [None] * 4
         self.armor_left = 0

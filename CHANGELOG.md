@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A cactus pricks the player and the mobs who touch it.
 
 ### Changed
+- New worlds start with an empty inventory, without blocks or tools.
 - What the player holds is bigger, and the same at any field of view.
 - The sensitivity of the mouse is a slider.
 - Villages are new: side streets branch from the main ones and climb the hills a block at a time, around a square with a well and lamps. They have cottages, big houses with a chimney, a library, a smithy with a forge, a church with pews and a bell tower, a butcher's with a yard, small and big farms, market stalls and gardens, and they keep off snowy lands. Worlds finish the villages they already have as they began.

@@ -453,9 +453,6 @@ CLIMBABLE = frozenset((LADDER, VINE))
 # What a silverfish hides in, and what it looks like.
 INFESTED = {INFESTED_STONE: STONE, INFESTED_COBBLESTONE: COBBLESTONE, INFESTED_STONE_BRICKS: STONE_BRICKS}
 
-# Default hotbar contents.
-INVENTORY = [BRICK, GRASS, SAND, STONE, OAK_LOG, OAK_PLANKS, GLASS, COBBLESTONE, DIRT]
-
 
 def register_block(block_id, name, texture, solid=True, breakable=True):
     """Register (or replace) a block definition in the registry."""
