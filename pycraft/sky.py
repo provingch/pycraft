@@ -3,6 +3,7 @@
 ``time_of_day`` goes from 0 to 1: 0 is dawn, 0.25 noon, 0.5 dusk, 0.75 midnight.
 """
 
+import functools
 import math
 import random
 import time
@@ -47,6 +48,7 @@ def _mix(a, b, amount):
     return tuple(x + (y - x) * amount for x, y in zip(a, b))
 
 
+@functools.lru_cache(16)
 def _along(track, time_of_day):
     """Return the values of a track at some time, between its points, which go round with the day."""
     tick = time_of_day % 1.0 * TICKS
@@ -224,6 +226,8 @@ class Clouds(object):
     def __init__(self, image):
         """``image`` is the picture, as a pyglet image, or None to have no clouds."""
         self.pieces, self.cells = {}, None
+        # Everything seen from a piece, in a list: (the piece, the list).
+        self.seen = None, None
         if image is None:
             return
         data = image.get_image_data()
@@ -253,18 +257,39 @@ class Clouds(object):
             self.pieces[key] = compile_quads(quads) if quads.size else 0
         return self.pieces[key]
 
+    def _around(self, px, pz):
+        """Return the display list of all the clouds seen from a piece, moved only when passing to another."""
+        if self.seen[0] == (px, pz):
+            return self.seen[1]
+        width = CLOUD_PIECE * CLOUD_CELL[0]
+        reach = int(CLOUD_RANGE // width) + 1
+        around = [(x, z, self._piece(px + x, pz + z)) for x in range(-reach, reach + 1) for z in range(-reach, reach + 1)
+                  if math.hypot(x, z) * width < CLOUD_RANGE + width]
+        if self.seen[1] is None:
+            self.seen = None, glGenLists(1)
+        glNewList(self.seen[1], GL_COMPILE)
+        # First only how far they are, so that nothing is seen through them but the sky.
+        for solid in (GL_FALSE, GL_TRUE):
+            glColorMask(solid, solid, solid, solid)
+            for x, z, piece in around:
+                if piece:
+                    glPushMatrix()
+                    glTranslatef(x * width, 0, z * width)
+                    glCallList(piece)
+                    glPopMatrix()
+        glEndList()
+        self.seen = (px, pz), self.seen[1]
+        return self.seen[1]
+
     def draw(self, position, time_of_day, tint, fog):
         """Draw the clouds seen from ``position``, once everything solid is drawn."""
         if self.cells is None:
             return
         shift = time.time() * CLOUD_SPEED % (self.size[0] * CLOUD_CELL[0])
         width = CLOUD_PIECE * CLOUD_CELL[0]
-        x, z = position[0] + shift, position[2]
+        px, pz = int((position[0] + shift) // width), int(position[2] // width)
+        clouds = self._around(px, pz)
         color = tint(_mix(NIGHT_CLOUDS, (1.0, 1.0, 1.0), _along(COLORS, time_of_day)[0]))
-        reach = int(CLOUD_RANGE // width) + 1
-        around = [(px, pz) for px in range(int(x // width) - reach, int(x // width) + reach + 1)
-                  for pz in range(int(z // width) - reach, int(z // width) + reach + 1)
-                  if math.hypot((px + 0.5) * width - x, (pz + 0.5) * width - z) < CLOUD_RANGE + width]
         # The lists hold the shade of each face; the light of the day multiplies it, as a white texture would.
         glPushAttrib(GL_ENABLE_BIT | GL_FOG_BIT | GL_LIGHTING_BIT)
         glEnable(GL_BLEND)
@@ -280,17 +305,11 @@ class Clouds(object):
         glEnable(GL_COLOR_MATERIAL)
         glBlendColor(0, 0, 0, CLOUD_ALPHA)
         glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA)
-        # First only how far they are, so that nothing is seen through them but the sky.
-        for solid in (GL_FALSE, GL_TRUE):
-            glColorMask(solid, solid, solid, solid)
-            glDepthFunc(GL_LEQUAL)
-            for px, pz in around:
-                piece = self._piece(px, pz)
-                if piece:
-                    glPushMatrix()
-                    glTranslatef(px * width - shift, CLOUD_HEIGHT, pz * width)
-                    glCallList(piece)
-                    glPopMatrix()
+        glDepthFunc(GL_LEQUAL)
+        glPushMatrix()
+        glTranslatef(px * width - shift, CLOUD_HEIGHT, pz * width)
+        glCallList(clouds)
+        glPopMatrix()
         glDepthFunc(GL_LESS)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glPopAttrib()

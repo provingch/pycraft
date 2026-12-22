@@ -3456,8 +3456,8 @@ class Window(Simulation, pyglet.window.Window):
         if liquid:
             renderer.apply_liquid_view(liquid == blocks.LAVA, daylight)
         elif self.model.dimension == OVERWORLD:
-            sky.draw(self.gui, self.time_of_day, camera, self.render_distance, self.weather.sky_color,
-                     self._fog_color(), 1 - self.weather.rain)
+            fog = self._fog_color()
+            sky.draw(self.gui, self.time_of_day, camera, self.render_distance, self.weather.sky_color, fog, 1 - self.weather.rain)
         renderer.draw_world(self.model, daylight, camera, self.render_distance)
         self._draw_mobs()
         if self.view and self.alive:
@@ -3498,7 +3498,7 @@ class Window(Simulation, pyglet.window.Window):
         self.particles.draw(self.gui, self.rotation, self._light_at)
         renderer.draw_translucent(self.model, daylight)
         if self.model.dimension == OVERWORLD and not liquid:
-            self.clouds.draw(camera, self.time_of_day, self.weather.sky_color, self._fog_color())
+            self.clouds.draw(camera, self.time_of_day, self.weather.sky_color, fog)
         if self.online is not None:
             self._draw_others(rotation)
         self.weather.draw(self.gui, self.eye_position, time.time() % 1000, max(0.2, daylight))

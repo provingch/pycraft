@@ -1,6 +1,7 @@
 """Entry point for PyCraft."""
 
 import argparse
+import os
 import re
 import sys
 
@@ -57,6 +58,8 @@ def main():
     # Only here: a server does without a window.
     import pyglet
 
+    # Otherwise pyglet asks for errors after each call to OpenGL, which takes longer than the calls.
+    pyglet.options['debug_gl'] = 'PYGLET_DEBUG_GL' in os.environ
     from pycraft.assets import load_texture_group_from_jar
     from pycraft.renderer import setup
     from pycraft.window import Window
