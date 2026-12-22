@@ -12,12 +12,12 @@ from ctypes import POINTER, byref, c_char, cast, create_string_buffer, pointer
 
 from pyglet.gl import *
 
-# The least light there is, in the open world and in the Nether.
-AMBIENT, NETHER_AMBIENT = 0.05, 0.32
-# The End has no sun, but is evenly lit, dimly.
-END_AMBIENT = 0.45
-TORCH_COLOR = (1.0, 0.88, 0.68)
-MOON_COLOR = (0.13, 0.17, 0.27)
+# The least light there is, in the open world, the Nether and the End.
+AMBIENT, NETHER_AMBIENT, END_AMBIENT = (0.039,) * 3, (0.188, 0.157, 0.129), (0.247, 0.278, 0.247)
+# The color of the light of torches, which gets whiter near them, and how strong it is.
+TORCH_COLOR, TORCH_POWER = (1.0, 0.85, 0.55), 1.4
+# What is left of the light of the sky at night.
+MOON_COLOR = (0.115, 0.115, 0.24)
 
 VERTEX = '''
 #version 120
@@ -43,7 +43,7 @@ FRAGMENT = '''
 #version 120
 uniform sampler2D atlas;
 uniform float daylight;
-uniform float ambient;
+uniform vec3 ambient;
 uniform float gamma;
 uniform float solid_leaves;
 varying vec3 light;
@@ -51,7 +51,7 @@ varying vec3 tint;
 varying vec2 uv;
 varying float visibility;
 varying float leaves;
-float curve(float level) { return level / (2.5 - 1.5 * level); }
+float curve(float level) { return level / (4.0 - 3.0 * level); }
 void main() {
     vec4 color = texture2D(atlas, uv);
     if (leaves * solid_leaves > 0.5) {
@@ -59,16 +59,18 @@ void main() {
         color = color.a < 0.5 ? vec4(0.25, 0.25, 0.25, 1.0) : vec4(color.rgb, 1.0);
     }
     color.rgb *= tint;
-    vec3 sun = curve(light.g) * mix(vec3(%f, %f, %f), vec3(1.0), daylight);
-    vec3 torch = curve(light.r) * vec3(%f, %f, %f);
-    vec3 total = 1.0 - (1.0 - sun) * (1.0 - torch);
-    // Brighter or darker, the way Minecraft does it.
-    vec3 bright = 1.0 - (1.0 - total) * (1.0 - total) * (1.0 - total) * (1.0 - total);
-    total = gamma > 0.0 ? mix(total, bright, gamma) : mix(total, total * total, -gamma * 0.5);
-    color.rgb *= (total * (1.0 - ambient) + ambient) * light.b;
+    vec3 total = ambient + curve(light.g) * mix(vec3(%f, %f, %f), vec3(1.0), daylight);
+    float near = 2.0 * light.r - 1.0;
+    total += curve(light.r) * %f * mix(vec3(%f, %f, %f), vec3(1.0), 0.9 * near * near);
+    total = clamp(total, 0.0, 1.0);
+    // The brightness of the options, the way Minecraft does it.
+    float most = max(max(total.r, total.g), total.b);
+    float dark = 1.0 - most;
+    total = mix(total, total * (1.0 - dark * dark * dark * dark) / most, gamma);
+    color.rgb *= total * light.b;
     gl_FragColor = vec4(mix(gl_Fog.color.rgb, color.rgb, visibility), color.a);
 }
-''' % (MOON_COLOR + TORCH_COLOR)
+''' % (MOON_COLOR + (TORCH_POWER,) + TORCH_COLOR)
 
 _program = None
 _locations = {}
@@ -82,25 +84,24 @@ def set_tints(tints):
     _tints, _tints_sent = list(tints), False
 
 
-# How much brighter (up to 1) or darker (down to -1) the light is made; and whether leaves are solid.
-gamma = 0.0
+# The brightness of the options, from 0 to 1; and whether leaves are solid.
+gamma = 0.5
 solid_leaves = False
 
 
 def _curve(level):
-    return level / (2.5 - 1.5 * level)
+    return level / (4.0 - 3.0 * level)
 
 
 def brightness(block, sky, daylight, ambient=AMBIENT):
     """Same formula as the shader, as one number, for mobs and items."""
-    sun = _curve(sky / 15.0) * (sum(MOON_COLOR) / 3 * (1 - daylight) + daylight)
-    torch = _curve(block / 15.0) * sum(TORCH_COLOR) / 3
-    total = 1 - (1 - sun) * (1 - torch)
-    if gamma > 0:
-        total += (1 - (1 - total) ** 4 - total) * gamma
-    else:
-        total += (total * total - total) * -gamma * 0.5
-    return total * (1 - ambient) + ambient
+    block, sky = block / 15.0, sky / 15.0
+    near = 0.9 * (2 * block - 1) ** 2
+    total = [min(1.0, a + _curve(sky) * (moon + (1 - moon) * daylight)
+                 + _curve(block) * TORCH_POWER * (torch + (1 - torch) * near))
+             for a, moon, torch in zip(ambient, MOON_COLOR, TORCH_COLOR)]
+    most = max(total)
+    return sum(total) / 3 * (1 + ((1 - (1 - most) ** 4) / most - 1) * gamma)
 
 
 def _check(get_status, get_log, handle, status):
@@ -139,7 +140,7 @@ def begin(daylight, ambient=AMBIENT):
         glUniform3fv(_locations[b'tints'], 32, values)
         _tints_sent = True
     glUniform1f(_locations[b'daylight'], daylight)
-    glUniform1f(_locations[b'ambient'], ambient)
+    glUniform3f(_locations[b'ambient'], *ambient)
     glUniform1f(_locations[b'gamma'], gamma)
     glUniform1f(_locations[b'solid_leaves'], 1.0 if solid_leaves else 0.0)
 

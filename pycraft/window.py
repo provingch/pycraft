@@ -737,7 +737,7 @@ class Window(Simulation, pyglet.window.Window):
     def apply_options(self):
         """Make the options of the screen and of the drawing take effect."""
         o = self.options
-        shader.gamma = (o['brightness'] - 50) / 50.0
+        shader.gamma = o['brightness'] / 100.0
         fast = o['graphics'] == 0
         if fast != shader.solid_leaves:
             shader.solid_leaves = fast
