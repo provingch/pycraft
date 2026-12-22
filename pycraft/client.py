@@ -48,6 +48,93 @@ def own_address():
             return None
 
 
+class Ping(object):
+    """Asks a server for its name and who plays there, from a thread of its own."""
+
+    def __init__(self, address):
+        self.address = address
+        # Once ``done``: what went wrong, or how long it took to answer and what it said.
+        self.done = False
+        self.error = None
+        self.seconds, self.name, self.players, self.most = 0.0, '', 0, 0
+        threading.Thread(target=self._ask, daemon=True).start()
+
+    def _ask(self):
+        try:
+            start = time.monotonic()
+            with socket.create_connection(parse_address(self.address), CONNECT_SECONDS / 2) as sock:
+                self.seconds = time.monotonic() - start
+                conn = protocol.Connection(sock, protocol.FROM_PLAYER)
+                messages = []
+                while not messages:
+                    if time.monotonic() - start > CONNECT_SECONDS:
+                        raise Closed('Timed out')
+                    time.sleep(0.01)
+                    messages = conn.receive()
+            said = messages[0]
+            if said.get('protocol') != protocol.PROTOCOL:
+                self.error = 'The server has another version of PyCraft'
+            self.name = protocol.printable(said.get('name', 'A PyCraft Server'), 60)
+            # Servers from before they told who plays only have a name.
+            self.players, self.most = int(said.get('players', 0)), int(said.get('most', 0))
+        except socket.gaierror:
+            self.error = "Can't resolve hostname"
+        except (OSError, Closed, ValueError, TypeError, OverflowError):
+            self.error = "Can't connect to server"
+        self.done = True
+
+
+class LanGames(object):
+    """Hears of the games that are open in this network. It ends when nothing holds it."""
+
+    MOST = 50
+
+    def __init__(self):
+        # What each server calls itself -> its address, its name and when it was last heard.
+        self.heard = {}
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self.sock.setblocking(False)
+            # So that several games in one computer can listen.
+            self.sock.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_REUSEPORT', socket.SO_REUSEADDR), 1)
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.sock.bind(('', protocol.LAN_PORT))
+        except OSError:
+            # Servers can still be written by hand.
+            self.sock.close()
+            self.sock = None
+            return
+        for way in protocol.LAN_WAYS:
+            try:
+                self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
+                                     socket.inet_aton(protocol.LAN_GROUP) + way)
+            except OSError:
+                # There is no network.
+                pass
+
+    def listen(self):
+        """Take what has been said since the last time."""
+        now = time.monotonic()
+        for _ in range(self.MOST if self.sock is not None else 0):
+            try:
+                data, (host, _) = self.sock.recvfrom(2048)
+            except OSError:
+                break
+            try:
+                message = protocol.unpack(data)
+                name, port, key = protocol.printable(message['name'], 60), message['port'], str(message['id'])[:32]
+                if message['t'] != 'lan' or type(port) is not int or not 0 < port < 65536:
+                    continue
+            except (ValueError, KeyError):
+                continue
+            if key in self.heard or len(self.heard) < self.MOST:
+                self.heard[key] = '%s:%d' % (host, port), name, now
+        self.heard = {key: game for key, game in self.heard.items() if now - game[2] < 4 * protocol.LAN_SECONDS}
+
+    def games(self):
+        return [{'address': address, 'name': name, 'players': None} for address, name, _ in self.heard.values()]
+
+
 class HostedServer(object):
     """A server in a process of its own, for a world of this game. It saves and ends when this game does."""
 

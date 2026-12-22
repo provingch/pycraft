@@ -26,6 +26,13 @@ FROM_PLAYER, FROM_SERVER = 64 * 1024, 64 * 1024 * 1024
 # Messages longer than this are compressed.
 WORTH = 1024
 
+# Where the games open to a network say that they are there: a group of addresses of that network, and a port.
+LAN_GROUP, LAN_PORT = '224.0.2.60', 25601
+LAN_SECONDS = 1.5
+# The ways out to say it: to the network, and to other games in this computer even without one.
+LAN_WAYS = tuple(socket.inet_aton(address) for address in ('0.0.0.0', '127.0.0.1'))
+
+WRONG_PASSWORD = 'Wrong password'
 NAME = re.compile(r'[A-Za-z0-9_]{1,16}')
 CHAT_LENGTH = 200
 SIGN_LENGTH = 15
@@ -49,6 +56,16 @@ def proof(password, nonce):
 def printable(text, limit):
     """Return the part of some text that the game can show: its font only has ASCII."""
     return ''.join(c for c in str(text)[:limit * 4] if ' ' <= c <= '~')[:limit]
+
+
+def unpack(data):
+    """Return the message of a datagram, which holds only that. Raise ValueError if it is not one."""
+    if len(data) < HEADER.size:
+        raise ValueError('too short')
+    try:
+        return _decode(HEADER.unpack_from(data)[1], data[HEADER.size:], WORTH)
+    except (RecursionError, zlib.error) as exc:
+        raise ValueError(str(exc))
 
 
 def _decode(kind, data, longest):

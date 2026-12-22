@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from pycraft import blocks, items, protocol, storage  # noqa: E402
-from pycraft.client import Client, parse_address  # noqa: E402
+from pycraft.client import Client, LanGames, Ping, parse_address  # noqa: E402
 from pycraft.server import WorldServer  # noqa: E402
 
 SECRET = 'sesamo'
@@ -183,6 +183,33 @@ class MultiplayerTest(unittest.TestCase):
         self.assertIn('up to 16', self.join('no vale').client.error)
         self.server.max_players = 1
         self.assertEqual(self.join('Beto').client.error, 'The server is full')
+
+    def test_a_ping(self):
+        self.join('Ana')
+        ping, nobody, wrong = [Ping(address) for address in ('127.0.0.1:%d' % self.server.port, '127.0.0.1:1', '')]
+        self.until(lambda: ping.done and nobody.done and wrong.done)
+        self.assertEqual((ping.error, ping.name, ping.players, ping.most), (None, 'test', 1, protocol.MAX_PLAYERS))
+        self.assertTrue(nobody.error and wrong.error)
+        # Asking doesn't count as coming in.
+        self.until(lambda: len(self.server.players) == 1)
+
+    def test_a_game_in_the_network(self):
+        self.stop()
+        games = LanGames()
+        self.addCleanup(games.sock.close)
+        # Whatever else is said there is ignored.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+            for data in (b'', b'nonsense', protocol.pack('lan', name='x', port='25600', id='x'), protocol.pack('lan')):
+                other.sendto(data, ('127.0.0.1', protocol.LAN_PORT))
+        self.start(owner_name='Ana', lan=True)
+
+        def found():
+            games.listen()
+            return [game for game in games.games() if game['address'].endswith(':%d' % self.server.port)]
+
+        self.until(found)
+        self.assertEqual([game['name'] for game in found()], ['Ana - test'])
+        self.assertFalse([game for game in games.games() if game['name'] == 'x'])
 
     def test_the_owner_of_a_survival_world(self):
         """They build in creative with others, and find their own things when they play alone again."""

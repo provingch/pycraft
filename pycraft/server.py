@@ -169,8 +169,13 @@ class WorldServer(Simulation):
     is_survival, is_creative = False, True
 
     def __init__(self, world_id, name=None, seed=None, port=protocol.PORT, password='',
-                 max_players=protocol.MAX_PLAYERS, host='', log=print, owner_name=''):
+                 max_players=protocol.MAX_PLAYERS, host='', log=print, owner_name='', lan=False):
         self.log = log
+        # Tells the network that this world is open, if it should.
+        self.crier, self.lan_timer = None, 0.0
+        if lan:
+            self.crier = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.crier.setblocking(False)
         # Who opened this world, if someone did.
         self.owner_name = owner_name.lower()
         self.password, self.max_players = password, max_players
@@ -179,6 +184,8 @@ class WorldServer(Simulation):
         storage.back_up(world_id)
         self.saved = saved or {}
         self.name = self.saved.get('name') or name or world_id
+        # How the network hears of it, and what tells it from others.
+        self.title, self.id = '%s - %s' % (owner_name, self.name), secrets.token_hex(8)
         self.seed = int(self.saved.get('seed', storage.parse_seed('') if seed is None else seed))
         set_seed(self.seed)
         # The player of this world when it is not shared.
@@ -317,11 +324,26 @@ class WorldServer(Simulation):
                 self.drop(player, 'Timed out')
             else:
                 self._flush(player)
+        self.lan_timer -= dt
+        if self.crier is not None and self.lan_timer <= 0:
+            self.lan_timer = protocol.LAN_SECONDS
+            self._announce()
         self.save_timer += dt
         if self.save_timer >= SAVE_SECONDS:
             self.save_timer = 0.0
             if self.unsaved:
                 self.save()
+
+    def _announce(self):
+        """Say to the network that this world is open."""
+        data = protocol.pack('lan', name=self.title, port=self.port, id=self.id)
+        for way in protocol.LAN_WAYS:
+            try:
+                self.crier.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, way)
+                self.crier.sendto(data, (protocol.LAN_GROUP, protocol.LAN_PORT))
+            except OSError:
+                # Without a network, nobody would hear.
+                pass
 
     def _load_chunks(self):
         """Keep the land around every player loaded, the nearest first, and forget the rest."""
@@ -392,7 +414,7 @@ class WorldServer(Simulation):
         self.players.append(player)
         self.selector.register(sock, selectors.EVENT_READ, player)
         player.conn.send('challenge', protocol=protocol.PROTOCOL, nonce=player.nonce,
-                         password=bool(self.password))
+                         password=bool(self.password), name=self.name, players=len(self.joined), most=self.max_players)
         self._flush(player)
 
     def _read(self, player):
@@ -453,7 +475,7 @@ class WorldServer(Simulation):
         name, proof = message.get('name'), message.get('proof')
         if self.password and not (isinstance(proof, str) and proof.isascii() and hmac.compare_digest(
                 proof, protocol.proof(self.password, player.nonce))):
-            return self.drop(player, 'Wrong password')
+            return self.drop(player, protocol.WRONG_PASSWORD)
         if not isinstance(name, str) or not protocol.NAME.fullmatch(name):
             return self.drop(player, 'Names have up to 16 letters, numbers or _')
         others = self.joined
@@ -651,6 +673,8 @@ class WorldServer(Simulation):
         self.save()
         self.selector.close()
         self.listener.close()
+        if self.crier is not None:
+            self.crier.close()
 
 
 def serve(args):
@@ -666,7 +690,7 @@ def serve(args):
     try:
         server = WorldServer(args.world, seed=args.seed, port=args.port,
                              password=args.password or os.environ.get('PYCRAFT_PASSWORD', ''),
-                             max_players=args.max_players, log=log, owner_name=args.owner)
+                             max_players=args.max_players, log=log, owner_name=args.owner, lan=args.hosted)
     except (OSError, ValueError, OverflowError) as exc:
         # The game that started this server reads these lines.
         print('ERROR %s' % exc, flush=True)
