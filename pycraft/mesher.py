@@ -130,10 +130,18 @@ class Mesher(object):
         own_meta = chunk.meta_array[bottom:bottom + 16]
         cubes = self.cubes[core]
         hides = self.hides_own[core]
+        besides = [(slice(1 + dy, 17 + dy), slice(1 + dz, 17 + dz), slice(1 + dx, 17 + dx)) for dx, dy, dz in FACES]
+        # Leaves surrounded by leaves are drawn solid: a forest would be dozens of layers seen through each other.
+        # Those of the sections beside may be so too, but it can't be known from here.
+        leaves = self.leaves[ids]
+        inner = np.zeros_like(leaves)
+        if leaves.any():
+            covered = leaves | opaque
+            inner[1:-1, 1:-1, 1:-1] = leaves[1:-1, 1:-1, 1:-1] & np.logical_and.reduce([covered[b] for b in besides])
+        hidden = opaque | inner
         cells, faces = [], []
-        for i, (dx, dy, dz) in enumerate(FACES):
-            beside = (slice(1 + dy, 17 + dy), slice(1 + dz, 17 + dz), slice(1 + dx, 17 + dx))
-            visible = cubes & ~opaque[beside] & ~(hides & (ids[beside] == core))
+        for i, beside in enumerate(besides):
+            visible = cubes & ~hidden[beside] & ~(hides & (ids[beside] == core))
             if i == 0:
                 # The surface of a liquid is below the top of its cell.
                 visible |= self.liquid[core] & (ids[beside] != core)
@@ -155,6 +163,8 @@ class Mesher(object):
         if cells.size:
             quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin, surface,
                                             chunk.biomes)
+            # See ``shader``: 64 more than other leaves.
+            quads['color'][inner[1:-1, 1:-1, 1:-1].ravel()[cells], :, 3] += 64
             wet = kinds == blocks.WATER
             if wet.any():
                 water.append(quads[wet].ravel())

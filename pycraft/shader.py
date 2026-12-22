@@ -5,7 +5,7 @@ sunlight and blue is the fixed shade of the corner. Combining them here lets
 day and night change without rebuilding any mesh. Alpha, below 32, chooses the
 color of the grass (0-15) or leaves (16-31) of a biome; 64-95 is the color of
 leaves too, for blocks of leaves, and 96 blocks of leaves of their own color:
-with fast graphics those are drawn solid.
+with fast graphics those are drawn solid. 128-160 are the same, but always solid.
 """
 
 from ctypes import POINTER, byref, c_char, cast, create_string_buffer, pointer
@@ -19,46 +19,33 @@ TORCH_COLOR, TORCH_POWER = (1.0, 0.85, 0.55), 1.4
 # What is left of the light of the sky at night.
 MOON_COLOR = (0.115, 0.115, 0.24)
 
+# The light is worked out at the corners of each face, not at each pixel: through leaves, glass and water many
+# layers are drawn over each other, and there each pixel counts many times.
 VERTEX = '''
 #version 120
 uniform vec3 tints[32];
-varying vec3 light;
-varying vec3 tint;
-varying vec2 uv;
-varying float visibility;
-varying float leaves;
-void main() {
-    gl_Position = ftransform();
-    light = gl_Color.rgb;
-    int kind = int(gl_Color.a * 255.0 + 0.5);
-    leaves = kind >= 64 && kind <= 96 ? 1.0 : 0.0;
-    tint = kind < 32 ? tints[kind] : kind < 96 && kind >= 64 ? tints[kind - 48] : vec3(1.0);
-    uv = gl_MultiTexCoord0.xy;
-    float distance = length((gl_ModelViewMatrix * gl_Vertex).xyz);
-    visibility = clamp((gl_Fog.end - distance) * gl_Fog.scale, 0.0, 1.0);
-}
-'''
-
-FRAGMENT = '''
-#version 120
-uniform sampler2D atlas;
 uniform float daylight;
 uniform vec3 ambient;
 uniform float gamma;
 uniform float solid_leaves;
-varying vec3 light;
-varying vec3 tint;
+varying vec3 shade;
 varying vec2 uv;
 varying float visibility;
-varying float leaves;
+varying float filled;
 float curve(float level) { return level / (4.0 - 3.0 * level); }
 void main() {
-    vec4 color = texture2D(atlas, uv);
-    if (leaves * solid_leaves > 0.5) {
-        // The holes of the leaves are dark.
-        color = color.a < 0.5 ? vec4(0.25, 0.25, 0.25, 1.0) : vec4(color.rgb, 1.0);
-    }
-    color.rgb *= tint;
+    gl_Position = ftransform();
+    vec3 light = gl_Color.rgb;
+    int kind = int(gl_Color.a * 255.0 + 0.5);
+    // Leaves are 64 to 96, or 64 more when they are inside of others and always solid.
+    bool inside = kind >= 128 && kind <= 160;
+    if (inside) kind -= 64;
+    filled = inside ? 1.0 : kind >= 64 && kind <= 96 ? solid_leaves : 0.0;
+    vec3 tint = kind < 32 ? tints[kind] : kind < 96 && kind >= 64 ? tints[kind - 48] : vec3(1.0);
+    uv = gl_MultiTexCoord0.xy;
+    float distance = length((gl_ModelViewMatrix * gl_Vertex).xyz);
+    visibility = clamp((gl_Fog.end - distance) * gl_Fog.scale, 0.0, 1.0);
+
     vec3 total = ambient + curve(light.g) * mix(vec3(%f, %f, %f), vec3(1.0), daylight);
     float near = 2.0 * light.r - 1.0;
     total += curve(light.r) * %f * mix(vec3(%f, %f, %f), vec3(1.0), 0.9 * near * near);
@@ -67,10 +54,26 @@ void main() {
     float most = max(max(total.r, total.g), total.b);
     float dark = 1.0 - most;
     total = mix(total, total * (1.0 - dark * dark * dark * dark) / most, gamma);
-    color.rgb *= total * light.b;
-    gl_FragColor = vec4(mix(gl_Fog.color.rgb, color.rgb, visibility), color.a);
+    shade = total * light.b * tint;
 }
 ''' % (MOON_COLOR + (TORCH_POWER,) + TORCH_COLOR)
+
+FRAGMENT = '''
+#version 120
+uniform sampler2D atlas;
+varying vec3 shade;
+varying vec2 uv;
+varying float visibility;
+varying float filled;
+void main() {
+    vec4 color = texture2D(atlas, uv);
+    if (filled > 0.5) {
+        // The holes of the leaves are dark, and green since tints only correct the green of the texture.
+        color = color.a < 0.5 ? vec4(0.13, 0.2, 0.06, 1.0) : vec4(color.rgb, 1.0);
+    }
+    gl_FragColor = vec4(mix(gl_Fog.color.rgb, color.rgb * shade, visibility), color.a);
+}
+'''
 
 _program = None
 _locations = {}

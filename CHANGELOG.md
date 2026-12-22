@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A cactus pricks the player and the mobs who touch it.
 
 ### Changed
+- Much faster with many leaves, glass, ice or water in view: masses of leaves are only seen through on their outside, and the light is worked out for each corner instead of each pixel.
+- The game spends less time on each frame, above all on the clouds and the sky.
 - The sky, the fog and the light are the ones of modern Minecraft: the sky fades towards the horizon, the sun rises and sets in a glow on its side, nights are blue and dim instead of black, and only the last stretch of land is hidden by the fog.
 - The menus blur the world behind them, instead of covering it with dirt, and a new world is set up in two tabs.
 - The hand, what it holds, punching, eating and drawing a bow look and move as in Minecraft, and the hand lowers to change what it holds and follows the view a little late.
