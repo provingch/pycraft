@@ -1,8 +1,15 @@
-"""The connection of this game to a server where others play. It knows nothing of windows."""
+"""The connection of this game to a server where others play, and the server it starts to open its own world.
 
+Nothing here knows of windows.
+"""
+
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 from . import protocol
 from .protocol import Closed
@@ -10,6 +17,8 @@ from .protocol import Closed
 CONNECT_SECONDS = 10.0
 # Without a word from the server for this long, it is gone.
 SILENCE_SECONDS = 30.0
+# How long a server may take to save and end.
+SAVING_SECONDS = 60.0
 
 
 def parse_address(text):
@@ -26,6 +35,64 @@ def parse_address(text):
     if not host or not 0 < port < 65536:
         raise ValueError('bad address')
     return host, port
+
+
+def own_address():
+    """Return the address of this computer for the others in its network, or None without one."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            # Nothing is sent: it only chooses the way out.
+            sock.connect(('10.255.255.255', 1))
+            return sock.getsockname()[0]
+        except OSError:
+            return None
+
+
+class HostedServer(object):
+    """A server in a process of its own, for a world of this game. It saves and ends when this game does."""
+
+    def __init__(self, world_id, owner, port, most, password):
+        # The port once it is ready, or why it did not start.
+        self.port = self.error = None
+        self.trouble = None
+        command = [sys.executable, str(Path(__file__).resolve().parent.parent / 'main.py'), '--server', '--hosted',
+                   '--world=%s' % world_id, '--owner=%s' % owner, '--port=%d' % port, '--max-players=%d' % most]
+        try:
+            self.process = subprocess.Popen(
+                # The password is not in the command, which others in this computer can see.
+                command, env=dict(os.environ, PYCRAFT_PASSWORD=password), stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, encoding='utf-8', errors='replace',
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except OSError as exc:
+            self.process, self.error = None, 'Could not start the server: %s' % (exc.strerror or exc)
+            return
+        threading.Thread(target=self._listen, daemon=True).start()
+
+    def _listen(self):
+        for line in self.process.stdout:
+            kind, _, rest = line.strip().partition(' ')
+            if kind == 'READY':
+                self.port = int(rest)
+            elif kind == 'ERROR':
+                self.error = rest
+            elif rest.startswith('Could not save'):
+                self.trouble = rest
+        if self.port is None and self.error is None:
+            self.error = 'The server did not start'
+
+    def close(self):
+        """Have it save and end. Return what went wrong, or None."""
+        if self.process is None:
+            return None
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        try:
+            code = self.process.wait(SAVING_SECONDS)
+        except subprocess.TimeoutExpired:
+            return 'The server is still saving the world'
+        return None if code == 0 else self.trouble or 'The server ended badly'
 
 
 class Client(object):
@@ -72,18 +139,19 @@ class Client(object):
                     raise Closed('The server did not answer')
                 time.sleep(0.01)
         except socket.gaierror:
-            self._fail('There is no server with that name')
+            self.fail('There is no server with that name')
         except Closed as exc:
-            self._fail(str(exc))
+            self.fail(str(exc))
         except OSError as exc:
-            self._fail('Could not connect: %s' % (exc.strerror or exc))
+            self.fail('Could not connect: %s' % (exc.strerror or exc))
         except (KeyError, TypeError, AttributeError, UnicodeError):
-            self._fail('That is not a PyCraft server')
+            self.fail('That is not a PyCraft server')
         finally:
             if self.closed and self.conn is not None:
                 self.conn.close()
 
-    def _fail(self, reason):
+    def fail(self, reason):
+        """End the connection because of something."""
         if self.conn is not None:
             self.conn.close()
         self.error = reason
@@ -101,16 +169,16 @@ class Client(object):
             self.conn.flush()
             fresh = self.conn.receive()
         except Closed as exc:
-            self._fail(str(exc))
+            self.fail(str(exc))
             return messages
         now = time.monotonic()
         if fresh:
             self.heard = now
         elif now - self.heard > SILENCE_SECONDS:
-            self._fail('The server stopped answering')
+            self.fail('The server stopped answering')
         for message in fresh:
             if message['t'] == 'refuse':
-                self._fail(protocol.printable(message.get('reason'), 100))
+                self.fail(protocol.printable(message.get('reason'), 100))
                 break
             messages.append(message)
         return messages

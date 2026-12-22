@@ -21,6 +21,7 @@ ACTIONS = (
     ('sprint', 'Sprint', key.LCTRL),
     ('inventory', 'Inventory', key.E),
     ('drop', 'Drop Selected Item', key.Q),
+    ('chat', 'Chat', key.T),
     ('perspective', 'Toggle Perspective', key.F5),
     ('screenshot', 'Take Screenshot', key.F2),
     ('debug', 'Debug Screen', key.F3),

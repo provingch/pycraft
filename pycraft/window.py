@@ -10,7 +10,7 @@ import pyglet
 from pyglet.window import key, mouse
 
 from . import (assets, blocks, discord, enchanting, entities, explosion, items, minecarts, models, music, options,
-               physics, placement, potions, recipes, renderer, shader, shapes, sky, storage, strongholds)
+               physics, placement, potions, protocol, recipes, renderer, shader, shapes, sky, storage, strongholds)
 from .config import (
     AIR_GLIDE,
     CHEST_SLOTS,
@@ -63,13 +63,14 @@ from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .controls import Controls
-from .menu import (ConfirmScreen, CreditsScreen, DeathScreen,
-                   LoadingScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen, WorldScreen)
+from .menu import (ChatScreen, ConfirmScreen, CreditsScreen, DeathScreen,
+                   LoadingScreen, MultiplayerScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen, WorldScreen)
 from . import end, testworld
 from .boats import Boats
 from .minecarts import Minecarts
 from .mobs import KINDS as MOB_KINDS, Mobs
 from .model import Model
+from .online import NOT_YET, Online
 from .pistons import Pistons
 from .portals import Portals
 from .redstone import Redstone
@@ -178,6 +179,8 @@ class Window(Simulation, pyglet.window.Window):
 
         # The open world. There is no model while in the title screens.
         self.model = None
+        # The server that keeps the open world, when it is not this game.
+        self.online = None
         self.world_id = self.world_name = None
         self.seed = SEED
         self.save_error = None
@@ -426,6 +429,57 @@ class Window(Simulation, pyglet.window.Window):
         self.open_screen(None)
 
     # ------------------------------------------------------------------
+    # Other players
+    # ------------------------------------------------------------------
+
+    def join(self, client, server=None):
+        """Go into the world of a server that let us in. ``server`` is its process, if this game started it."""
+        if self.model is not None:
+            self._close_world()
+        elif self.panorama is not None:
+            self.panorama.close()
+        self.panorama = None
+        self.sounds.prepare()
+        try:
+            welcome = client.welcome
+            self.world_name = protocol.printable(welcome['name'], 40)
+            self.joined = int(time.time())
+            self.seed = int(welcome['seed'])
+            set_seed(self.seed)
+            self._reset_player(MODE_CREATIVE)
+            self.elsewhere = {OVERWORLD: {
+                'generator': int(welcome['generator']), 'kept': welcome['kept'],
+                'deltas': {(x, y, z): int(value) for x, y, z, value in welcome['deltas']},
+                'signs': {(x, y, z): [protocol.printable(line, protocol.SIGN_LENGTH) for line in lines]
+                          for (x, y, z), lines in welcome['signs']},
+                'furnaces': {}, 'chests': {}}}
+            self._open_dimension(OVERWORLD)
+            self._load_player_state({'player': dict(welcome['you'], mode=MODE_CREATIVE, time_of_day=welcome['time'])})
+            self.online = Online(self, client, server)
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError) as exc:
+            client.fail('The server sent a bad message: %s' % exc)
+            if server is not None:
+                server.close()
+            self._leave_world()
+            self._tell_gone(client.error)
+            return
+        self.open_screen(None)
+
+    def _tell_gone(self, reason):
+        """Say why the world of a server is no longer open."""
+        self.open_screen(ConfirmScreen(
+            self, 'Disconnected', reason, 'Title Screen', lambda: self.open_screen(TitleScreen(self)),
+            'Multiplayer', lambda: self.open_screen(MultiplayerScreen(self))))
+
+    def _leave_server(self):
+        """Say goodbye to the server. Return what went wrong, or None."""
+        online, self.online = self.online, None
+        problem = online.close() if online is not None else None
+        if problem:
+            print(problem, file=sys.stderr)
+        return problem
+
+    # ------------------------------------------------------------------
     # Dimensions
     # ------------------------------------------------------------------
 
@@ -561,6 +615,8 @@ class Window(Simulation, pyglet.window.Window):
 
     def _teleport_egg(self, cell):
         """Move a dragon egg that someone touches to a place nearby."""
+        if self.online is not None:
+            return False
         world = self.model.world
         for _ in range(64):
             spot = tuple(c + random.randint(-15, 15) for c in cell[:1]) + (cell[1] + random.randint(-7, 7),) + (
@@ -577,18 +633,29 @@ class Window(Simulation, pyglet.window.Window):
     def quit_to_title(self):
         self._save_then(self._leave_world)
 
-    def _leave_world(self):
+    def _close_world(self):
         self.jukeboxes.stop_all()
         self.background.stop()
         self.model.close()
         self.model = None
+
+    def _leave_world(self):
+        problem = self._leave_server()
+        if self.model is not None:
+            self._close_world()
         self.world_id = self.world_name = None
         self.save_error = None
         self._reset_player(MODE_CREATIVE)
         self.open_screen(TitleScreen(self))
+        if problem:
+            self._tell_gone(problem)
 
     def quit_app(self):
-        self._save_then(pyglet.app.exit)
+        self._save_then(self._exit)
+
+    def _exit(self):
+        self._leave_server()
+        pyglet.app.exit()
 
     def on_close(self):
         self.quit_app()
@@ -841,6 +908,10 @@ class Window(Simulation, pyglet.window.Window):
                     break
 
     def save_game(self):
+        if self.online is not None:
+            # The world is the server's.
+            self.online.save()
+            return
         self._settle()
         try:
             storage.save_world(self.world_id, self.world_name, self.seed, self._player_state(),
@@ -902,6 +973,12 @@ class Window(Simulation, pyglet.window.Window):
         if self.presence_timer <= 0:
             self.presence_timer = 1.0
             self.presence.tick()
+        if self.online is not None:
+            self.online.tick(dt)
+            if self.online.client.error is not None:
+                reason = self.online.client.error
+                self._leave_world()
+                self._tell_gone(reason)
         playing = self.model is not None and not self._paused
         if playing:
             self.mobs_were = {id(mob): tuple(mob['pos']) for mob in self.mobs.all + self.mobs.dying}
@@ -911,8 +988,8 @@ class Window(Simulation, pyglet.window.Window):
 
     @property
     def _paused(self):
-        """Whether the world stands still: behind any menu but the one of death, where it goes on."""
-        return self.menu_screen is not None and not isinstance(self.menu_screen, DeathScreen)
+        """Whether the world stands still: behind any menu but the ones of death and the chat, where it goes on."""
+        return self.menu_screen is not None and not isinstance(self.menu_screen, (DeathScreen, ChatScreen))
 
     def _tick(self, dt):
         if self._paused:
@@ -968,16 +1045,21 @@ class Window(Simulation, pyglet.window.Window):
             self.sounds.block('dig', self.model.world.get(self.mining_pos), self.mining_pos)
         self._tick_ambient(dt)
         self._tick_books(dt)
-        self._tick_furnaces(dt)
-        self._tick_stands(dt)
         self._tick_effects(dt)
-        self._tick_falling(dt)
-        self.fluids.tick(dt)
-        self.redstone.tick(dt)
-        self.fire.tick(dt)
-        self._tick_tnt(dt)
-        self.farming.tick(dt)
-        self.mobs.tick(dt)
+        if self.online is None:
+            # A server moves its world by itself.
+            self._tick_furnaces(dt)
+            self._tick_stands(dt)
+            self._tick_falling(dt)
+            self.fluids.tick(dt)
+            self.redstone.tick(dt)
+            self.fire.tick(dt)
+            self._tick_tnt(dt)
+            self.farming.tick(dt)
+            self.mobs.tick(dt)
+            self.spawners.tick(dt)
+            self.leaves.tick(dt)
+            self.weather.tick(dt)
         self.minecarts.tick(dt)
         self.boats.tick(dt)
         if self.riding is not None:
@@ -985,7 +1067,6 @@ class Window(Simulation, pyglet.window.Window):
             self.velocity = [0.0, 0.0, 0.0]
         self.arrows.tick(dt)
         self.fireballs.tick(dt)
-        self.spawners.tick(dt)
         self.splashes.tick(dt)
         self.throwables.tick(dt)
         self.particles.tick(dt)
@@ -994,9 +1075,7 @@ class Window(Simulation, pyglet.window.Window):
         self.caves.tick(dt)
         self.sounds.tick_subtitles(dt)
         self.fishing.tick(dt)
-        self.leaves.tick(dt)
         self.maps.tick(dt, self.held_stack)
-        self.weather.tick(dt)
         self.gui.casting = self.fishing.bobber is not None
         self._turn_dials(dt)
         self._tick_dropped_items(dt)
@@ -1046,7 +1125,8 @@ class Window(Simulation, pyglet.window.Window):
             cactus = self.fire.cactus(*self.body())
             if cactus is not None:
                 self.damage_player(1, source=cactus, cause='cactus', push=False)
-        self.portals.tick(dt)
+        if self.online is None:
+            self.portals.tick(dt)
 
     def _update_sprint(self):
         if self.options['toggle_sprint'] and self.sprint_toggled and self.strafe[0] < 0:
@@ -1698,6 +1778,8 @@ class Window(Simulation, pyglet.window.Window):
         self.repeat_timer = PLACE_DELAY if button == mouse.RIGHT else BREAK_DELAY
         vector = self.get_sight_vector()
         block, previous = self.aim()
+        if button == mouse.RIGHT and self.online is not None and self.online.use(block):
+            return
 
         mob = self.mobs.aimed(self.eye_position, vector, MOB_REACH)
         cart = None if mob else (self.minecarts.aimed(self.eye_position, vector, MOB_REACH) or
@@ -2226,6 +2308,9 @@ class Window(Simulation, pyglet.window.Window):
         stack = slots[index]
         if not stack:
             return
+        if self.online is not None:
+            self._show_message(NOT_YET)
+            return
         count = stack['count'] if whole else 1
         self.throw(dict(stack, count=count))
         stack['count'] -= count
@@ -2256,7 +2341,7 @@ class Window(Simulation, pyglet.window.Window):
                 self._use_up_held()
         if cells[0][1] in (blocks.SIGN, blocks.WALL_SIGN):
             self.open_screen(SignScreen(self, cells[0][0]))
-        elif cells[0][1] == blocks.PUMPKIN:
+        elif cells[0][1] == blocks.PUMPKIN and self.online is None:
             self.mobs.build_golem(cells[0][0])
         return True
 
@@ -2270,6 +2355,8 @@ class Window(Simulation, pyglet.window.Window):
             return
         self.sounds.block('break', block_id, position)
         self.particles.crumble(position, block_id)
+        if self.online is not None and self.online.breaks(position):
+            return
         tool = self.held_stack
         self.remove_block(position, harvest=True, tool=tool)
         self.exhaust('mine')
@@ -2411,6 +2498,9 @@ class Window(Simulation, pyglet.window.Window):
             self.drop_stack(position, stack)
 
     def drop_stack(self, position, stack):
+        if self.online is not None:
+            # shortcut: things on the ground are lost, until the server keeps them.
+            return
         self.dropped_items.append({
             'pos': [float(v) for v in position],
             'stack': stack,
@@ -2632,6 +2722,8 @@ class Window(Simulation, pyglet.window.Window):
             self.view = (self.view + 1) % 3
         elif symbol == key.E:
             self._toggle_inventory()
+        elif symbol == key.T and self.online is not None and not self.inventory_ui.open:
+            self.open_screen(ChatScreen(self))
         elif self.inventory_ui.open:
             self._inventory_key(symbol, modifiers)
         elif symbol in self.num_keys:
@@ -3241,32 +3333,42 @@ class Window(Simulation, pyglet.window.Window):
         x, y = self.rotation
         return (self.rotation if self.view == 1 else (x + 180, -y)), position
 
-    def _draw_player(self):
-        """Draw the player, as seen from outside."""
-        x, y, z = self.drawn_position
-        head = 180 - self.rotation[0]
+    def _draw_person(self, who, position, held):
+        """Draw a player as seen from outside: the one of this game, which is the window, or an ``Other``."""
+        x, y, z = position
+        head = 180 - who.rotation[0]
         now = time.perf_counter()
-        dt, self.body_turned = min(0.1, now - self.body_turned), now
-        if self.body_yaw is None:
-            self.body_yaw = head
-        apart = (head - self.body_yaw + 180) % 360 - 180
+        dt, who.body_turned = min(0.1, now - who.body_turned), now
+        if who.body_yaw is None:
+            who.body_yaw = head
+        apart = (head - who.body_yaw + 180) % 360 - 180
         # Walking, the body turns to where the head looks; standing, only when the head goes too far.
-        if self.bob_amount > 0.1:
-            self.body_yaw += apart * min(1.0, dt * 10)
+        if who.bob_amount > 0.1:
+            who.body_yaw += apart * min(1.0, dt * 10)
         elif abs(apart) > BODY_TWIST:
-            self.body_yaw = head - math.copysign(BODY_TWIST, apart)
+            who.body_yaw = head - math.copysign(BODY_TWIST, apart)
         armor = []
-        for stack in self.armor:
+        for stack in who.armor:
             if stack is not None and items.LEATHER_ARMOR <= stack['id'] < items.DIAMOND_ARMOR + 4:
                 material, piece = divmod(stack['id'] - items.LEATHER_ARMOR, 4)
                 armor.append(models.armor_model(ARMOR_TEXTURES[material], piece))
-        me = {'kind': 'player', 'pos': (x, y - PLAYER_FEET - self.crouch * 0.1, z), 'yaw': self.body_yaw,
-              'head': (head - self.body_yaw + 180) % 360 - 180, 'tilt': -self.rotation[1],
-              'walk': self.bob_phase / 3, 'stride': min(1.0, self.bob_amount * 1.5),
-              'punch': math.sin(self.swing * math.pi), 'crouch': self.crouch, 'age': now % 1000, 'armor': armor}
-        held, light = self.held_stack, self._light_at(self.eye_position)
+        body = {'kind': 'player', 'pos': (x, y - PLAYER_FEET - who.crouch * 0.1, z), 'yaw': who.body_yaw,
+                'head': (head - who.body_yaw + 180) % 360 - 180, 'tilt': -who.rotation[1],
+                'walk': who.bob_phase / 3, 'stride': min(1.0, who.bob_amount * 1.5),
+                'punch': math.sin(who.swing * math.pi), 'crouch': who.crouch, 'age': now % 1000, 'armor': armor}
+        light = self._light_at((x, y + EYE_OFFSET, z))
         hand = None if held is None else lambda: entities.draw_held(self.gui, held, light)
-        models.draw(self.gui, me, light, hand)
+        models.draw(self.gui, body, light, hand)
+
+    def _draw_others(self, rotation):
+        """Draw the other players, and their names over them, facing a camera with some ``rotation``."""
+        near = [other for other in self.online.others.values()
+                if math.dist(other.position, self.position) < min(64, self.render_distance * 16)]
+        for other in near:
+            self._draw_person(other, other.position, other.held)
+        for other in near:
+            x, y, z = other.position
+            entities.draw_name(self.gui, other.name, (x, y + PLAYER_HEAD + 0.35 - other.crouch * 0.2, z), rotation)
 
     def _view_roll(self):
         """Return how far the view tilts, in degrees: for a moment after a hit, and a little once dead."""
@@ -3307,7 +3409,7 @@ class Window(Simulation, pyglet.window.Window):
         renderer.draw_world(self.model, daylight, camera, self.render_distance)
         self._draw_mobs()
         if self.view and self.alive:
-            self._draw_player()
+            self._draw_person(self, self.drawn_position, self.held_stack)
         for cart in self.minecarts.all:
             x, y, z = cart['pos']
             entities.draw_minecart(self.gui, cart, self._light_at((x, y + 0.5, z)))
@@ -3343,6 +3445,8 @@ class Window(Simulation, pyglet.window.Window):
             entities.draw_explosion(self.gui, smoke, self.rotation)
         self.particles.draw(self.gui, self.rotation, self._light_at)
         renderer.draw_translucent(self.model, daylight)
+        if self.online is not None:
+            self._draw_others(rotation)
         self.weather.draw(self.gui, self.eye_position, time.time() % 1000, max(0.2, daylight))
         if liquid:
             self._apply_sky()
@@ -3390,6 +3494,8 @@ class Window(Simulation, pyglet.window.Window):
         if held and held['id'] == items.MAP and held.get('map') in self.maps.all:
             self.hud.draw_map(self.maps, held['map'], self.position, self.rotation[0],
                               self.maps.all[held['map']]['dimension'] == self.model.dimension)
+        if self.online is not None:
+            self.hud.draw_chat(self.online.lines)
         if self.message_timer > 0:
             self.hud.draw_message(self.message)
         if self.options['subtitles']:

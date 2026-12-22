@@ -292,6 +292,24 @@ class Gui(object):
             text = text[:-1]
         return text + '...'
 
+    def wrap(self, text, width):
+        """Split ``text`` in rows that fit in ``width``, between words where it can be."""
+        rows, row = [], ''
+        for word in text.split(' '):
+            longer = row + ' ' + word if row else word
+            if self.text_width(longer) <= width:
+                row = longer
+                continue
+            if row:
+                rows.append(row)
+            row = ''
+            for char in word:
+                if self.text_width(row + char) > width:
+                    rows.append(row)
+                    row = ''
+                row += char
+        return rows + [row]
+
     def _label(self, text, color, scale):
         key = (text, color, scale, self.scale)
         label = self._labels.get(key)

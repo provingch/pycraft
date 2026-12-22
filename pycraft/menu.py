@@ -14,8 +14,9 @@ from pyglet.gl import (GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_MODELVIEW, GL_PROJ
                        glPushMatrix, glRotatef, glScalef, glTranslatef)
 from pyglet.window import key, mouse
 
-from . import controls, options, storage, testworld
-from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, RENDER_DISTANCES, VERSION
+from . import assets, controls, options, protocol, storage, testworld
+from .client import Client, HostedServer, parse_address
+from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, OVERWORLD, RENDER_DISTANCES, VERSION
 from .geometry import tex_coord
 from .gui import GRAY, RED, WHITE, YELLOW
 
@@ -61,9 +62,10 @@ class Slider(object):
 
 
 class TextField(object):
-    def __init__(self, x, top, w, text='', limit=32):
+    def __init__(self, x, top, w, text='', limit=32, hidden=False):
         self.x, self.top, self.w = x, top, w
-        self.text, self.limit = text, limit
+        # A ``hidden`` one, for passwords, shows only how long it is.
+        self.text, self.limit, self.hidden = text, limit, hidden
         self.focused = False
 
     def type(self, text):
@@ -123,7 +125,7 @@ class Screen(object):
             gui.rect(field.x, bottom, field.w, BUTTON_HEIGHT, (0, 0, 0, 255))
             gui.frame(field.x - 1, bottom - 1, field.w + 2, BUTTON_HEIGHT + 2,
                       WHITE if field.focused else GRAY)
-            text = field.text
+            text = '*' * len(field.text) if field.hidden else field.text
             while gui.text_width(text + '_') > field.w - 8:
                 text = text[1:]
             if field.focused and int(time.time() * 2) % 2:
@@ -208,7 +210,7 @@ class TitleScreen(Screen):
         x, top = self.center(), int(self.gui.height) // 4 + 48
         self.buttons = [
             Button(x, top, 200, 'Singleplayer', lambda: w.open_screen(WorldScreen(w))),
-            Button(x, top + 24, 200, 'Multiplayer', None, enabled=False),
+            Button(x, top + 24, 200, 'Multiplayer', lambda: w.open_screen(MultiplayerScreen(w))),
             Button(x, top + 60, 98, 'Options...', lambda: w.open_screen(OptionsScreen(w, self))),
             Button(x + 102, top + 60, 98, 'Quit Game', w.quit_app),
         ]
@@ -778,7 +780,11 @@ class SignScreen(Screen):
             self.line = (self.line + 1) % 4
 
     def back(self):
-        if not any(self.lines):
+        if self.window.online is not None:
+            # Someone may have broken it meanwhile.
+            self.window.model.signs[self.cell] = self.lines
+            self.window.online.sign(self.cell)
+        elif not any(self.lines):
             self.window.model.signs.pop(self.cell, None)
         self.window.open_screen(None)
 
@@ -789,16 +795,192 @@ class PauseScreen(Screen):
     def layout(self):
         w = self.window
         x, top = self.center(), int(self.gui.height) // 4 + 8
+        alone = w.online is None
+        # Only the open world can be shared for now.
+        shared = alone and w.model.dimension == OVERWORLD
         self.buttons = [
             Button(x, top, 200, 'Back to Game', self.back),
-            Button(x, top + 24, 200, 'Game Mode: %s' % w.mode.title(), self.toggle_mode),
-            Button(x, top + 48, 200, 'Options...', lambda: w.open_screen(OptionsScreen(w, self))),
-            Button(x, top + 84, 200, 'Save and Quit to Title', w.quit_to_title),
+            Button(x, top + 24, 200, 'Game Mode: %s' % w.mode.title(), self.toggle_mode, alone),
+            Button(x, top + 48, 200, 'Open to Others...', lambda: w.open_screen(HostScreen(w, self)), shared),
+            Button(x, top + 72, 200, 'Options...', lambda: w.open_screen(OptionsScreen(w, self))),
+            Button(x, top + 108, 200, 'Save and Quit to Title' if alone or w.online.server else 'Disconnect',
+                   w.quit_to_title),
         ]
+
+    def draw_content(self, x, y):
+        online = self.window.online
+        if online is None:
+            return
+        names = ', '.join([online.client.name] + sorted(other.name for other in online.others.values()))
+        rows = ['Playing: ' + names]
+        if online.server is not None:
+            rows.insert(0, 'Others can join at %s:%d' % (online.address, online.client.port))
+        for i, row in enumerate(rows):
+            self.label(self.gui.fit(row, self.gui.width - 10), self.gui.width / 2, 30 + i * 11, YELLOW, 'center')
 
     def toggle_mode(self):
         self.window.toggle_mode()
         self.layout()
+
+    def back(self):
+        self.window.open_screen(None)
+
+
+class FormScreen(Screen):
+    """Some fields to fill in, given by ``ask`` as (label, field), and a button to go on."""
+
+    go_text = 'Done'
+
+    def __init__(self, window, parent=None):
+        super(FormScreen, self).__init__(window)
+        self.parent = parent
+        # What was wrong the last time.
+        self.problem = None
+        self.asked = self.ask()
+        self.fields = [field for _, field in self.asked]
+        self.fields[0].focused = True
+
+    def ask(self):
+        return []
+
+    @staticmethod
+    def field(text='', limit=16, hidden=False):
+        return TextField(0, 0, 200, text, limit, hidden)
+
+    def layout(self):
+        for i, field in enumerate(self.fields):
+            field.x, field.top = self.center(), 40 + i * 35
+        left, bottom = self.center(308), int(self.gui.height)
+        self.buttons = [Button(left, bottom - 26, 150, self.go_text, self.go),
+                        Button(left + 158, bottom - 26, 150, 'Cancel', self.back)]
+
+    def draw_content(self, x, y):
+        for label, field in self.asked:
+            self.label(label, field.x, field.top - 11, GRAY)
+        if self.problem:
+            self.label(self.gui.fit(self.problem, self.gui.width - 10), self.gui.width / 2, int(self.gui.height) - 40,
+                       RED, 'center')
+
+    def key(self, symbol):
+        if symbol in (key.RETURN, key.ENTER):
+            self.go()
+        else:
+            super(FormScreen, self).key(symbol)
+
+    def go(self):
+        """Check the fields and go on."""
+
+    def check_name(self):
+        """Return the name in the first field, or None after saying what is wrong with it."""
+        name = self.fields[0].text.strip()
+        if protocol.NAME.fullmatch(name):
+            return name
+        self.problem = 'Names have up to 16 letters, numbers or _'
+        return None
+
+    @staticmethod
+    def remembered():
+        saved = assets.load_config().get('multiplayer')
+        saved = saved if isinstance(saved, dict) else {}
+        return {'name': str(saved.get('name') or 'Player%d' % random.randint(100, 999)),
+                'address': str(saved.get('address') or '')}
+
+    def remember(self, **what):
+        try:
+            assets.save_config(dict(assets.load_config(), multiplayer=dict(self.remembered(), **what)))
+        except OSError as exc:
+            self.problem = 'Could not save the options: %s' % exc
+
+    def back(self):
+        self.window.open_screen(self.parent or TitleScreen(self.window))
+
+
+class MultiplayerScreen(FormScreen):
+    title, go_text = 'Play Multiplayer', 'Join Server'
+
+    def ask(self):
+        saved = self.remembered()
+        self.address, self.password = self.field(saved['address'], 64), self.field(limit=64, hidden=True)
+        return [('Your name', self.field(saved['name'])), ('Server address, such as 192.168.1.5', self.address),
+                ('Password, if it has one', self.password)]
+
+    def go(self):
+        name = self.check_name()
+        if name is None:
+            return
+        try:
+            host, port = parse_address(self.address.text)
+        except ValueError:
+            self.problem = 'That is not an address'
+            return
+        self.remember(name=name, address=self.address.text.strip())
+        self.window.open_screen(ConnectScreen(self.window, self, Client(host, port, name, self.password.text)))
+
+
+class HostScreen(FormScreen):
+    title, go_text = 'Open to Others', 'Open World'
+
+    def ask(self):
+        self.port, self.most = self.field(str(protocol.PORT), 5), self.field(str(protocol.MAX_PLAYERS), 4)
+        self.password = self.field(limit=64, hidden=True)
+        return [('Your name', self.field(self.remembered()['name'])), ('Port', self.port),
+                ('Most players at once', self.most), ('Password, if you want one', self.password)]
+
+    def go(self):
+        name = self.check_name()
+        if name is None:
+            return
+        port, most = [int(field.text) if field.text.isdigit() else 0 for field in (self.port, self.most)]
+        if not 1024 <= port <= 65535:
+            self.problem = 'The port goes from 1024 to 65535'
+        elif not most:
+            self.problem = 'There must be room for someone'
+        else:
+            self.remember(name=name)
+            w = self.window
+            w.save_game()
+            if w.save_error:
+                self.problem = 'Could not save the world: %s' % w.save_error
+                return
+            w.open_screen(ConnectScreen(w, self, None, HostedServer(w.world_id, name, port, most, self.password.text)))
+
+
+class ChatScreen(Screen):
+    """Write to the other players, with what was said above."""
+
+    def __init__(self, window):
+        super(ChatScreen, self).__init__(window)
+        self.fields = [TextField(4, 0, 0, limit=protocol.CHAT_LENGTH)]
+        self.fields[0].focused = True
+        # The key that opens the chat also writes its letter, before the first drawing.
+        self.drawn = False
+
+    def layout(self):
+        self.fields[0].top, self.fields[0].w = int(self.gui.height) - 24, self.gui.width - 8
+
+    def draw_background(self):
+        pass
+
+    def draw_content(self, x, y):
+        self.drawn = True
+        if self.window.online is not None:
+            self.window.hud.draw_chat(self.window.online.lines, whole=True)
+
+    def click(self, x, y, button):
+        """There is nothing else to write in."""
+
+    def type(self, text):
+        if self.drawn:
+            super(ChatScreen, self).type(text)
+
+    def key(self, symbol):
+        if symbol in (key.RETURN, key.ENTER):
+            text = self.fields[0].text.strip()
+            if text and self.window.online is not None:
+                self.window.online.chat(text)
+            self.back()
+        else:
+            super(ChatScreen, self).key(symbol)
 
     def back(self):
         self.window.open_screen(None)
@@ -934,6 +1116,45 @@ class LoadingScreen(Screen):
         gui.text(self.title_text, gui.width / 2, gui.height / 2 + 8, align='center')
         gui.text(self.detail, gui.width / 2, gui.height / 2 - 12, GRAY, 'center')
         self.drawn = True
+
+
+class ConnectScreen(LoadingScreen):
+    """Shown while the game goes into a server, or starts one for the open world first."""
+
+    title_text = 'Connecting to the server'
+
+    def __init__(self, window, form, client, server=None):
+        super(ConnectScreen, self).__init__(window, None)
+        # The screen to go back to, saying what went wrong.
+        self.form, self.client, self.server = form, client, server
+        self.detail = 'Getting the world' if server is None else 'Opening the world'
+
+    def layout(self):
+        self.buttons = [Button(self.center(), int(self.gui.height) // 2 + 40, 200, 'Cancel', self.back)]
+
+    def load(self):
+        """Look, in each tick, whether it is done."""
+        if self.client is None:
+            if self.server.error:
+                self.fail(self.server.error)
+            elif self.server.port:
+                self.client = Client('127.0.0.1', self.server.port, self.form.fields[0].text.strip(),
+                                     self.form.password.text)
+        elif self.client.error:
+            self.fail(self.client.error)
+        elif self.client.welcome is not None:
+            self.window.join(self.client, self.server)
+
+    def fail(self, problem):
+        if self.client is not None:
+            self.client.close()
+        if self.server is not None:
+            self.server.close()
+        self.form.problem = problem
+        self.window.open_screen(self.form)
+
+    def back(self):
+        self.fail(None)
 
 
 class TravelScreen(LoadingScreen):

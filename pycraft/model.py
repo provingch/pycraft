@@ -271,6 +271,18 @@ class Model(object):
         """Like ``add_block``, but it can take some frames to show."""
         self._set_block(position, block_id, meta, self._dirty)
 
+    def receive(self, position, value):
+        """Take a change from a server, as ``deltas`` keep it, without telling ``on_change``."""
+        tell, self.on_change = self.on_change, None
+        if not self.is_loaded(position):
+            self._track(position, value)
+            if self._unlit is not None and (self._unlit.x, self._unlit.z) == (position[0] >> 4, position[2] >> 4):
+                # It was made without this change.
+                self._unlit = None
+        elif self.world.state(position) != (value & 255, value >> 8):
+            self.flow(position, value & 255, value >> 8)
+        self.on_change = tell
+
     def remove_block(self, position):
         """Remove the block at ``position`` from the world."""
         if position in self.world:

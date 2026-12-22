@@ -495,6 +495,30 @@ def draw_sign_text(gui, cell, block_id, meta, lines):
     glColor4f(1, 1, 1, 1)
 
 
+def draw_name(gui, name, position, rotation):
+    """Write the name of a player over them, facing the camera."""
+    width, size = gui.text_width(name), 0.025
+    glPushMatrix()
+    glTranslatef(*position)
+    glRotatef(-rotation[0], 0, 1, 0)
+    glRotatef(rotation[1], 1, 0, 0)
+    glScalef(size, size, size)
+    glDisable(GL_CULL_FACE)
+    glEnable(GL_BLEND)
+    # The dark behind the letters doesn't hide them.
+    glDepthMask(GL_FALSE)
+    gui.rect(-width / 2 - 2, -1, width + 3, 10, (0, 0, 0, 90))
+    glDepthMask(GL_TRUE)
+    glTranslatef(0, 0, 0.2)
+    glEnable(GL_ALPHA_TEST)
+    gui._draw_text(name, -width / 2, 0, (255, 255, 255, 255), 1)
+    glDisable(GL_ALPHA_TEST)
+    glDisable(GL_BLEND)
+    glEnable(GL_CULL_FACE)
+    glPopMatrix()
+    glColor4f(1, 1, 1, 1)
+
+
 def draw_minecart(gui, cart, light):
     """Draw a minecart, with its chest if it has one."""
     models.draw(gui, {'kind': 'minecart', 'pos': cart['pos'], 'yaw': cart['yaw'], 'pitch': cart['pitch'],

@@ -7,9 +7,11 @@ from pyglet.gl import *
 
 from . import maps as map_data
 from . import potions
-from .gui import GRAY, RED, WHITE
+from .gui import GRAY, RED, WHITE, YELLOW
 
 HOTBAR_SLOTS = 9
+# Seconds that a line of the chat is seen, rows of text shown, and their width.
+CHAT_SECONDS, CHAT_ROWS, CHAT_WIDTH = 10.0, 10, 240
 
 
 class HUD(object):
@@ -209,6 +211,21 @@ class HUD(object):
                 gui.text('<', x + 2, top, color, shadow=False)
             elif side > 0.3:
                 gui.text('>', x + width - 8, top, color, shadow=False)
+
+    def draw_chat(self, lines, whole=False):
+        """Show the last lines of the chat, as (when, who, text), or as many as fit with ``whole``."""
+        gui, now = self.gui, time.monotonic()
+        width = min(CHAT_WIDTH, gui.width - 8)
+        rows = []
+        for when, name, text in lines[-20:]:
+            left = 1.0 if whole else min(1.0, CHAT_SECONDS - (now - when))
+            if left > 0:
+                rows += [(row, left, WHITE if name else YELLOW)
+                         for row in gui.wrap('<%s> %s' % (name, text) if name else text, width)]
+        for i, (row, left, color) in enumerate(reversed(rows[-CHAT_ROWS:])):
+            y = 40 + i * 10
+            gui.rect(2, y - 1, width + 4, 10, (0, 0, 0, int(130 * left)))
+            gui.text(row, 4, y, color[:3] + (int(255 * left),))
 
     def draw_warning(self, text):
         self.gui.text(self.gui.fit(text, self.gui.width - 8), self.gui.width / 2,
