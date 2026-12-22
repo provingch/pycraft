@@ -178,7 +178,8 @@ To show your own Discord application instead, put its **Application ID** in `.py
 | `F11` | Full screen |
 
 In the inventory, `Shift` + click sends a stack to the other side, `1`-`9` swap
-it with a hotbar slot, `Q` throws it, and so does clicking outside.
+it with a hotbar slot, `Q` throws it, and so does clicking outside. In creative
+mode, the tabs on top switch between every item and the player's inventory.
 
 These are the usual keys: **Options → Controls → Key Binds** gives any action
 another key or mouse button.

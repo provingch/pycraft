@@ -29,6 +29,9 @@ TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': 
           'table': ('Enchant', 12), 'stand': ('Brewing Stand', 8), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8),
           'dispenser': ('Dispenser', 61)}
 TITLE_COLOR = (64, 64, 64, 255)
+# The tabs over the window in creative mode: (screen, name, icon).
+TABS = (('creative', 'Item Selection', blocks.GRASS), ('inventory', 'Survival Inventory', blocks.CHEST))
+TAB_WIDTH, TAB_HEIGHT = 26, 28
 
 
 def creative_palette():
@@ -47,6 +50,8 @@ class InventoryUI(object):
         self.palette = creative_palette()
         self.scroll_row = 0
         self.screen = 'inventory'
+        self.creative_tab = 'creative'
+        self.tabbed = False  # whether the window has the tabs of creative mode
         self.dragging = False  # whether the scrollbar is held
         self.x = self.y = 0
         self._slots = []  # (x, y, payload), with y measured upwards
@@ -54,6 +59,7 @@ class InventoryUI(object):
     def build(self):
         """Lay out the slots of the current screen."""
         state = self.get_state()
+        self.tabbed = False
         if state['chest'] is not None:
             self.screen = {DISPENSER_SLOTS: 'dispenser', CHEST_SLOTS: 'chest'}.get(len(state['chest']), 'large_chest')
         elif state['furnace'] is not None:
@@ -65,7 +71,8 @@ class InventoryUI(object):
         elif state['craft_size'] == 3:
             self.screen = 'crafting'
         elif state['mode'] == 'creative':
-            self.screen = 'creative'
+            self.screen = self.creative_tab
+            self.tabbed = True
         else:
             self.screen = 'inventory'
         _, w, h = SCREENS[self.screen]
@@ -132,6 +139,13 @@ class InventoryUI(object):
             self.scroll_row = round((top - 7.5 - y) / (112 - 17) * self._max_scroll())
             self.build()
 
+    def _tab_at(self, x, y):
+        """Return which tab of creative mode is at a point, or None."""
+        top = self.y + SCREENS[self.screen][2]
+        if not self.tabbed or not top <= y < top + TAB_HEIGHT or not 0 <= x - self.x < TAB_WIDTH * len(TABS):
+            return None
+        return int((x - self.x) // TAB_WIDTH)
+
     def _slot_at(self, x, y):
         for sx, sy, payload in self._slots:
             if sx - 1 <= x < sx + 17 and sy - 1 <= y < sy + 17:
@@ -154,6 +168,11 @@ class InventoryUI(object):
                          and 174 <= x - self.x < 188 and 6 <= y - self.y < 118)
         if self.dragging:
             self.drag(y)
+            return True
+        tab = self._tab_at(x, y)
+        if tab is not None:
+            self.creative_tab = TABS[tab][0]
+            self.build()
             return True
         if self.screen == 'table' and self._offer_at(x, y) is not None:
             self.on_click('offer', self._offer_at(x, y), button, shift)
@@ -210,6 +229,8 @@ class InventoryUI(object):
         state = self.get_state()
         texture, w, h = SCREENS[self.screen]
         gui.rect(0, 0, gui.width, gui.height, (16, 16, 16, 208), (16, 16, 16, 192))
+        if self.tabbed:
+            self._draw_tabs(h, False)
         if self.screen in ('chest', 'large_chest'):
             # The texture has six rows: draw the ones needed and then the player's slots.
             top = h - 97
@@ -221,6 +242,8 @@ class InventoryUI(object):
             gui.panel(self.x, self.y, w, h)
             for x, y, _ in self._slots:
                 gui.slot(x, y)
+        if self.tabbed:
+            self._draw_tabs(h, True)
         if self.screen in TITLES:
             title, left = TITLES[self.screen]
             gui.text(title, self.x + left, self.y + h - 14, TITLE_COLOR, shadow=False)
@@ -256,6 +279,19 @@ class InventoryUI(object):
             if stack:
                 gui.tooltip(items.stack_name(stack), mouse_x, mouse_y,
                             enchanting.describe(stack) or potions.describe(stack))
+        elif self._tab_at(mouse_x, mouse_y) is not None:
+            gui.tooltip(TABS[self._tab_at(mouse_x, mouse_y)][1], mouse_x, mouse_y)
+
+    def _draw_tabs(self, height, selected):
+        """Draw the selected tab, which goes over the window, or the other ones, which go behind."""
+        for i, (screen, _, icon) in enumerate(TABS):
+            if (screen == self.screen) != selected:
+                continue
+            x, y = self.x + i * TAB_WIDTH, self.y + height - 4
+            name = 'tab_top_%s_%d' % ('selected' if selected else 'unselected', i + 1)
+            if not self.gui.sprite('gui/sprites/container/creative_inventory/' + name, x, y, 26, 32):
+                self.gui.panel(x, y, 26, 32)
+            self.gui.stack(items.make_stack(icon, 1), x + 5, y + 8)
 
     def _draw_player(self, x, y, armor):
         """Draw the front of the default player skin, 32x64, with its armor."""

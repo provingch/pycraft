@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- In creative mode the inventory has two tabs: every item, and the player's inventory with its armor and crafting.
 - The scrollbar of the creative inventory can be dragged.
 - Discord shows what is being played, with nothing to set up; the config can name another Discord application.
 - Mouse buttons given to the inventory, to throwing or to a hotbar slot work with the inventory open, and keys given to attacking or using click its slots.
