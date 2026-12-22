@@ -157,8 +157,9 @@ To show your own Discord application instead, put its **Application ID** in `.py
 <a name="multiplayer"></a>
 <h2 align="center">Play with others</h2>
 
-**From your world:** `Esc` → **Open to Others**. Choose your name, how many can play and maybe a password. The pause
-menu then shows the address to give them. Leaving closes the world for everyone, and saves it.
+**From your world:** `Esc` → **Open to LAN**. Choose your name, how many can play and maybe a password. Others in your
+network see it in their list; the pause menu shows the address for the rest. Leaving closes the world for everyone, and
+saves it.
 
 **On a server of its own**, which goes on without anyone playing. It doesn't need Minecraft or a screen, only numpy:
 
@@ -176,9 +177,10 @@ menu then shows the address to give them. Leaving closes the world for everyone,
 
 `Ctrl` + `C` saves and stops it. It also saves every minute.
 
-**To join:** **Multiplayer** in the title screen, with your name and the address, such as `192.168.1.5`. Everyone
-needs the same version of PyCraft. If you can't get in, let the TCP port 25600 through the firewall of the computer
-with the world.
+**To join:** **Multiplayer** in the title screen. It finds the worlds open in your network, and **Add Server** keeps
+others by their address, such as `192.168.1.5`, with who is playing and how far they are. Everyone needs the same
+version of PyCraft. If you can't get in, let the TCP port 25600 through the firewall of the computer with the world;
+if the world isn't listed, let the UDP port 25601 through the firewall of yours.
 
 **Over the Internet**, a private network such as Tailscale is the safe way: what is sent is not encrypted, and
 without a password anyone who reaches the port can build. The password itself is never sent.
@@ -215,6 +217,7 @@ With 2, 4 and 8 players flying apart over new land, which is the hardest for a s
 | `Q`, `Ctrl` + `Q` | Throw one item, or the whole stack |
 | `E` | Inventory |
 | `T` | Write to the other players |
+| `Tab` | See who is playing, while it is held |
 | `Esc` | Pause menu; also saves the world |
 | `F1` | Hide the interface |
 | `F2` | Take a screenshot, saved in `screenshots/` |
@@ -224,7 +227,9 @@ With 2, 4 and 8 players flying apart over new land, which is the hardest for a s
 
 In the inventory, `Shift` + click sends a stack to the other side, `1`-`9` swap
 it with a hotbar slot, `Q` throws it, and so does clicking outside. In creative
-mode, the tabs on top switch between every item and the player's inventory.
+mode, the tabs around the window hold the blocks and items by kind, a search by
+name, and the player's inventory, where the red slot destroys what is dropped in
+it; with `Shift`, everything.
 
 These are the usual keys: **Options → Controls → Key Binds** gives any action
 another key or mouse button.
@@ -301,7 +306,8 @@ pycraft/
   entities.py      Dropped items, falling blocks and the player's hand
   hud.py           Crosshair, hotbar, health and hunger
   inventory_ui.py  Inventory, crafting, furnace, chest and creative screens
-  menu.py          Title, world, options, controls and pause screens
+  creative.py      What each tab of the creative inventory holds
+  menu.py          Title, world, server, options, controls and pause screens
   options.py       The options, their usual values and which ones are good
   discord.py       What Discord shows of the game
   controls.py      Which key or mouse button does each action
@@ -309,10 +315,10 @@ pycraft/
   recipes.py       Crafting, smelting and fuel tables
   lighting.py      Sunlight and block light propagation
   shader.py        World shader (light, day/night, fog)
-  sky.py           Daylight, sky colors, sun, moon and stars
+  sky.py           Sky colors, sun, moon, stars and clouds
   storage.py       Saved worlds
   window.py        Input, movement and game loop
-tests/             Several players on a real server: python -m unittest discover tests
+tests/             Several players on a real server, and more: python -m unittest discover tests
 docs/logo.png      Project logo
 docs/pruebas-manuales.md  Checklist to try the game by hand
 ```
@@ -336,7 +342,9 @@ add a block:
    _def(MARBLE, "Marble", (slot("calcite"),) * 3, hardness=1.5)  # top, bottom, side
    ```
 
-It then shows up in the creative inventory. Recipes go in `pycraft/recipes.py`.
+3. Put it in a tab of the creative inventory, in `pycraft/creative.py`.
+
+Recipes go in `pycraft/recipes.py`.
 
 <h2 align="center">Made by</h2>
 

@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Multiplayer, to build together: open a world to others from the pause menu, or run a server without a window with `--server`, and join by its address. Players see each other with their names, armor and what they hold, and chat with `T`. It is in creative and without mobs for now.
-- In creative mode the inventory has two tabs: every item, and the player's inventory with its armor and crafting.
+- In creative mode the inventory has the tabs of Minecraft: blocks and items by kind, a search by name, and the player's inventory, with a slot that destroys things.
+- Clouds in three dimensions that drift over the land.
+- Worlds have a picture in the list, and can be searched by name.
+- A list of servers with their players and ping, and the worlds open in the network, found by themselves.
+- Holding `Tab` shows who is playing, and the blocks that others break or place and their steps are seen and heard.
 - The scrollbar of the creative inventory can be dragged.
 - Discord shows what is being played, with nothing to set up; the config can name another Discord application.
 - Mouse buttons given to the inventory, to throwing or to a hotbar slot work with the inventory open, and keys given to attacking or using click its slots.
@@ -26,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A cactus pricks the player and the mobs who touch it.
 
 ### Changed
+- The sky, the fog and the light are the ones of modern Minecraft: the sky fades towards the horizon, the sun rises and sets in a glow on its side, nights are blue and dim instead of black, and only the last stretch of land is hidden by the fog.
+- The menus blur the world behind them, instead of covering it with dirt, and a new world is set up in two tabs.
 - The hand, what it holds, punching, eating and drawing a bow look and move as in Minecraft, and the hand lowers to change what it holds and follows the view a little late.
 - New worlds start with an empty inventory, without blocks or tools.
 - What the player holds is the same at any field of view.
@@ -38,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - PyCraft asks for the whole Minecraft folder instead of a jar, in a window with a folder dialog, and then the version if there are several. `--minecraft` and `--version` give them directly, and `--jar` is gone. A config with only a jar still works.
 
 ### Fixed
+- The buttons under the key binds could end below the screen: now the list scrolls.
 - The arms and legs of the armor swing with the ones of the player.
 - The cactus has its shape: its sides stand a pixel in, so that it no longer looks see-through at the edges.
 

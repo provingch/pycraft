@@ -26,6 +26,7 @@ Arrancar con `.venv/bin/python main.py`.
 - [ ] Crear un mundo con nombre y semilla; salir al título y volver a entrar: todo sigue igual.
 - [ ] La semilla `pruebas` arma el mundo de pruebas en unos segundos, con el jugador junto a los cofres.
 - [ ] Borrar un mundo desde la lista pide confirmación.
+- [ ] Los menús desenfocan el panorama o el mundo; cada mundo jugado unos segundos tiene su imagen en la lista, y la búsqueda lo encuentra.
 
 ## 2. Moverse y construir
 
@@ -41,11 +42,13 @@ Arrancar con `.venv/bin/python main.py`.
 - [ ] Abrir los cofres dobles: todo objeto del juego está en alguno.
 - [ ] Mover, partir y juntar pilas con clic izquierdo y derecho; nada se pierde ni se duplica.
 - [ ] Fabricar en la mesa y en la cuadrícula de 2×2; el horno funde la arena.
+- [ ] En creativo, las pestañas separan los objetos por tipo, la brújula busca por nombre (la `E` escribe, no cierra) y la casilla roja destruye.
 - [ ] En supervivencia, la armadura de hierro baja el daño.
 
 ## 4. Luz, día y clima
 
-- [ ] El sol sale y se pone; la noche oscurece y las antorchas iluminan.
+- [ ] El sol sale y se pone con un resplandor solo de su lado; la noche es azulada y las antorchas iluminan.
+- [ ] Las nubes se mueven despacio, se ven desde abajo y desde arriba, y no tapan la tierra desde abajo.
 - [ ] Llueve, nieva en lugares fríos, y las tormentas tiran rayos.
 - [ ] Dormir en la cama de noche pasa al día y fija dónde reaparecés.
 
@@ -104,8 +107,10 @@ Arrancar con `.venv/bin/python main.py`.
 
 Con dos ventanas en la misma PC (`127.0.0.1`) y después con dos PC en la misma red.
 
-- [ ] `Esc` → Open to Others abre el mundo y la pausa muestra la dirección para compartir.
-- [ ] Multiplayer en el título entra con esa dirección; una contraseña mala lo dice y deja corregirla.
+- [ ] `Esc` → Open to LAN abre el mundo; el chat y la pausa muestran la dirección para compartir.
+- [ ] Multiplayer en el título lo muestra solo, como LAN World; una contraseña mala lo dice y deja corregirla.
+- [ ] Add Server lo guarda por su dirección, con los jugadores y la señal; Edit, Delete y Direct Connection funcionan.
+- [ ] Al romper o poner un bloque, el otro lo oye y ve las partículas; también oye los pasos. `Tab` muestra quiénes juegan.
 - [ ] Se ve al otro moverse sin saltos, con su nombre, su armadura, lo que tiene en la mano, agachado y golpeando.
 - [ ] Lo que uno pone o rompe lo ve el otro al momento; el agua, la arena y la redstone terminan igual en los dos.
 - [ ] `T` abre el chat sin escribir la `t`; mientras se escribe, el jugador sigue cayendo o flotando.
