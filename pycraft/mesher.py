@@ -14,6 +14,9 @@ from .geometry import cube_vertices
 # Same layout as OpenGL's GL_T2F_C4UB_V3F.
 VERTEX = np.dtype([('uv', np.float32, 2), ('color', np.uint8, 4), ('position', np.float32, 3)])
 
+# How many layers of leaves are seen through before the solid ones.
+LEAF_LAYERS = 3
+
 # Shade of each face, in the order of FACES.
 FACE_SHADE = np.array(shapes.SIDE_SHADE)
 # Corner shade by number of opaque blocks touching it.
@@ -131,13 +134,13 @@ class Mesher(object):
         cubes = self.cubes[core]
         hides = self.hides_own[core]
         besides = [(slice(1 + dy, 17 + dy), slice(1 + dz, 17 + dz), slice(1 + dx, 17 + dx)) for dx, dy, dz in FACES]
-        # Leaves surrounded by leaves are drawn solid: a forest would be dozens of layers seen through each other.
-        # Those of the sections beside may be so too, but it can't be known from here.
-        leaves = self.leaves[ids]
-        inner = np.zeros_like(leaves)
-        if leaves.any():
-            covered = leaves | opaque
-            inner[1:-1, 1:-1, 1:-1] = leaves[1:-1, 1:-1, 1:-1] & np.logical_and.reduce([covered[b] for b in besides])
+        # Leaves deep inside of others are drawn solid: a forest would be dozens of layers seen through each other.
+        # Each turn leaves out one more layer; those of the sections beside may be deep too, but it isn't known here.
+        inner = self.leaves[ids]
+        for _ in range(LEAF_LAYERS if inner.any() else 0):
+            covered, deeper = inner | opaque, np.zeros_like(inner)
+            deeper[1:-1, 1:-1, 1:-1] = inner[1:-1, 1:-1, 1:-1] & np.logical_and.reduce([covered[b] for b in besides])
+            inner = deeper
         hidden = opaque | inner
         cells, faces = [], []
         for i, beside in enumerate(besides):

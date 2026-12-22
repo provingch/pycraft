@@ -23,15 +23,15 @@ def build(cells, fast=False):
 
 
 class LeavesTest(unittest.TestCase):
-    def test_only_the_outer_layer_is_seen_through(self):
-        kinds = build((slice(4, 9),) * 3)
-        # A cube of 5 has 27 leaves inside, solid, whose outer faces close the view: 9 on each side.
+    def test_only_the_outer_layers_are_seen_through(self):
+        kinds = build((slice(3, 12),) * 3)
+        # Under three layers, a cube of 9 has another of 3, solid, whose outer faces close the view: 9 on each side.
         self.assertEqual((kinds >= 128).sum(), 6 * 9)
-        # The other 98 draw every face but those against the ones inside.
-        self.assertEqual((kinds < 128).sum(), 98 * 6 - 6 * 9)
+        # The others draw every face but those against the solid ones.
+        self.assertEqual((kinds < 128).sum(), (9 ** 3 - 3 ** 3) * 6 - 6 * 9)
 
-    def test_a_small_crown_is_as_always(self):
-        self.assertEqual(build((slice(4, 6),) * 3).size, 8 * 6)
+    def test_a_crown_is_all_seen_through(self):
+        self.assertEqual(build((slice(4, 9),) * 3).size, 125 * 6)
 
     def test_fast_leaves_only_show_their_outside(self):
         self.assertEqual(build((slice(4, 9),) * 3, fast=True).size, 6 * 25)
