@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="#play-it"><b>Play it</b></a> ·
+  <a href="#multiplayer"><b>Play with others</b></a> ·
   <a href="#controls"><b>Controls</b></a> ·
   <a href="#minecraft-folder"><b>Minecraft folder</b></a> ·
   <a href="#development"><b>Development</b></a> ·
@@ -96,9 +97,10 @@
   note blocks, music discs, and quiet music now and then that fits where you are.
 - **Saved worlds:** as many as you want, each with its own seed and mode.
 
-<p align="center">
-  <sub>Not there yet: multiplayer.</sub>
-</p>
+<h3>With others</h3>
+
+- **Build together:** open your world to others, or run a server without a window, and see each other move, build
+  and chat. It is a first version, in creative and without mobs: see [Play with others](#multiplayer).
 
 <h2 align="center">What you need</h2>
 
@@ -152,6 +154,48 @@ To show your own Discord application instead, put its **Application ID** in `.py
 {"discord_client_id": "123456789012345678"}
 ```
 
+<a name="multiplayer"></a>
+<h2 align="center">Play with others</h2>
+
+**From your world:** `Esc` → **Open to Others**. Choose your name, how many can play and maybe a password. The pause
+menu then shows the address to give them. Leaving closes the world for everyone, and saves it.
+
+**On a server of its own**, which goes on without anyone playing. It doesn't need Minecraft or a screen, only numpy:
+
+```bash
+.venv/bin/python main.py --server --world My_World
+```
+
+| Option | Effect |
+|---|---|
+| `--world My_World` | The folder of the world in `saves/`; a new one if there is none |
+| `--seed 5` | The seed of a new world |
+| `--port 25600` | The port to listen on |
+| `--max-players 8` | The most players at once, as many as you want |
+| `--password secret` | What players must know; `PYCRAFT_PASSWORD` can hold it too, out of sight of other users |
+
+`Ctrl` + `C` saves and stops it. It also saves every minute.
+
+**To join:** **Multiplayer** in the title screen, with your name and the address, such as `192.168.1.5`. Everyone
+needs the same version of PyCraft. If you can't get in, let the TCP port 25600 through the firewall of the computer
+with the world.
+
+**Over the Internet**, a private network such as Tailscale is the safe way: what is sent is not encrypted, and
+without a password anyone who reaches the port can build. The password itself is never sent.
+
+What to expect of this first version:
+
+- Everyone plays in creative, in the overworld, without mobs or fights. A survival world stays in survival for its
+  owner, who finds their own things and place as they left them when they play alone again.
+- Chests, furnaces, brewing stands, enchanting tables, dispensers, jukeboxes, beds, portals, TNT, bows, fishing
+  rods, boats, minecarts and throwing things don't work with others yet. What is in the world is kept, and blocks
+  with something inside can't be broken.
+- The world is copied to `world.json.gz.bak`, next to it, each time it is opened to others.
+- Don't play a world alone while a server has it open: the last one to save wins.
+
+With 2, 4 and 8 players flying apart over new land, which is the hardest for a server, each step took 24, 35 and
+38 ms on average on a desktop computer (there are 50), and each player received 7, 12 and 24 KB/s.
+
 <a name="controls"></a>
 <h2 align="center">Controls</h2>
 
@@ -170,6 +214,7 @@ To show your own Discord application instead, put its **Application ID** in `.py
 | `1`-`9`, mouse wheel | Choose a hotbar slot |
 | `Q`, `Ctrl` + `Q` | Throw one item, or the whole stack |
 | `E` | Inventory |
+| `T` | Write to the other players |
 | `Esc` | Pause menu; also saves the world |
 | `F1` | Hide the interface |
 | `F2` | Take a screenshot, saved in `screenshots/` |
@@ -215,6 +260,11 @@ pycraft/
   redstone.py      Wires, switches, torches and repeaters
   music.py         Note blocks, jukeboxes and the music of the game
   dispensers.py    What dispensers throw out
+  simulation.py    What blocks do by themselves, in the game and in the server
+  protocol.py      What the server and the players say to each other
+  server.py        The world shared by several players, without a window
+  client.py        The connection to a server, and the server this game starts
+  online.py        Playing in the world of a server
   particles.py     Notes, flames, smoke, drops, crumbs and other small sprites
   mobs.py          Animals and monsters: spawning, movement, drops
   arrows.py        Arrows in the air and stuck in blocks
@@ -262,6 +312,7 @@ pycraft/
   sky.py           Daylight, sky colors, sun, moon and stars
   storage.py       Saved worlds
   window.py        Input, movement and game loop
+tests/             Several players on a real server: python -m unittest discover tests
 docs/logo.png      Project logo
 docs/pruebas-manuales.md  Checklist to try the game by hand
 ```

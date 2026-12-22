@@ -100,6 +100,20 @@ Arrancar con `.venv/bin/python main.py`.
 - [ ] Los pasos, los mobs, las puertas, los bloques musicales y los discos suenan como en Minecraft.
 - [ ] Al rato suena la música: la de creativo en creativo, la del Nether y la del End en cada uno.
 
-## 12. Rendimiento
+## 12. Multijugador
+
+Con dos ventanas en la misma PC (`127.0.0.1`) y después con dos PC en la misma red.
+
+- [ ] `Esc` → Open to Others abre el mundo y la pausa muestra la dirección para compartir.
+- [ ] Multiplayer en el título entra con esa dirección; una contraseña mala lo dice y deja corregirla.
+- [ ] Se ve al otro moverse sin saltos, con su nombre, su armadura, lo que tiene en la mano, agachado y golpeando.
+- [ ] Lo que uno pone o rompe lo ve el otro al momento; el agua, la arena y la redstone terminan igual en los dos.
+- [ ] `T` abre el chat sin escribir la `t`; mientras se escribe, el jugador sigue cayendo o flotando.
+- [ ] Un cofre con cosas no se puede romper, y al volver a jugar solo sigue con todo.
+- [ ] Al salir el anfitrión, el otro vuelve al título con el motivo; el mundo guardó lo de los dos.
+- [ ] Al cortar la red a mitad de partida, avisa en menos de un minuto y se puede volver a entrar.
+- [ ] `--server` desde la terminal: entrar, construir, `Ctrl` + `C`, arrancarlo otra vez y encontrar todo.
+
+## 13. Rendimiento
 
 - [ ] Volar a distancia 8 por terreno nuevo sin tirones notables.
