@@ -89,6 +89,8 @@ WARP_SPEED = 7.0
 
 # Beyond the furthest clouds, which are seen from further than the land.
 FAR_PLANE = 3000.0
+# How near things are still drawn: less than PLAYER_HALF_WIDTH, with room for the sway of the view.
+NEAR_CORNER = 0.15
 
 
 def get_viewport_size():
@@ -209,7 +211,11 @@ def set_3d(width, height, rotation, position,
     glViewport(0, 0, max(1, viewport[0]), max(1, viewport[1]))
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    gluPerspective(min(170.0, fov * zoom), width / float(height), 0.1, FAR_PLANE)
+    angle, aspect = min(170.0, fov * zoom), width / float(height)
+    # The corners of the near plane are further than its center, the more the wider the view: they must not reach
+    # the other side of a wall next to the player.
+    near = min(0.1, NEAR_CORNER / math.hypot(1, math.tan(math.radians(angle / 2)) * math.hypot(1, aspect)))
+    gluPerspective(angle, aspect, near, FAR_PLANE)
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
     # Before the camera transform, so the view sways around the player's head.

@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - PyCraft asks for the whole Minecraft folder instead of a jar, in a window with a folder dialog, and then the version if there are several. `--minecraft` and `--version` give them directly, and `--jar` is gone. A config with only a jar still works.
 
 ### Fixed
+- With a wide field of view, the corners of the screen showed what is behind a wall next to the player.
 - The buttons under the key binds could end below the screen: now the list scrolls.
 - The arms and legs of the armor swing with the ones of the player.
 - The cactus has its shape: its sides stand a pixel in, so that it no longer looks see-through at the edges.
