@@ -586,12 +586,14 @@ def _draw_arm(gui, light, swing, lowered):
 HAND_FOV = 70.0
 
 
-def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0, lowered=0.0):
+def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull=0.0, lowered=0.0,
+              behind=(0, 0)):
     """Draw the held item, or the arm, in front of the camera.
 
     The numbers are the ones of Minecraft. ``swing`` goes from 0 to 1 during a
     punch, ``eating`` from 0 to 1 while the food is in the mouth, ``pull`` is
-    how far a bow is drawn, and ``lowered`` how far the hand is out of view.
+    how far a bow is drawn, ``lowered`` how far the hand is out of view, and
+    ``behind`` the degrees it still has to turn, sideways and up, to follow it.
     """
     # The hand must never be cut by nearby blocks.
     glClear(GL_DEPTH_BUFFER_BIT)
@@ -604,6 +606,8 @@ def draw_hand(gui, stack, bob_amount, bob_phase, swing, light, eating=None, pull
     glPushMatrix()
     glLoadIdentity()
     renderer.apply_view_bob(bob_amount, bob_phase)
+    glRotatef(-behind[1] * 0.1, 1, 0, 0)
+    glRotatef(behind[0] * 0.1, 0, 1, 0)
     if stack is None:
         _draw_arm(gui, light, swing, lowered)
     else:

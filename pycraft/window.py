@@ -351,6 +351,8 @@ class Window(pyglet.window.Window):
         self.swing = 0.0
         # What the hand shows, and how far it is lowered to change it, from 0 to 1.
         self.shown_stack, self.lowered = None, 0.0
+        # Where the hand points: it follows the view a little late.
+        self.hand_rotation = (0, 0)
 
     # ------------------------------------------------------------------
     # Screens and worlds
@@ -761,7 +763,9 @@ class Window(pyglet.window.Window):
         return None
 
     def _tick_hand(self, dt):
-        """Lower the hand to change what it holds, and raise it again."""
+        """Have the hand follow the view, and lower it to change what it holds."""
+        late = 0.5 ** (dt * 20)
+        self.hand_rotation = tuple(r + (h - r) * late for h, r in zip(self.hand_rotation, self.rotation))
         held, shown = self.held_stack, self.shown_stack
         if (held and (held['id'], held.get('kind'))) == (shown and (shown['id'], shown.get('kind'))):
             self.shown_stack = held
@@ -3492,7 +3496,8 @@ class Window(pyglet.window.Window):
             entities.draw_hand(self.gui, self.shown_stack, bob_amount, self.bob_phase,
                                1 - self.swing if self.swing else 0.0, self._light_at(self.eye_position),
                                None if self.eating is None else min(1.0, self.eating / EATING_SECONDS),
-                               draw_power(self.drawing) if self.drawing is not None else 0.0, self.lowered)
+                               draw_power(self.drawing) if self.drawing is not None else 0.0, self.lowered,
+                               [r - h for r, h in zip(self.rotation, self.hand_rotation)])
 
     def _crack_texture(self):
         """Return the crack texture for the current mining progress, or None."""
