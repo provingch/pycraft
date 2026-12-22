@@ -233,27 +233,41 @@ class Gui(object):
         self._quads((x, y, x + w, y, x + w, y + h, x, y + h), tuple(color) * 4,
                     tex_coord(*slot), self.atlas)
 
-    def dirt_background(self, offset=0, y0=0, y1=None, shade=64):
-        """Cover the screen (or a horizontal band) with dark dirt."""
-        size = 32
-        y1 = self.height if y1 is None else y1
-        vertices, tex = [], []
-        u0, v0, u1, _, _, v1 = tex_coord(0, 1)[:6]
-        top = y1 + offset % size
-        while top > y0:
-            # Clip tiles to the band so scrolling lists stay inside it.
-            hi, lo = min(top, y1), max(top - size, y0)
-            if hi > lo:
-                va = v1 - (top - hi) / size * (v1 - v0)
-                vb = v1 - (top - lo) / size * (v1 - v0)
-                x = 0
-                while x < self.width:
-                    vertices += [x, lo, x + size, lo, x + size, hi, x, hi]
-                    tex += [u0, vb, u1, vb, u1, va, u0, va]
-                    x += size
-            top -= size
-        if vertices:
-            self._quads(vertices, (shade, shade, shade, 255) * (len(vertices) // 2), tex, self.atlas)
+    def tiled(self, path, x, y, w, h, tile=(32, 32), offset=0):
+        """Fill a rectangle with copies of a JAR texture, moved up by ``offset``. Return False without it."""
+        texture = self.repeating_texture(path)
+        if texture is None:
+            return False
+        u, top = w / tile[0], 1 - offset / tile[1]
+        bottom = top - h / tile[1]
+        self._quads((x, y, x + w, y, x + w, y + h, x, y + h), WHITE * 4, (0, bottom, u, bottom, u, top, 0, top),
+                    texture)
+        return True
+
+    def blur(self, again=False):
+        """Blur what is drawn so far, or draw again the last thing that was blurred."""
+        renderer.blur(self.width, self.height, self.scale * 0.6, again)
+
+    @contextlib.contextmanager
+    def clipped(self, y, h):
+        """Draw only inside a band of the screen."""
+        w, pixels = renderer.get_viewport_size()
+        glEnable(GL_SCISSOR_TEST)
+        glScissor(0, int(y * pixels / self.height), int(w), max(0, int(h * pixels / self.height)))
+        try:
+            yield
+        finally:
+            glDisable(GL_SCISSOR_TEST)
+
+    def picture(self, path):
+        """Load a PNG file from the disk. Return its name for ``sprite``, or None if it can't be."""
+        key = str(path)
+        try:
+            self._sprites[key] = pyglet.image.load(key).get_texture()
+        except Exception:
+            # Missing or damaged, in one of the many ways of the decoders.
+            return None
+        return key
 
     # ------------------------------------------------------------------
     # Text
@@ -380,29 +394,36 @@ class Gui(object):
 
     def button(self, x, y, w, h, text, hovered=False, enabled=True, color=None):
         name = 'button' if enabled and not hovered else 'button_highlighted' if enabled else 'button_disabled'
-        path = 'gui/sprites/widget/' + name
-        half = w / 2
-        if self.texture(path) is not None:
-            # Join both ends of the 200-wide texture, as Minecraft 1.0 did.
-            self.sprite(path, x, y, half, h, (0, 0, half, 20))
-            self.sprite(path, x + half, y, half, h, (200 - half, 0, half, 20))
-        else:
+        if not self.bar('gui/sprites/widget/' + name, x, y, w, h):
             shade = (70 if not enabled else 125 if hovered else 105)
             self.rect(x, y, w, h, (shade, shade, shade, 255))
             self.frame(x, y, w, h, WHITE if hovered and enabled else (0, 0, 0, 255))
-        color = color or (GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255))
-        self.text(self.fit(text, w - 8), x + half, y + (h - 8) / 2, color, 'center')
+        self.text(self.fit(text, w - 8), x + w / 2, y + (h - 8) / 2, color or (WHITE if enabled else GRAY), 'center')
+
+    def bar(self, path, x, y, w, h):
+        """Draw a widget of another width, joining both ends of its texture. Return False without it."""
+        texture = self.texture(path)
+        if texture is None:
+            return False
+        half = w / 2
+        self.sprite(path, x, y, half, h, (0, 0, half, texture.height))
+        self.sprite(path, x + half, y, half, h, (texture.width - half, 0, half, texture.height))
+        return True
+
+    def tab(self, x, y, w, h, text, selected, hovered):
+        """One of the tabs over a page."""
+        path = 'gui/sprites/widget/tab' + ('_selected' if selected else '') + ('_highlighted' if hovered else '')
+        if not self.bar(path, x, y, w, h):
+            self.rect(x, y, w, h, (0, 0, 0, 60 if selected else 160))
+        self.text(text, x + w / 2, y + (h - 8) / 2 - (0 if selected else 1), align='center')
+        if selected:
+            half = self.text_width(text) / 2
+            self.rect(x + w / 2 - half, y + 2, half * 2, 1, WHITE)
 
     def slider(self, x, y, w, h, text, value, hovered=False, enabled=True):
         """A bar with a handle at ``value``, from 0 to 1, and its text over them."""
-        bar = 'gui/sprites/widget/slider'
-        if self.texture(bar) is None:
-            bar = 'gui/sprites/widget/button_disabled'
-        half = w / 2
-        if self.texture(bar) is not None:
-            self.sprite(bar, x, y, half, h, (0, 0, half, 20))
-            self.sprite(bar, x + half, y, half, h, (200 - half, 0, half, 20))
-        else:
+        folder = 'gui/sprites/widget/'
+        if not self.bar(folder + 'slider', x, y, w, h) and not self.bar(folder + 'button_disabled', x, y, w, h):
             self.rect(x, y, w, h, (60, 60, 60, 255))
             self.frame(x, y, w, h, (0, 0, 0, 255))
         handle = x + value * (w - 8)
@@ -411,8 +432,8 @@ class Gui(object):
             self.sprite(name, handle, y, 8, h, (0, 0, 8, 20))
         else:
             self.button(handle, y, 8, h, '', hovered, enabled)
-        color = GRAY if not enabled else (255, 255, 160, 255) if hovered else (224, 224, 224, 255)
-        self.text(self.fit(text, w - 8), x + half, y + (h - 8) / 2, color, 'center')
+        color = WHITE if enabled else GRAY
+        self.text(self.fit(text, w - 8), x + w / 2, y + (h - 8) / 2, color, 'center')
 
     def panel(self, x, y, w, h):
         """Plain inventory window used when the JAR is not available."""

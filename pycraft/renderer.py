@@ -1,6 +1,7 @@
 """OpenGL setup and 3D drawing helpers."""
 
 import math
+from ctypes import create_string_buffer
 
 import pyglet
 from pyglet.gl import *
@@ -114,6 +115,62 @@ def set_2d(width, height):
     glOrtho(0, max(1, width), 0, max(1, height), -1, 1)
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
+
+
+BLUR_VERTEX = '''
+#version 120
+varying vec2 uv;
+void main() {
+    gl_Position = ftransform();
+    uv = gl_MultiTexCoord0.xy;
+}
+'''
+BLUR_FRAGMENT = '''
+#version 120
+uniform sampler2D screen;
+uniform vec2 step;
+varying vec2 uv;
+void main() {
+    vec3 total = vec3(0.0);
+    for (int i = -8; i <= 8; i++) {
+        total += texture2D(screen, uv + step * float(i)).rgb * (9.0 - abs(float(i)));
+    }
+    gl_FragColor = vec4(total / 81.0, 1.0);
+}
+'''
+# The program that blurs, where it takes its step, and the picture of the screen it works on.
+_blur = None
+
+
+def blur(width, height, reach, again=False):
+    """Blur all that is on a screen of ``width`` by ``height``; ``reach`` is its step, in pixels.
+
+    With ``again``, draw what was blurred the last time instead, if there was one.
+    """
+    global _blur
+    if _blur is None:
+        if again:
+            return
+        program = shader.build(BLUR_VERTEX, BLUR_FRAGMENT)
+        texture = GLuint()
+        glGenTextures(1, texture)
+        glBindTexture(GL_TEXTURE_2D, texture)
+        for name, value in ((GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR),
+                            (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)):
+            glTexParameteri(GL_TEXTURE_2D, name, value)
+        _blur = program, glGetUniformLocation(program, create_string_buffer(b'step')), texture
+    program, place, texture = _blur
+    w, h = [max(1, c) for c in get_viewport_size()]
+    glBindTexture(GL_TEXTURE_2D, texture)
+    glUseProgram(program)
+    # Across, and then up: the picture is left blurred across, ready for ``again``.
+    for step in ((0, reach / h),) if again else ((reach / w, 0), (0, reach / h)):
+        if not again:
+            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, w, h, 0)
+        glUniform2f(place, *step)
+        pyglet.graphics.draw(4, GL_QUADS, ('v2f', (0, 0, width, 0, width, height, 0, height)),
+                             ('t2f', (0, 0, 1, 0, 1, 1, 0, 1)))
+    glUseProgram(0)
 
 
 def apply_view_bob(amount, phase):

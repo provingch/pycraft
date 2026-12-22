@@ -14,6 +14,7 @@ from .config import CHEST_SLOTS, DISPENSER_SLOTS, END, MODE_CREATIVE, NETHER, OV
 
 SAVE_VERSION = 1
 SAVE_FILE = 'world.json.gz'
+ICON_FILE = 'icon.png'
 
 
 def _world_dir(world_id):
@@ -55,8 +56,14 @@ def list_worlds():
             'seed': data.get('seed', 0),
             'mode': (data.get('player') or {}).get('mode') or MODE_CREATIVE,
             'modified': path.stat().st_mtime,
+            'icon': path.with_name(ICON_FILE),
         })
     return sorted(worlds, key=lambda world: world['modified'], reverse=True)
+
+
+def icon_path(world_id):
+    """Return where the picture of a world goes."""
+    return _world_dir(world_id) / ICON_FILE
 
 
 def back_up(world_id):
@@ -69,7 +76,7 @@ def back_up(world_id):
 def delete_world(world_id):
     """Delete a save file and its folder if nothing else is in it."""
     path = _world_dir(world_id)
-    for name in (SAVE_FILE, SAVE_FILE + '.bak'):
+    for name in (SAVE_FILE, SAVE_FILE + '.bak', ICON_FILE):
         (path / name).unlink(missing_ok=True)
     try:
         path.rmdir()

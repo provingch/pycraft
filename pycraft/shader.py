@@ -113,9 +113,9 @@ def _check(get_status, get_log, handle, status):
         raise RuntimeError('Shader error: ' + log.value.decode('utf-8', 'replace'))
 
 
-def _build():
+def build(vertex, fragment):
     program = glCreateProgram()
-    for kind, source in ((GL_VERTEX_SHADER, VERTEX), (GL_FRAGMENT_SHADER, FRAGMENT)):
+    for kind, source in ((GL_VERTEX_SHADER, vertex), (GL_FRAGMENT_SHADER, fragment)):
         shader = glCreateShader(kind)
         text = create_string_buffer(source.strip().encode('ascii'))
         glShaderSource(shader, 1, byref(cast(pointer(text), POINTER(c_char))), None)
@@ -131,7 +131,7 @@ def begin(daylight, ambient=AMBIENT):
     """Use the world shader. The atlas is read from texture unit 0."""
     global _program, _tints_sent
     if _program is None:
-        _program = _build()
+        _program = build(VERTEX, FRAGMENT)
         for name in (b'daylight', b'ambient', b'tints', b'gamma', b'solid_leaves'):
             _locations[name] = glGetUniformLocation(_program, create_string_buffer(name))
     glUseProgram(_program)

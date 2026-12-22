@@ -6,6 +6,7 @@ import random
 import sys
 import time
 
+import numpy as np
 import pyglet
 from pyglet.window import key, mouse
 
@@ -63,8 +64,8 @@ from .gui import Gui
 from .hud import HOTBAR_SLOTS, HUD
 from .inventory_ui import InventoryUI
 from .controls import Controls
-from .menu import (ChatScreen, ConfirmScreen, CreditsScreen, DeathScreen,
-                   LoadingScreen, MultiplayerScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen, WorldScreen)
+from .menu import (ChatScreen, ConfirmScreen, CreditsScreen, DeathScreen, DisconnectedScreen,
+                   LoadingScreen, PauseScreen, SignScreen, TitleScreen, TravelScreen, WorldScreen)
 from . import end, testworld
 from .boats import Boats
 from .minecarts import Minecarts
@@ -100,6 +101,8 @@ ARMOR_TEXTURES = ('leather', 'gold', 'chainmail', 'iron', 'diamond')
 
 # Render distance of the world behind the title screen.
 PANORAMA_RADIUS = 2
+# The picture of a world in the list: its side, and the seconds of play before it is taken, with the land loaded.
+ICON_SIZE, ICON_SECONDS = 64, 5
 
 # How much of the speed is left on soul sand.
 SOUL_SAND_SPEED = 0.45
@@ -183,6 +186,8 @@ class Window(Simulation, pyglet.window.Window):
         # The server that keeps the open world, when it is not this game.
         self.online = None
         self.world_id = self.world_name = None
+        # Whether the open world still needs its picture for the list.
+        self.wants_icon = False
         self.seed = SEED
         self.save_error = None
         self._reset_player(MODE_CREATIVE)
@@ -400,6 +405,7 @@ class Window(Simulation, pyglet.window.Window):
                                            lambda: self.open_screen(WorldScreen(self))))
             return
         self.world_id, self.world_name = world['id'], world['name']
+        self.wants_icon = True
         self.joined = int(time.time())
         self.seed = int((save_data or world).get('seed', world['seed']))
         set_seed(self.seed)
@@ -467,9 +473,7 @@ class Window(Simulation, pyglet.window.Window):
 
     def _tell_gone(self, reason):
         """Say why the world of a server is no longer open."""
-        self.open_screen(ConfirmScreen(
-            self, 'Disconnected', reason, 'Title Screen', lambda: self.open_screen(TitleScreen(self)),
-            'Multiplayer', lambda: self.open_screen(MultiplayerScreen(self))))
+        self.open_screen(DisconnectedScreen(self, 'Disconnected', reason))
 
     def _leave_server(self):
         """Say goodbye to the server. Return what went wrong, or None."""
@@ -644,6 +648,7 @@ class Window(Simulation, pyglet.window.Window):
         if self.model is not None:
             self._close_world()
         self.world_id = self.world_name = None
+        self.wants_icon = False
         self.save_error = None
         self._reset_player(MODE_CREATIVE)
         self.open_screen(TitleScreen(self))
@@ -691,9 +696,9 @@ class Window(Simulation, pyglet.window.Window):
         self.panorama_angle = (self.panorama_angle + dt * 4 * self.options['panorama_speed'] / 100.0) % 360
 
     def draw_panorama(self):
-        """Draw the title world. Return False while it is not ready."""
-        if self.panorama is None or not self.panorama_ready:
-            return False
+        """Draw the title world, or only its sky while it is not ready."""
+        if self.panorama is None:
+            return
         self.gui.end()
         fog = sky.fog_color(0.25, PANORAMA_RADIUS)
         renderer.apply_sky_for_time(fog)
@@ -701,11 +706,11 @@ class Window(Simulation, pyglet.window.Window):
         self.clear()
         renderer.set_3d(self.width, self.height, (self.panorama_angle, -18), self.panorama_position)
         sky.draw(self.gui, 0.25, self.panorama_position, PANORAMA_RADIUS, tuple, fog)
-        renderer.draw_world(self.panorama, 1.0, self.panorama_position, PANORAMA_RADIUS)
-        renderer.draw_translucent(self.panorama, 1.0)
+        if self.panorama_ready:
+            renderer.draw_world(self.panorama, 1.0, self.panorama_position, PANORAMA_RADIUS)
+            renderer.draw_translucent(self.panorama, 1.0)
         self.clouds.draw(self.panorama_position, 0.25, tuple, fog)
         self.gui.begin()
-        return True
 
     # ------------------------------------------------------------------
     # Options
@@ -2746,6 +2751,24 @@ class Window(Simulation, pyglet.window.Window):
                 elif self.on_ground and not self.flying:
                     self._jump()
 
+    def _take_icon(self):
+        """Keep what is seen, small and square, as the picture of the world in the list."""
+        self.wants_icon = False
+        image = pyglet.image.get_buffer_manager().get_color_buffer().get_image_data()
+        pixels = np.frombuffer(image.get_data('RGBA', image.width * 4), np.uint8).reshape(image.height, image.width, 4)
+        step = min(image.width, image.height) // ICON_SIZE
+        if not step:
+            return
+        top, left = [(length - step * ICON_SIZE) // 2 for length in pixels.shape[:2]]
+        square = pixels[top:top + step * ICON_SIZE, left:left + step * ICON_SIZE]
+        small = square.reshape(ICON_SIZE, step, ICON_SIZE, step, 4).mean((1, 3)).astype(np.uint8)
+        small[..., 3] = 255
+        try:
+            pyglet.image.ImageData(ICON_SIZE, ICON_SIZE, 'RGBA', small.tobytes()).save(
+                str(storage.icon_path(self.world_id)))
+        except OSError as exc:
+            print('Could not save the picture of the world: %s' % exc, file=sys.stderr)
+
     def _take_screenshot(self):
         folder = 'screenshots'
         path = os.path.join(folder, time.strftime('%Y-%m-%d_%H.%M.%S.png'))
@@ -3285,6 +3308,8 @@ class Window(Simulation, pyglet.window.Window):
         self.clear()
         if self.model is not None:
             self._draw_game()
+            if self.wants_icon and self.menu_screen is None and time.time() - self.joined > ICON_SECONDS:
+                self._take_icon()
         self.gui.begin()
         if self.model is not None and self.menu_screen is None:
             if not self.hide_hud:
