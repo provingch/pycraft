@@ -2695,6 +2695,9 @@ class Window(Simulation, pyglet.window.Window):
         if self.menu_screen is not None:
             self.menu_screen.key(symbol)
             return
+        if self.inventory_ui.typing and symbol != key.ESCAPE:
+            # Keys write in the search: see ``on_text``.
+            return
         if action is None:
             return
         if action < 0:
@@ -2794,10 +2797,14 @@ class Window(Simulation, pyglet.window.Window):
     def on_text(self, text):
         if self.menu_screen is not None:
             self.menu_screen.type(text)
+        elif self.inventory_ui.typing:
+            self.inventory_ui.type(text)
 
     def on_text_motion(self, motion):
         if self.menu_screen is not None and motion == key.MOTION_BACKSPACE:
             self.menu_screen.backspace()
+        elif self.inventory_ui.typing and motion == key.MOTION_BACKSPACE:
+            self.inventory_ui.backspace()
 
     def _select_slot(self, index):
         self.selected_slot = index % HOTBAR_SLOTS
@@ -2884,7 +2891,7 @@ class Window(Simulation, pyglet.window.Window):
             self._update_offers()
             if chest is not None and self._is_chest(chest[0]):
                 self.sounds.play('chest_open', self._chest_place(chest[0]))
-            self.inventory_ui.open = True
+            self.inventory_ui.open, self.inventory_ui.drawn = True, False
         self._release_controls()
         self.set_exclusive_mouse(not self.inventory_ui.open)
         if self.inventory_ui.open:
@@ -2979,6 +2986,8 @@ class Window(Simulation, pyglet.window.Window):
         if hovered is None or self.cursor_stack is not None:
             return
         kind, value = hovered
+        if kind == 'destroy':
+            return
         if symbol in self.num_keys:
             bar, index = self._slots_of('inv', self.num_keys.index(symbol))
             if kind == 'pick':
@@ -3067,6 +3076,12 @@ class Window(Simulation, pyglet.window.Window):
         """Handle a click on a slot of the open window."""
         if kind == 'offer':
             self._enchant(value)
+        elif kind == 'destroy':
+            if shift:
+                # Everything, as in Minecraft.
+                self.inventory.clear()
+                self.armor[:] = [None] * 4
+            self.cursor_stack = None
         elif shift and self.cursor_stack is None:
             self._send_away(kind, value)
         elif kind == 'pick':

@@ -4,9 +4,11 @@ The layouts match Minecraft's container textures, so slots line up with them.
 Positions are measured from the top left of the window, in GUI units.
 """
 
+import time
+
 from pyglet.window import mouse
 
-from . import blocks, enchanting, items, potions
+from . import creative, enchanting, items, potions
 from .config import CHEST_SLOTS, DISPENSER_SLOTS
 
 SLOT = 18
@@ -24,21 +26,18 @@ SCREENS = {
     'large_chest': ('gui/container/generic_54', 176, 222),
     'dispenser': ('gui/container/dispenser', 176, 166),
     'creative': ('gui/container/creative_inventory/tab_items', 195, 136),
+    'search': ('gui/container/creative_inventory/tab_item_search', 195, 136),
+    'survival': ('gui/container/creative_inventory/tab_inventory', 195, 136),
 }
-TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'creative': ('Item Selection', 8),
+TITLES = {'crafting': ('Crafting', 29), 'furnace': ('Furnace', 60), 'search': ('Search Items', 8),
           'table': ('Enchant', 12), 'stand': ('Brewing Stand', 8), 'chest': ('Chest', 8), 'large_chest': ('Large Chest', 8),
           'dispenser': ('Dispenser', 61)}
 TITLE_COLOR = (64, 64, 64, 255)
-# The tabs over the window in creative mode: (screen, name, icon).
-TABS = (('creative', 'Item Selection', blocks.GRASS), ('inventory', 'Survival Inventory', blocks.CHEST))
+# The screens with things to take.
+PALETTES = ('creative', 'search')
+# The tabs around the window in creative mode, and how much of them comes out of it.
 TAB_WIDTH, TAB_HEIGHT = 26, 28
-
-
-def creative_palette():
-    """Return every block and item, one of each."""
-    ids = list(blocks.all_placeable())
-    ids += sorted(items.ITEMS, key=lambda i: (items.ITEMS[i]['kind'] != items.KIND_TOOL, i))
-    return [items.make_stack(item_id, 1) for item_id in ids]
+SEARCH_LENGTH = 30
 
 
 class InventoryUI(object):
@@ -47,10 +46,13 @@ class InventoryUI(object):
         self.open = False
         self.get_state = get_state
         self.on_click = on_click  # called with (kind of slot, which one, button, whether shift is held)
-        self.palette = creative_palette()
+        self.palettes = creative.palettes()
+        self.palette = []
         self.scroll_row = 0
         self.screen = 'inventory'
-        self.creative_tab = 'creative'
+        self.creative_tab = 0  # which of ``creative.TABS``
+        self.searched = ''
+        self.drawn = False  # since it was opened, as the key that opens it also writes its letter
         self.tabbed = False  # whether the window has the tabs of creative mode
         self.dragging = False  # whether the scrollbar is held
         self.x = self.y = 0
@@ -71,7 +73,7 @@ class InventoryUI(object):
         elif state['craft_size'] == 3:
             self.screen = 'crafting'
         elif state['mode'] == 'creative':
-            self.screen = self.creative_tab
+            self.screen = {creative.SEARCH: 'search', creative.SURVIVAL: 'survival'}.get(self.creative_tab, 'creative')
             self.tabbed = True
         else:
             self.screen = 'inventory'
@@ -80,7 +82,10 @@ class InventoryUI(object):
         self.y = int((self.gui.height - h) // 2)
         self._slots = []
 
-        if self.screen == 'creative':
+        if self.screen in PALETTES:
+            self.palette = self.palettes[self.creative_tab]
+            if self.screen == 'search':
+                self.palette = [s for s in self.palette if self.searched.lower() in items.stack_name(s).lower()]
             self.scroll_row = max(0, min(self.scroll_row, self._max_scroll()))
             first = self.scroll_row * COLUMNS
             for i, stack in enumerate(self.palette[first:first + PALETTE_ROWS * COLUMNS]):
@@ -90,12 +95,17 @@ class InventoryUI(object):
             return
 
         # The player's slots are at the bottom of every window.
-        top = h - 83 if self.screen in ('chest', 'large_chest') else 84
+        top = h - 83 if self.screen in ('chest', 'large_chest') else 54 if self.screen == 'survival' else 84
+        left = 9 if self.screen == 'survival' else 8
         for i in range(COLUMNS):
-            self._add(8 + i * SLOT, top + 58, ('inv', i))
+            self._add(left + i * SLOT, top + 58, ('inv', i))
         for i in range(27):
-            self._add(8 + i % COLUMNS * SLOT, top + i // COLUMNS * SLOT, ('inv', 9 + i))
-        if self.screen == 'dispenser':
+            self._add(left + i % COLUMNS * SLOT, top + i // COLUMNS * SLOT, ('inv', 9 + i))
+        if self.screen == 'survival':
+            for i in range(4):
+                self._add(54 + i // 2 * 54, 6 + i % 2 * 27, ('armor', i))
+            self._add(173, 112, ('destroy', 0))
+        elif self.screen == 'dispenser':
             for i in range(DISPENSER_SLOTS):
                 self._add(62 + i % 3 * SLOT, 17 + i // 3 * SLOT, ('chest', i))
         elif state['chest'] is not None:
@@ -128,23 +138,47 @@ class InventoryUI(object):
         return max(0, -(-len(self.palette) // COLUMNS) - PALETTE_ROWS)
 
     def scroll(self, amount):
-        if self.screen == 'creative':
+        if self.screen in PALETTES:
             self.scroll_row -= int(amount)
             self.build()
 
     def drag(self, y):
         """Move the scrollbar, if it is held, to a height of the window."""
-        if self.dragging and self.screen == 'creative':
+        if self.dragging and self.screen in PALETTES:
             top = self.y + SCREENS['creative'][2] - 18
             self.scroll_row = round((top - 7.5 - y) / (112 - 17) * self._max_scroll())
             self.build()
 
     def _tab_at(self, x, y):
         """Return which tab of creative mode is at a point, or None."""
-        top = self.y + SCREENS[self.screen][2]
-        if not self.tabbed or not top <= y < top + TAB_HEIGHT or not 0 <= x - self.x < TAB_WIDTH * len(TABS):
-            return None
-        return int((x - self.x) // TAB_WIDTH)
+        for i in range(len(creative.TABS) if self.tabbed else 0):
+            left, bottom, over = self._tab_place(i)
+            if left <= x < left + TAB_WIDTH and (4 if over else 0) <= y - bottom < TAB_HEIGHT + (4 if over else 0):
+                return i
+        return None
+
+    def _tab_place(self, tab):
+        """Return the left and bottom of a tab, and whether it is over the window."""
+        _, _, _, column, over = creative.TABS[tab]
+        # The last ones go to the right.
+        left = column * 27 if column < 5 else SCREENS['creative'][1] - 27 * (7 - column) + 1
+        return self.x + left, self.y + (SCREENS['creative'][2] - 4 if over else -TAB_HEIGHT), over
+
+    @property
+    def typing(self):
+        """Whether keys write what to search for."""
+        return self.open and self.tabbed and self.screen == 'search'
+
+    def type(self, text):
+        if self.drawn:
+            self._search((self.searched + ''.join(c for c in text if ' ' <= c <= '~'))[:SEARCH_LENGTH])
+
+    def backspace(self):
+        self._search(self.searched[:-1])
+
+    def _search(self, text):
+        self.searched, self.scroll_row = text, 0
+        self.build()
 
     def _slot_at(self, x, y):
         for sx, sy, payload in self._slots:
@@ -164,14 +198,14 @@ class InventoryUI(object):
 
     def handle_click(self, x, y, button, shift=False):
         """Handle a click in GUI units. Return True if it hit something."""
-        self.dragging = (self.screen == 'creative' and button == mouse.LEFT
+        self.dragging = (self.screen in PALETTES and button == mouse.LEFT
                          and 174 <= x - self.x < 188 and 6 <= y - self.y < 118)
         if self.dragging:
             self.drag(y)
             return True
         tab = self._tab_at(x, y)
         if tab is not None:
-            self.creative_tab = TABS[tab][0]
+            self.creative_tab, self.searched, self.scroll_row = tab, '', 0
             self.build()
             return True
         if self.screen == 'table' and self._offer_at(x, y) is not None:
@@ -214,6 +248,8 @@ class InventoryUI(object):
         kind, value = payload
         if kind == 'pick':
             return value
+        if kind == 'destroy':
+            return None
         if kind == 'result':
             return state['craft_result']
         if kind == 'furnace':
@@ -226,11 +262,12 @@ class InventoryUI(object):
 
     def draw(self, mouse_x, mouse_y):
         gui = self.gui
+        self.drawn = True
         state = self.get_state()
         texture, w, h = SCREENS[self.screen]
         gui.rect(0, 0, gui.width, gui.height, (16, 16, 16, 208), (16, 16, 16, 192))
         if self.tabbed:
-            self._draw_tabs(h, False)
+            self._draw_tabs(False)
         if self.screen in ('chest', 'large_chest'):
             # The texture has six rows: draw the ones needed and then the player's slots.
             top = h - 97
@@ -243,11 +280,18 @@ class InventoryUI(object):
             for x, y, _ in self._slots:
                 gui.slot(x, y)
         if self.tabbed:
-            self._draw_tabs(h, True)
+            self._draw_tabs(True)
         if self.screen in TITLES:
             title, left = TITLES[self.screen]
             gui.text(title, self.x + left, self.y + h - 14, TITLE_COLOR, shadow=False)
-        if self.screen == 'inventory':
+        if self.screen == 'creative':
+            gui.text(creative.TABS[self.creative_tab][0], self.x + 8, self.y + h - 14, TITLE_COLOR, shadow=False)
+        elif self.screen == 'survival':
+            # There is no second hand here.
+            gui.rect(self.x + 34, self.y + h - 37, 18, 18, (198, 198, 198, 255))
+            if textured:
+                self._draw_player(self.x + 82, self.y + h - 48, state['armor'], 1.25)
+        elif self.screen == 'inventory':
             gui.text('Crafting', self.x + 97, self.y + h - 14, TITLE_COLOR, shadow=False)
             if textured:
                 self._draw_player(self.x + 35, self.y + h - 74, state['armor'])
@@ -257,8 +301,13 @@ class InventoryUI(object):
             self._draw_stand(state['stand'], h)
         elif self.screen == 'table':
             self._draw_offers(state, mouse_x, mouse_y)
-        elif self.screen == 'creative':
+        if self.screen in PALETTES:
             self._draw_scrollbar(h)
+        if self.screen == 'search':
+            text = self.searched + ('_' if int(time.time() * 3) % 2 else '')
+            while gui.text_width(text) > 86:
+                text = text[1:]
+            gui.text(text, self.x + 82, self.y + h - 14)
 
         for x, y, payload in self._slots:
             if payload[0] == 'armor' and not state['armor'][payload[1]]:
@@ -280,21 +329,21 @@ class InventoryUI(object):
                 gui.tooltip(items.stack_name(stack), mouse_x, mouse_y,
                             enchanting.describe(stack) or potions.describe(stack))
         elif self._tab_at(mouse_x, mouse_y) is not None:
-            gui.tooltip(TABS[self._tab_at(mouse_x, mouse_y)][1], mouse_x, mouse_y)
+            gui.tooltip(creative.TABS[self._tab_at(mouse_x, mouse_y)][0], mouse_x, mouse_y)
 
-    def _draw_tabs(self, height, selected):
+    def _draw_tabs(self, selected):
         """Draw the selected tab, which goes over the window, or the other ones, which go behind."""
-        for i, (screen, _, icon) in enumerate(TABS):
-            if (screen == self.screen) != selected:
+        for i, (_, _, icon, column, _) in enumerate(creative.TABS):
+            if (i == self.creative_tab) != selected:
                 continue
-            x, y = self.x + i * TAB_WIDTH, self.y + height - 4
-            name = 'tab_top_%s_%d' % ('selected' if selected else 'unselected', i + 1)
+            x, y, over = self._tab_place(i)
+            name = 'tab_%s_%s_%d' % ('top' if over else 'bottom', 'selected' if selected else 'unselected', column + 1)
             if not self.gui.sprite('gui/sprites/container/creative_inventory/' + name, x, y, 26, 32):
                 self.gui.panel(x, y, 26, 32)
-            self.gui.stack(items.make_stack(icon, 1), x + 5, y + 8)
+            self.gui.stack(items.make_stack(icon, 1), x + 5, y + (7 if over else 9))
 
-    def _draw_player(self, x, y, armor):
-        """Draw the front of the default player skin, 32x64, with its armor."""
+    def _draw_player(self, x, y, armor, size=2):
+        """Draw the front of the default player skin, 16x32 times some size, with its armor."""
         # (left, bottom, region of the texture)
         head = ((4, 24, (8, 8, 8, 8)),)
         arms = ((0, 12, (44, 20, 4, 12)), (12, 12, (44, 20, 4, 12)))
@@ -304,7 +353,8 @@ class InventoryUI(object):
         def draw(textures, parts):
             for left, bottom, region in parts:
                 for texture in textures:
-                    if self.gui.sprite(texture, x - 3 + left * 2, y + bottom * 2, region[2] * 2, region[3] * 2, region):
+                    if self.gui.sprite(texture, x - 3 + left * size, y + bottom * size, region[2] * size,
+                                       region[3] * size, region):
                         break
 
         draw(('entity/player/wide/steve',), arms + legs + body + head)
