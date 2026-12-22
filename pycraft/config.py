@@ -69,7 +69,7 @@ VERSION = '1.0.0'
 # Rendering / UI.
 ATLAS_GRID = 32  # 32x32 tiles in the atlas built from the Minecraft jar
 MENU_FONT_NAME = 'DejaVu Sans Mono'
-RENDER_DISTANCES = [2, 3, 4, 6, 8, 12]
+RENDER_DISTANCES = [2, 3, 4, 6, 8, 12, 16, 20, 24]
 
 # Neighbor offsets used for exposure, collisions and updates.
 FACES = [
