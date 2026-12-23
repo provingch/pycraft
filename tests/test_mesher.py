@@ -19,7 +19,7 @@ def build(cells, fast=False):
     mesher = Mesher(store)
     mesher.set_fast(fast)
     solid, _ = mesher.build(chunk, 0)
-    return solid['color'][::4, 3]
+    return np.concatenate([quads['color'][::4, 3] for quads in solid if quads is not None])
 
 
 class LeavesTest(unittest.TestCase):

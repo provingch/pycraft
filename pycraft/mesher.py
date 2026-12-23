@@ -6,7 +6,7 @@ for the world shader: red is block light, green sunlight and blue the shade.
 
 import numpy as np
 
-from . import blocks, shapes
+from . import blocks, shapes, sight
 from .config import FACES
 from .fluids import FALLING
 from .geometry import cube_vertices
@@ -117,18 +117,26 @@ class Mesher(object):
         """Hide the faces behind leaves, which are drawn solid, or not."""
         self.opaque[self.leaves] = fast
 
+    def passages(self, chunk, section):
+        """Return which sides of a section can be seen from which: see ``sight``."""
+        return sight.passages(~self.opaque[chunk.block_array[section * 16:section * 16 + 16]])
+
     def build(self, chunk, section):
-        """Return the (solid, water) vertex arrays of a section; either can be None."""
+        """Return the vertex arrays of a section: the solid ones and the one of water. Any of them can be None.
+
+        The solid ones are the faces that look to each side, in the order of FACES, and then what isn't a cube.
+        """
         bottom = section * 16
         own = chunk.block_array[bottom:bottom + 16]
+        nothing = (None,) * (len(FACES) + 1), None
         if not own.any():
-            return None, None
+            return nothing
         store = self.store
         # Below the world counts as opaque: nobody can look from there.
         ids = store.padded(chunk, 'block_array', bottom, bottom + 16, blocks.BEDROCK, 0)
         opaque = self.opaque[ids]
         if opaque.all():
-            return None, None
+            return nothing
         core = ids[1:-1, 1:-1, 1:-1]
         own_meta = chunk.meta_array[bottom:bottom + 16]
         cubes = self.cubes[core]
@@ -162,7 +170,7 @@ class Mesher(object):
         if dark.any():
             sky, glow = self._brighten(sky, dark), self._brighten(glow, dark)
 
-        solid, water = [], []
+        solid, others, water = [None] * len(FACES), [], []
         if cells.size:
             quads, kinds = self._cube_faces(cells, faces, ids, own_meta, opaque, sky, glow, origin, surface,
                                             chunk.biomes)
@@ -171,17 +179,18 @@ class Mesher(object):
             wet = kinds == blocks.WATER
             if wet.any():
                 water.append(quads[wet].ravel())
-                quads = quads[~wet]
-            solid.append(quads.ravel())
+                quads, faces = quads[~wet], faces[~wet]
+            # They are already in the order of FACES.
+            solid = np.split(quads, np.searchsorted(faces, np.arange(1, len(FACES))))
         models = np.flatnonzero(self.models[core])
         if models.size:
             clear = self.clear[core.ravel()[models]]
-            for found, parts in ((models[~clear], solid), (models[clear], water)):
+            for found, parts in ((models[~clear], others), (models[clear], water)):
                 parts += self._shapes(found, core, own_meta, ids, sky, glow, origin, opaque,
                                       lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel(),
                                       chunk.biomes)
-        solid, water = [np.concatenate(parts) if parts else None for parts in (solid, water)]
-        return solid if solid is not None and solid.size else None, water
+        others, water = [np.concatenate(parts) if parts else None for parts in (others, water)]
+        return tuple(quads.ravel() if quads is not None and quads.size else None for quads in (*solid, others)), water
 
     def _surface(self, chunk, bottom, ids, core):
         """Return the height of each liquid at the corners of the cells.

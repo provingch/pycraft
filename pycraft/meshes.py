@@ -1,10 +1,18 @@
 """Section meshes on the graphics card, drawn only when the camera sees them."""
 
+import math
+import time
+
 import numpy as np
 from pyglet.gl import *
 
+from .config import FACES
+from .sight import Sight
+
 # From the center of a section to its corner.
 _RADIUS = 14
+# Seconds that sections just loaded may wait to hide what is behind them.
+_PATIENCE = 0.25
 
 
 def compile_quads(vertices):
@@ -28,11 +36,14 @@ def _matrix(name):
 
 class MeshCache(object):
     def __init__(self):
-        # (chunk x, chunk z) -> {section: (solid list, water list)}; 0 is empty.
+        # (chunk x, chunk z) -> {section: lists}, in the order of ``Mesher.build``; 0 is empty.
         self._chunks = {}
         # Arrays of centers and lists, rebuilt after changes.
         self._table = None
         self._visible = None
+        self._sight = Sight()
+        # Which sections aren't hidden by others: (from where, the answer), and when to work it out again.
+        self._seen, self._again = (None, None), math.inf
 
     def chunks(self):
         return self._chunks.keys()
@@ -43,20 +54,25 @@ class MeshCache(object):
     def remove_chunk(self, key):
         for lists in self._chunks.pop(key).values():
             self._delete(lists)
+        self._sight.forget(*key)
         self._table = None
 
     def clear(self):
         for key in list(self._chunks):
             self.remove_chunk(key)
 
-    def store(self, key, solid, water):
-        """Replace the mesh of a (chunk x, chunk z, section)."""
+    def store(self, key, solid, water, joined):
+        """Replace the mesh of a (chunk x, chunk z, section), and which of its sides are joined: see ``sight``."""
+        more = self._sight.set(key, joined)
+        # Until then it only draws too much, unless something opened.
+        self._again = 0 if more else min(self._again, time.perf_counter() + _PATIENCE)
         sections = self._chunks[key[:2]]
         old = sections.pop(key[2], None)
         if old is not None:
             self._delete(old)
-        if solid is not None or water is not None:
-            sections[key[2]] = tuple(0 if mesh is None else compile_quads(mesh) for mesh in (solid, water))
+        meshes = (*solid, water)
+        if any(mesh is not None for mesh in meshes):
+            sections[key[2]] = tuple(0 if mesh is None else compile_quads(mesh) for mesh in meshes)
         elif old is None:
             return
         self._table = None
@@ -75,12 +91,12 @@ class MeshCache(object):
     def look(self, position, distance):
         """Pick the sections in view, nearest first, from the current matrices."""
         if self._table is None:
-            rows = [(x * 16 + 7.5, y * 16 + 7.5, z * 16 + 7.5) + lists
+            rows = [(x, y, z) + lists
                     for (x, z), sections in self._chunks.items()
                     for y, lists in sections.items()]
-            table = np.array(rows, np.float64).reshape(-1, 5)
-            self._table = table[:, :3], table[:, 3:].astype(np.uint32)
-        centers, lists = self._table
+            table = np.array(rows, np.int64).reshape(-1, 3 + len(FACES) + 2)
+            self._table = table[:, :3], table[:, :3] * 16 + 7.5, table[:, 3:].astype(np.uint32)
+        places, centers, lists = self._table
         # Rows combine clip coordinates: each plane is w plus or minus x, y or z.
         clip = _matrix(GL_MODELVIEW_MATRIX) @ _matrix(GL_PROJECTION_MATRIX)
         planes = np.stack([clip[:, 3] + sign * clip[:, axis]
@@ -92,16 +108,30 @@ class MeshCache(object):
         # Beyond the fog everything has the color of the sky.
         seen &= away < distance + _RADIUS
         order = np.flatnonzero(seen)
+        order = order[self._unhidden(places[order], position, distance)]
         order = order[np.argsort(away[order])]
         self._visible = lists[order]
+        # The faces that look away from here, in the whole section, are left out.
+        towards = (np.array(position) - centers[order]) @ np.array(FACES).T > -8.5
+        self._visible[:, :len(FACES)] *= towards
+
+    def _unhidden(self, places, position, distance):
+        """Return which of some sections aren't hidden behind others from ``position``."""
+        x, y, z = [int(math.floor((p + 0.5) / 16)) for p in position]
+        reach = int(math.ceil(distance / 16.0)) + 1
+        if self._seen[0] != (x, y, z, reach) or time.perf_counter() >= self._again:
+            self._seen, self._again = ((x, y, z, reach), self._sight.seen_from(x, y, z, reach)), math.inf
+        near = (abs(places[:, 0] - x) <= reach) & (abs(places[:, 2] - z) <= reach)
+        places = np.where(near[:, None], places, (x, 0, z))
+        return near & self._seen[1][places[:, 0] - x + reach + 1, places[:, 1] + 1, places[:, 2] - z + reach + 1]
 
     def draw_solid(self):
         # Nearest first, so hidden pixels are skipped early.
-        self._draw(self._visible[:, 0])
+        self._draw(self._visible[:, :-1].ravel())
 
     def draw_water(self):
         # Farthest first, to blend in the right order.
-        self._draw(self._visible[::-1, 1])
+        self._draw(self._visible[::-1, -1])
 
     @staticmethod
     def _draw(names):

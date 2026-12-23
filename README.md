@@ -255,6 +255,7 @@ pycraft/
   model.py         Loads chunks around the player and applies edits
   mesher.py        Turns chunk sections into visible faces
   meshes.py        Section meshes on the GPU and camera culling
+  sight.py         Which sections are hidden behind others
   renderer.py      OpenGL setup and 3D drawing
   assets.py        Block atlas built from the Minecraft jar
   installation.py  The Minecraft folder and version that everything is read from

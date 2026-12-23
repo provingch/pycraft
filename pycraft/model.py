@@ -146,7 +146,7 @@ class Model(object):
             self.meshes.add_chunk(key)
             self._meshing = (key, 0)
         section = self._meshing[1]
-        self.meshes.store(key + (section,), *self.mesher.build(self.world.chunks[key], section))
+        self._mesh(self.world.chunks[key], key + (section,))
         done = section + 1 == WORLD_HEIGHT // 16
         self._meshing = (None, 0) if done else (key, section + 1)
         return done
@@ -364,7 +364,10 @@ class Model(object):
         chunk = self.world.chunks.get(key[:2])
         # Chunks that are not drawn yet get their meshes when they load.
         if chunk is not None and key[:2] in self.meshes.chunks() and 0 <= key[2] < WORLD_HEIGHT // 16:
-            self.meshes.store(key, *self.mesher.build(chunk, key[2]))
+            self._mesh(chunk, key)
+
+    def _mesh(self, chunk, key):
+        self.meshes.store(key, *self.mesher.build(chunk, key[2]), self.mesher.passages(chunk, key[2]))
 
     def close(self):
         """Free the meshes on the graphics card."""

@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A cactus pricks the player and the mobs who touch it.
 
 ### Changed
+- What can't be seen isn't drawn: caves under the ground and other places hidden behind blocks, nor the faces that look away from the player.
 - The render distance can go up to 24 chunks, instead of 12.
 - Much faster with many leaves, glass, ice or water in view: masses of leaves are only seen through in their three outer layers, and the light is worked out for each corner instead of each pixel.
 - The game spends less time on each frame, above all on the clouds and the sky.
