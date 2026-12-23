@@ -14,7 +14,7 @@ from pyglet.gl import (GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_MODELVIEW, GL_PROJ
                        glPushMatrix, glRotatef, glScalef, glTranslatef)
 from pyglet.window import key, mouse
 
-from . import assets, controls, options, protocol, storage, testworld
+from . import assets, controls, meshes, options, protocol, storage, testworld
 from .client import Client, HostedServer, LanGames, Ping, parse_address
 from .config import END, MODE_CREATIVE, MODE_SURVIVAL, NETHER, OVERWORLD, RENDER_DISTANCES, VERSION
 from .geometry import tex_coord
@@ -313,14 +313,14 @@ def draw_logo(gui, top):
     glEnable(GL_DEPTH_TEST)
     glEnable(gui.atlas.target)
     glBindTexture(gui.atlas.target, gui.atlas.id)
-    pyglet.graphics.draw(len(vertices) // 3, GL_QUADS, ('v3f', vertices), ('c4B', colors), ('t2f', tex))
+    meshes.draw(len(vertices) // 3, GL_QUADS, ('v3f', vertices), ('c4B', colors), ('t2f', tex))
     glDisable(gui.atlas.target)
     # A dark edge around each letter, behind it.
     edge = []
     for col, row in cells:
         x0, y1 = left + col * size - 1, top - row * size + 1
         edge.extend((x0, y1 - size - 2, back, x0 + size + 2, y1 - size - 2, back, x0 + size + 2, y1, back, x0, y1, back))
-    pyglet.graphics.draw(len(edge) // 3, GL_QUADS, ('v3f', edge), ('c4B', (0, 0, 0, 255) * (len(edge) // 3)))
+    meshes.draw(len(edge) // 3, GL_QUADS, ('v3f', edge), ('c4B', (0, 0, 0, 255) * (len(edge) // 3)))
     glDisable(GL_DEPTH_TEST)
     glPopMatrix()
     glMatrixMode(GL_PROJECTION)

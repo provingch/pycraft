@@ -9,10 +9,9 @@ import random
 import time
 
 import numpy as np
-import pyglet
 from pyglet.gl import *
 
-from .meshes import compile_quads
+from . import meshes
 from .utils import daylight  # noqa: F401, the rules of the game read it from here
 
 TICKS = 24000
@@ -187,7 +186,7 @@ def _draw_glow(time_of_day, clear):
         vertices += [side * math.cos(angle) * 120 * size, math.cos(angle) * 40 * alpha * size,
                      math.sin(angle) * 120 * size]
         colors += [red, green, blue, 0.0]
-    pyglet.graphics.draw(18, GL_TRIANGLE_FAN, ('v3f', vertices), ('c4f', colors))
+    meshes.draw(18, GL_TRIANGLE_FAN, ('v3f', vertices), ('c4f', colors))
 
 
 def _draw_body(texture, side, size, clear=1.0):
@@ -200,7 +199,7 @@ def _draw_body(texture, side, size, clear=1.0):
         data.append(('t2f', (0, 0, u, 0, u, v, 0, v)))
         glEnable(texture.target)
         glBindTexture(texture.target, texture.id)
-    pyglet.graphics.draw(4, GL_QUADS, *data)
+    meshes.draw(4, GL_QUADS, *data)
     if texture is not None:
         glDisable(texture.target)
 
@@ -254,7 +253,7 @@ class Clouds(object):
                 part['position'] = (corners + np.stack((x, np.zeros_like(x), z), -1)[:, None]) * CLOUD_CELL
                 parts.append(part.ravel())
             quads = np.concatenate(parts)
-            self.pieces[key] = compile_quads(quads) if quads.size else 0
+            self.pieces[key] = meshes.compile_quads(quads) if quads.size else 0
         return self.pieces[key]
 
     def _around(self, px, pz):

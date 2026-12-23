@@ -6,7 +6,7 @@ from ctypes import create_string_buffer
 import pyglet
 from pyglet.gl import *
 
-from . import shader
+from . import meshes, shader
 from .config import END, NETHER, SECTOR_SIZE
 from .geometry import cube_vertices
 
@@ -170,7 +170,7 @@ def blur(width, height, reach, again=False):
         if not again:
             glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, w, h, 0)
         glUniform2f(place, *step)
-        pyglet.graphics.draw(4, GL_QUADS, ('v2f', (0, 0, width, 0, width, height, 0, height)),
+        meshes.draw(4, GL_QUADS, ('v2f', (0, 0, width, 0, width, height, 0, height)),
                              ('t2f', (0, 0, 1, 0, 1, 1, 0, 1)))
     glUseProgram(0)
 
@@ -282,7 +282,7 @@ def draw_breaking(position, box, texture):
     glEnable(texture.target)
     glBindTexture(texture.target, texture.id)
     glColor4f(1, 1, 1, 1)
-    pyglet.graphics.draw(24, GL_QUADS, ('v3f', _box_vertices(position, box, 0.002)),
+    meshes.draw(24, GL_QUADS, ('v3f', _box_vertices(position, box, 0.002)),
                          ('t2f', (0, 0, 1, 0, 1, 1, 0, 1) * 6))
     glDisable(texture.target)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
@@ -295,5 +295,5 @@ def draw_block_outline(position, box):
     vertex_data = _box_vertices(position, box, 0.01)
     glColor3d(0, 0, 0)
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE)
-    pyglet.graphics.draw(24, GL_QUADS, ("v3f/static", vertex_data))
+    meshes.draw(24, GL_QUADS, ('v3f', vertex_data))
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL)

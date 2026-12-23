@@ -8,10 +8,9 @@ import bisect
 import math
 import time
 
-import pyglet
 from pyglet.gl import *
 
-from . import blocks, items, models, potions, renderer, shapes
+from . import blocks, items, meshes, models, potions, renderer, shapes
 from .geometry import tex_coord
 from .gui import GLINT_COLOR, glint, shining
 
@@ -66,7 +65,7 @@ def _draw_faces(faces, uvs, color):
     data = [('v3f', vertices), ('c3f', colors)]
     if uvs is not None:
         data.append(('t2f', tex))
-    pyglet.graphics.draw(len(vertices) // 3, GL_QUADS, *data)
+    meshes.draw(len(vertices) // 3, GL_QUADS, *data)
 
 
 def _skin_box(texture, u, v, w, h, d, x, y, z, color):
@@ -357,7 +356,7 @@ def draw_stack(gui, stack, light=1.0, pull=0.0):
     if faces:
         for face in faces:
             color = [light * FACE_SHADES[face.side]] * 3 * 4
-            pyglet.graphics.draw(
+            meshes.draw(
                 4, GL_QUADS, ('v3f', [c - 0.5 for corner in face.corners for c in corner]), ('c3f', color),
                 ('t2f', [c for uv in face.atlas_coordinates() for c in uv]))
     elif is_flat(stack):
@@ -470,7 +469,7 @@ def draw_bobber(gui, position, tip, rotation, light):
         points += [tip[a] + (position[a] - tip[a]) * t - (0.3 * t * (1 - t) if a == 1 else 0) for a in range(3)]
     glDisable(GL_TEXTURE_2D)
     glColor4f(0.1, 0.1, 0.1, 1)
-    pyglet.graphics.draw(9, GL_LINE_STRIP, ('v3f', points))
+    meshes.draw(9, GL_LINE_STRIP, ('v3f', points))
     glColor4f(1, 1, 1, 1)
 
 

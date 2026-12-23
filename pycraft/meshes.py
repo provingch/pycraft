@@ -15,6 +15,32 @@ _RADIUS = 14
 _PATIENCE = 0.25
 
 
+# What each letter of a format is, for ``draw``, and the type of its numbers.
+_ARRAYS = {'v': (GL_VERTEX_ARRAY, glVertexPointer), 'c': (GL_COLOR_ARRAY, glColorPointer),
+           't': (GL_TEXTURE_COORD_ARRAY, glTexCoordPointer)}
+_NUMBERS = {'f': (GLfloat, GL_FLOAT), 'B': (GLubyte, GL_UNSIGNED_BYTE)}
+
+
+def draw(count, mode, *data):
+    """Draw some vertices at once, given as ``pyglet.graphics.draw`` takes them.
+
+    That one makes buffers and waits for the graphics card in every call, which with a picture for each heart took
+    longer than the world.
+    """
+    # Kept until they are drawn, as the card reads them then.
+    arrays = []
+    for (letter, size, number), values in data:
+        state, point = _ARRAYS[letter]
+        kind, name = _NUMBERS[number]
+        glEnableClientState(state)
+        numbers = (kind * len(values))(*values)
+        point(int(size), name, 0, numbers)
+        arrays.append((state, numbers))
+    glDrawArrays(mode, 0, count)
+    for state, _ in arrays:
+        glDisableClientState(state)
+
+
 def compile_quads(vertices):
     """Upload vertices as a display list."""
     name = glGenLists(1)

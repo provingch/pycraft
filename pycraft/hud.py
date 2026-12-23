@@ -114,16 +114,16 @@ class HUD(object):
         gui = self.gui
         value = int(-(-value // 1))
         folder = 'gui/sprites/hud/'
-        for i in range(10):
-            x = gui.width / 2 + 82 - i * 8 if from_right else gui.width / 2 - 91 + i * 8
-            points = value - i * 2
-            if gui.sprite(folder + empty, x, y):
-                if points >= 1:
-                    gui.sprite(folder + (full if points >= 2 else half), x, y)
-            else:
-                gui.rect(x, y, 7, 7, (40, 40, 40, 255))
-                if points >= 1:
-                    gui.rect(x, y, 7 if points >= 2 else 3.5, 7, color)
+        columns = [gui.width / 2 + 82 - i * 8 if from_right else gui.width / 2 - 91 + i * 8 for i in range(10)]
+        whole = value // 2
+        if gui.sprites(folder + empty, columns, y):
+            gui.sprites(folder + full, columns[:whole], y)
+            gui.sprites(folder + half, columns[whole:whole + value % 2], y)
+            return
+        for i, x in enumerate(columns):
+            gui.rect(x, y, 7, 7, (40, 40, 40, 255))
+            if value - i * 2 >= 1:
+                gui.rect(x, y, 7 if value - i * 2 >= 2 else 3.5, 7, color)
 
     def _draw_experience(self, level, progress):
         gui = self.gui

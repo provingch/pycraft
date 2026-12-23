@@ -15,7 +15,7 @@ import zipfile
 import pyglet
 from pyglet.gl import *
 
-from . import assets, blocks, items, potions, renderer, shapes
+from . import assets, blocks, items, meshes, potions, renderer, shapes
 from .config import MENU_FONT_NAME
 from .geometry import tex_coord
 
@@ -144,7 +144,7 @@ class Gui(object):
             glEnable(texture.target)
             glBindTexture(texture.target, texture.id)
             data.append(('t2f', tex))
-        pyglet.graphics.draw(count, GL_QUADS, *data)
+        meshes.draw(count, GL_QUADS, *data)
         if texture is not None:
             glDisable(texture.target)
 
@@ -213,6 +213,13 @@ class Gui(object):
 
         Return False if the texture is not available.
         """
+        return self.sprites(path, (x,), y, w, h, region, color)
+
+    def sprites(self, path, columns, y, w=None, h=None, region=None, color=WHITE):
+        """Draw a JAR texture at each x of ``columns``, at once. See ``sprite``.
+
+        Return False if the texture is not available.
+        """
         texture = self.texture(path)
         if texture is None:
             return False
@@ -224,8 +231,10 @@ class Gui(object):
         du, dv = (u1 - u0) / texture.width, (v1 - v0) / texture.height
         left, right = u0 + rx * du, u0 + (rx + rw) * du
         top, bottom = v1 - ry * dv, v1 - (ry + rh) * dv
-        self._quads((x, y, x + w, y, x + w, y + h, x, y + h), tuple(color) * 4,
-                    (left, bottom, right, bottom, right, top, left, top), texture)
+        if columns:
+            self._quads([c for x in columns for c in (x, y, x + w, y, x + w, y + h, x, y + h)],
+                        tuple(color) * 4 * len(columns),
+                        (left, bottom, right, bottom, right, top, left, top) * len(columns), texture)
         return True
 
     def tile(self, slot, x, y, w, h, color=WHITE):

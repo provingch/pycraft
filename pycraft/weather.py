@@ -9,10 +9,9 @@ import math
 import random
 
 import numpy as np
-import pyglet
 from pyglet.gl import *
 
-from . import blocks, terrain
+from . import blocks, meshes, terrain
 from .config import OVERWORLD, WORLD_HEIGHT
 
 # Seconds of clear sky and of rain, and of calm and of thunder.
@@ -294,11 +293,11 @@ class Weather(object):
                 glEnable(texture.target)
                 glBindTexture(texture.target, texture.id)
                 glColor4f(light, light, light, alpha)
-                pyglet.graphics.draw(count, GL_QUADS, ('v3f', vertices), ('t2f', uvs))
+                meshes.draw(count, GL_QUADS, ('v3f', vertices), ('t2f', uvs))
                 glDisable(texture.target)
             else:
                 glColor4f(0.6 * light, 0.7 * light, 0.9 * light, alpha * 0.25)
-                pyglet.graphics.draw(count, GL_QUADS, ('v3f', vertices))
+                meshes.draw(count, GL_QUADS, ('v3f', vertices))
         glAlphaFunc(GL_GREATER, 0.5)
         glDisable(GL_ALPHA_TEST)
         glDepthMask(GL_TRUE)
@@ -326,7 +325,7 @@ class Weather(object):
             for width, alpha in ((6, 0.3), (2, 0.9)):
                 glLineWidth(width)
                 glColor4f(0.75, 0.8, 1.0, alpha * fade)
-                pyglet.graphics.draw(len(points) // 3, GL_LINE_STRIP, ('v3f', points))
+                meshes.draw(len(points) // 3, GL_LINE_STRIP, ('v3f', points))
         glLineWidth(1)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glDisable(GL_BLEND)

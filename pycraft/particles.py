@@ -4,10 +4,9 @@ import math
 import random
 
 import numpy as np
-import pyglet
 from pyglet.gl import *
 
-from . import blocks, shapes
+from . import blocks, meshes, shapes
 from .config import WORLD_HEIGHT
 from .geometry import tex_coord
 
@@ -269,7 +268,7 @@ class Particles(object):
                 glEnable(texture.target)
                 glBindTexture(texture.target, texture.id)
                 data.append(('t2f', uvs))
-            pyglet.graphics.draw(count, GL_QUADS, *data)
+            meshes.draw(count, GL_QUADS, *data)
             if texture is not None:
                 glDisable(texture.target)
         glDisable(GL_ALPHA_TEST)
