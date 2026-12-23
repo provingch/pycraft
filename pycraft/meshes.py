@@ -2,18 +2,25 @@
 
 import math
 import time
+from ctypes import POINTER, byref
 
 import numpy as np
 from pyglet.gl import *
 
 from .config import FACES
+from .room import Room
 from .sight import Sight
 
 # From the center of a section to its corner.
 _RADIUS = 14
 # Seconds that sections just loaded may wait to hide what is behind them.
 _PATIENCE = 0.25
+# Vertices in each buffer of the graphics card, about 12 MB.
+_ROOM = 1 << 19
 
+
+# Bytes of a vertex: see ``mesher.VERTEX``.
+VERTEX_SIZE = 24
 
 # What each letter of a format is, for ``draw``, and the type of its numbers.
 _ARRAYS = {'v': (GL_VERTEX_ARRAY, glVertexPointer), 'c': (GL_COLOR_ARRAY, glColorPointer),
@@ -54,6 +61,59 @@ def compile_quads(vertices):
     return name
 
 
+class Buffer(Room):
+    """A buffer in the graphics card where many meshes share the room, counted in vertices."""
+
+    def __init__(self, room):
+        super().__init__(room)
+        self.name = GLuint()
+        glGenBuffers(1, byref(self.name))
+        glBindBuffer(GL_ARRAY_BUFFER, self.name)
+        glBufferData(GL_ARRAY_BUFFER, room * VERTEX_SIZE, None, GL_STATIC_DRAW)
+
+
+class Buffers(object):
+    """As many buffers as some kind of mesh needs."""
+
+    def __init__(self):
+        # By number, so that those of others don't change when one goes away.
+        self._all = {}
+
+    def add(self, vertices):
+        """Upload a mesh. Return (number of the buffer, first vertex)."""
+        count = len(vertices)
+        for number, buffer in self._all.items():
+            first = buffer.take(count)
+            if first is not None:
+                break
+        else:
+            number = max(self._all, default=-1) + 1
+            buffer = self._all[number] = Buffer(max(_ROOM, count))
+            first = buffer.take(count)
+        glBindBuffer(GL_ARRAY_BUFFER, buffer.name)
+        glBufferSubData(GL_ARRAY_BUFFER, first * VERTEX_SIZE, count * VERTEX_SIZE, vertices.ctypes.data)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        return number, first
+
+    def remove(self, number, first, count):
+        buffer = self._all[number]
+        buffer.give(first, count)
+        if buffer.is_empty():
+            glDeleteBuffers(1, byref(buffer.name))
+            del self._all[number]
+
+    def draw(self, number, firsts, counts):
+        """Draw parts of a buffer, as arrays with their first vertices and how many they are, in order."""
+        # Those that follow each other are drawn as one.
+        heads = np.flatnonzero(np.append(True, firsts[1:] != firsts[:-1] + counts[:-1]))
+        firsts = firsts[heads].astype(np.int32)
+        counts = np.add.reduceat(counts, heads).astype(np.int32)
+        glBindBuffer(GL_ARRAY_BUFFER, self._all[number].name)
+        glInterleavedArrays(GL_T2F_C4UB_V3F, 0, None)
+        glMultiDrawArrays(GL_QUADS, firsts.ctypes.data_as(POINTER(GLint)), counts.ctypes.data_as(POINTER(GLsizei)),
+                          len(heads))
+
+
 def _matrix(name):
     values = (GLfloat * 16)()
     glGetFloatv(name, values)
@@ -62,9 +122,11 @@ def _matrix(name):
 
 class MeshCache(object):
     def __init__(self):
-        # (chunk x, chunk z) -> {section: lists}, in the order of ``Mesher.build``; 0 is empty.
+        # (chunk x, chunk z) -> {section: row}. A row has the buffer, the first vertex and how many there are of each
+        # part, in the order of ``Mesher.build``, and then the same for the water.
         self._chunks = {}
-        # Arrays of centers and lists, rebuilt after changes.
+        self._solid, self._water = Buffers(), Buffers()
+        # Arrays of places, centers and rows, rebuilt after changes.
         self._table = None
         self._visible = None
         self._sight = Sight()
@@ -78,8 +140,8 @@ class MeshCache(object):
         self._chunks.setdefault(key, {})
 
     def remove_chunk(self, key):
-        for lists in self._chunks.pop(key).values():
-            self._delete(lists)
+        for row in self._chunks.pop(key).values():
+            self._delete(row)
         self._sight.forget(*key)
         self._table = None
 
@@ -96,18 +158,22 @@ class MeshCache(object):
         old = sections.pop(key[2], None)
         if old is not None:
             self._delete(old)
-        meshes = (*solid, water)
-        if any(mesh is not None for mesh in meshes):
-            sections[key[2]] = tuple(0 if mesh is None else compile_quads(mesh) for mesh in meshes)
+        if water is not None or any(mesh is not None for mesh in solid):
+            row = [0, 0] + [0 if mesh is None else len(mesh) for mesh in solid] + [0, 0, 0]
+            if any(row):
+                row[:2] = self._solid.add(np.concatenate([mesh for mesh in solid if mesh is not None]))
+            if water is not None:
+                row[-3:] = *self._water.add(water), len(water)
+            sections[key[2]] = tuple(row)
         elif old is None:
             return
         self._table = None
 
-    @staticmethod
-    def _delete(lists):
-        for name in lists:
-            if name:
-                glDeleteLists(name, 1)
+    def _delete(self, row):
+        if any(row[2:-3]):
+            self._solid.remove(row[0], row[1], sum(row[2:-3]))
+        if row[-1]:
+            self._water.remove(*row[-3:])
 
     def count(self):
         """Return the number of (visible, total) sections."""
@@ -117,12 +183,10 @@ class MeshCache(object):
     def look(self, position, distance):
         """Pick the sections in view, nearest first, from the current matrices."""
         if self._table is None:
-            rows = [(x, y, z) + lists
-                    for (x, z), sections in self._chunks.items()
-                    for y, lists in sections.items()]
-            table = np.array(rows, np.int64).reshape(-1, 3 + len(FACES) + 2)
-            self._table = table[:, :3], table[:, :3] * 16 + 7.5, table[:, 3:].astype(np.uint32)
-        places, centers, lists = self._table
+            rows = [(x, y, z) + row for (x, z), sections in self._chunks.items() for y, row in sections.items()]
+            table = np.array(rows, np.int64).reshape(-1, 3 + len(FACES) + 6)
+            self._table = table[:, :3], table[:, :3] * 16 + 7.5, table[:, 3:]
+        places, centers, rows = self._table
         # Rows combine clip coordinates: each plane is w plus or minus x, y or z.
         clip = _matrix(GL_MODELVIEW_MATRIX) @ _matrix(GL_PROJECTION_MATRIX)
         planes = np.stack([clip[:, 3] + sign * clip[:, axis]
@@ -136,10 +200,10 @@ class MeshCache(object):
         order = np.flatnonzero(seen)
         order = order[self._unhidden(places[order], position, distance)]
         order = order[np.argsort(away[order])]
-        self._visible = lists[order]
+        self._visible = rows[order]
         # The faces that look away from here, in the whole section, are left out.
-        towards = (np.array(position) - centers[order]) @ np.array(FACES).T > -8.5
-        self._visible[:, :len(FACES)] *= towards
+        self._towards = np.ones((order.size, len(FACES) + 1), bool)
+        self._towards[:, :-1] = (np.array(position) - centers[order]) @ np.array(FACES).T > -8.5
 
     def _unhidden(self, places, position, distance):
         """Return which of some sections aren't hidden behind others from ``position``."""
@@ -153,14 +217,22 @@ class MeshCache(object):
 
     def draw_solid(self):
         # Nearest first, so hidden pixels are skipped early.
-        self._draw(self._visible[:, :-1].ravel())
+        numbers, counts = self._visible[:, 0], self._visible[:, 2:-3]
+        firsts = self._visible[:, 1:2] + np.cumsum(counts, 1) - counts
+        drawn = self._towards & (counts > 0)
+        glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT)
+        for number in dict.fromkeys(numbers[drawn.any(1)].tolist()):
+            here = drawn & (numbers == number)[:, None]
+            self._solid.draw(number, firsts[here], counts[here])
+        glPopClientAttrib()
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
 
     def draw_water(self):
-        # Farthest first, to blend in the right order.
-        self._draw(self._visible[::-1, -1])
-
-    @staticmethod
-    def _draw(names):
-        names = np.ascontiguousarray(names[names > 0])
-        if names.size:
-            glCallLists(names.size, GL_UNSIGNED_INT, names.ctypes.data)
+        # Farthest first, to blend in the right order, whatever the buffer.
+        numbers, firsts, counts = self._visible[::-1, -3:][self._visible[::-1, -1] > 0].T
+        glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT)
+        for part in np.split(np.arange(numbers.size), np.flatnonzero(np.diff(numbers)) + 1):
+            if part.size:
+                self._water.draw(int(numbers[part[0]]), firsts[part], counts[part])
+        glPopClientAttrib()
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
