@@ -17,6 +17,10 @@ VERTEX = np.dtype([('uv', np.float32, 2), ('color', np.uint8, 4), ('position', n
 # How many layers of leaves are seen through before the solid ones.
 LEAF_LAYERS = 3
 
+# What meshes read of the cells of a chunk, and what they take below and above the world.
+# Below it counts as opaque: nobody can look from there.
+AROUND = {'block_array': (blocks.BEDROCK, 0), 'meta_array': (0, 0), 'sky_array': (0, 15), 'glow_array': (0, 0)}
+
 # Shade of each face, in the order of FACES.
 FACE_SHADE = np.array(shapes.SIDE_SHADE)
 # Corner shade by number of opaque blocks touching it.
@@ -95,6 +99,7 @@ class Mesher(object):
         # Blocks of leaves: solid with fast graphics.
         self.leaves = np.zeros(256, bool)
         self.leaves[list(blocks.LEAF_BLOCKS)] = True
+        self.fast = False
         for block_id in blocks.BLOCKS:
             texture = blocks.texture(block_id)
             if texture is None:
@@ -115,6 +120,7 @@ class Mesher(object):
 
     def set_fast(self, fast):
         """Hide the faces behind leaves, which are drawn solid, or not."""
+        self.fast = fast
         self.opaque[self.leaves] = fast
 
     def passages(self, chunk, section):
@@ -132,8 +138,7 @@ class Mesher(object):
         if not own.any():
             return nothing
         store = self.store
-        # Below the world counts as opaque: nobody can look from there.
-        ids = store.padded(chunk, 'block_array', bottom, bottom + 16, blocks.BEDROCK, 0)
+        ids = store.padded(chunk, 'block_array', bottom, bottom + 16, *AROUND['block_array'])
         opaque = self.opaque[ids]
         if opaque.all():
             return nothing
@@ -162,8 +167,8 @@ class Mesher(object):
         cells, faces = np.concatenate(cells), np.concatenate(faces)
         surface = self._surface(chunk, bottom, ids, core)
         ids, opaque = ids.ravel(), opaque.ravel()
-        sky = store.padded(chunk, 'sky_array', bottom, bottom + 16, 0, 15).ravel()
-        glow = store.padded(chunk, 'glow_array', bottom, bottom + 16, 0, 0).ravel()
+        sky = store.padded(chunk, 'sky_array', bottom, bottom + 16, *AROUND['sky_array']).ravel()
+        glow = store.padded(chunk, 'glow_array', bottom, bottom + 16, *AROUND['glow_array']).ravel()
         origin = (chunk.x * 16, bottom, chunk.z * 16)
 
         dark = self.dark[ids]
@@ -187,7 +192,8 @@ class Mesher(object):
             clear = self.clear[core.ravel()[models]]
             for found, parts in ((models[~clear], others), (models[clear], water)):
                 parts += self._shapes(found, core, own_meta, ids, sky, glow, origin, opaque,
-                                      lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0).ravel(),
+                                      lambda: store.padded(chunk, 'meta_array', bottom, bottom + 16,
+                                                           *AROUND['meta_array']).ravel(),
                                       chunk.biomes)
         others, water = [np.concatenate(parts) if parts else None for parts in (others, water)]
         return tuple(quads.ravel() if quads is not None and quads.size else None for quads in (*solid, others)), water
@@ -201,7 +207,7 @@ class Mesher(object):
         kinds = np.unique(core[self.liquid[core]]).tolist()
         if not kinds:
             return None
-        meta = self.store.padded(chunk, 'meta_array', bottom, bottom + 16, 0, 0)[1:17]
+        meta = self.store.padded(chunk, 'meta_array', bottom, bottom + 16, *AROUND['meta_array'])[1:17]
         still = (meta == 0) | (meta >= FALLING)
         missing = np.where(still, 1, meta.astype(np.int16) + 1) / 9.0
         empty = ~self.solid[ids[1:17]]

@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A cactus pricks the player and the mobs who touch it.
 
 ### Changed
+- The land appears more than twice as fast, and with fewer jerks: other processes make it while the game goes on.
 - About twice as many frames a second in survival: the hearts, the food and the land are drawn with a few calls to the graphics card, instead of thousands.
 - What can't be seen isn't drawn: caves under the ground and other places hidden behind blocks, nor the faces that look away from the player.
 - The render distance can go up to 24 chunks, instead of 12.

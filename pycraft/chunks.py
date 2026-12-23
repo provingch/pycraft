@@ -17,7 +17,7 @@ SIZE = WORLD_HEIGHT * 256
 
 class Chunk(object):
     __slots__ = ('x', 'z', 'blocks', 'meta', 'sky', 'glow', 'heights',
-                 'block_array', 'meta_array', 'sky_array', 'glow_array', 'lit', 'biomes',
+                 'block_array', 'meta_array', 'sky_array', 'glow_array', 'lit', 'biomes', 'homes',
                  'west', 'east', 'north', 'south')
 
     def __init__(self, x, z, block_array, heights, meta=b'', biomes=None):
@@ -35,6 +35,8 @@ class Chunk(object):
         self.heights = heights
         # The biome of each column, indexed by [z, x].
         self.biomes = biomes if biomes is not None else np.zeros((16, 16), np.uint8)
+        # Who lives here, if another process found out: see ``structures.homes``.
+        self.homes = None
         self.lit = False
         # Neighbors at -x, +x, -z and +z.
         self.west = self.east = self.north = self.south = None

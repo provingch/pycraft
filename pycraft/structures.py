@@ -341,13 +341,16 @@ def build(world, meta, cx, cz, dimension, generator, kept):
 
 
 def homes(model, key):
-    """Return the (job, place) of the villagers who live in a chunk."""
+    """Return the (job, place, style of their village) of the villagers who live in a chunk."""
+    chunk = model.world.chunks.get(tuple(key))
+    if chunk is not None and chunk.homes is not None:
+        return chunk.homes
     if model.dimension != OVERWORLD or model.generator < SINCE['village']:
         return []
     found = village_at(key[0] * 16, key[1] * 16, model.kept.get(SINCE['village'], frozenset()))
     if found is None:
         return []
-    return [(job, place) for job, place in found.homes if (int(place[0]) >> 4, int(place[2]) >> 4) == tuple(key)]
+    return [(job, place, found.style) for job, place in found.homes if (int(place[0]) >> 4, int(place[2]) >> 4) == tuple(key)]
 
 
 # ----------------------------------------------------------------------

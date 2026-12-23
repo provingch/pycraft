@@ -22,6 +22,10 @@ def set_seed(seed):
     era += 1
 
 
+def current_seed():
+    return _seed
+
+
 def _hash(*values):
     """Deterministic 32-bit hash for integer values."""
     n = _seed & 0xFFFFFFFF

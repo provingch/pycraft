@@ -2,6 +2,7 @@
 
 import math
 import time
+from concurrent.futures import FIRST_COMPLETED, wait
 
 import numpy as np
 
@@ -16,6 +17,8 @@ from .utils import nearby_sectors, xrange
 # Chunks this far beyond the render distance are forgotten. Player changes
 # are kept apart, so nothing is lost.
 KEEP_MARGIN = 4
+# What must be loaded to mesh a chunk: faces, corner shadows and light at the border depend on the neighbors.
+AROUND = ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
 
 
 class Model(object):
@@ -69,7 +72,12 @@ class Model(object):
 
         # What load_around() is working on.
         self._target = None
-        self._pending = []
+        # The chunks left to draw, nearest first, as keys.
+        self._pending = {}
+        # The processes that help, once needed, or False without them; and what they are making: the land of chunks,
+        # as key -> future, and meshes, as key -> (future, chunk, fast leaves, sections changed meanwhile).
+        self._workers = None if texture_group is not None else False
+        self._landing, self._building = {}, {}
         # A chunk with terrain but no light yet, and the next section to mesh of another.
         self._unlit = None
         self._meshing = (None, 0)
@@ -103,12 +111,90 @@ class Model(object):
         if self._target != (sector, radius):
             self._set_target(sector, radius)
         while self._pending:
+            if self._workers is not False:
+                try:
+                    waiting = self._share_out(start, budget)
+                except (OSError, RuntimeError):
+                    # They can't start or died: do without them, from now on.
+                    self._stop_workers()
+                    continue
+                if waiting and budget is not None:
+                    return False
+                if waiting:
+                    wait(waiting, return_when=FIRST_COMPLETED)
+                continue
             if budget is not None and time.perf_counter() - start >= budget:
                 return False
             # Each step is short: the terrain or light of a chunk, or one mesh.
-            if self._load_step(self._pending[-1]):
-                self._pending.pop()
+            key = next(iter(self._pending))
+            if self._load_step(key):
+                del self._pending[key]
         return True
+
+    def _share_out(self, start, budget):
+        """Take what other processes finished, ask them for more and return what they are making."""
+        for key, future in list(self._landing.items()):
+            if future.done():
+                self._land(key, *self._landing.pop(key).result())
+                if budget is not None and time.perf_counter() - start >= budget:
+                    break
+        for key, (future, *asked) in list(self._building.items()):
+            if future.done():
+                del self._building[key]
+                self._take_mesh(key, future.result(), *asked)
+                if budget is not None and time.perf_counter() - start >= budget:
+                    break
+        if self._workers is None:
+            # Only now, as most of the game does without other processes.
+            from . import workers
+            self._workers = workers.Workers(self)
+        for key in self._pending:
+            if len(self._landing) + len(self._building) >= self._workers.at_once:
+                break
+            if key in self._building:
+                continue
+            missing = [beside for beside in ((key[0] + dx, key[1] + dz) for dx, dz in AROUND)
+                       if beside not in self.world.chunks]
+            for beside in missing:
+                if beside not in self._landing:
+                    self._landing[beside] = self._workers.land(beside, dict(self._chunk_deltas.get(beside, {})))
+            if not missing:
+                chunk = self.world.chunks[key]
+                self._building[key] = (self._workers.mesh(self.world, chunk, self.mesher.fast), chunk,
+                                       self.mesher.fast, set())
+        return [future for future in self._landing.values()] + [job[0] for job in self._building.values()]
+
+    def _land(self, key, array, heights, meta, biomes, sky, glow, homes, deltas):
+        """Add a chunk made by another process, unless it isn't needed or changed meanwhile."""
+        (cx, _, cz), radius = self._target
+        if (key in self.world.chunks or deltas != self._chunk_deltas.get(key, {})
+                or max(abs(key[0] - cx), abs(key[1] - cz)) > radius + KEEP_MARGIN):
+            return
+        chunk = Chunk(key[0], key[1], array, heights, meta, biomes)
+        chunk.sky_array[:], chunk.glow_array[:], chunk.homes = sky, glow, homes
+        self.world.add(chunk)
+        self.light.join(chunk)
+
+    def _take_mesh(self, key, sections, chunk, fast, changed):
+        """Upload the meshes made by another process, unless they are of no use anymore."""
+        if key not in self._pending or self.world.chunks.get(key) is not chunk or fast != self.mesher.fast:
+            return
+        del self._pending[key]
+        self.meshes.add_chunk(key)
+        for section, mesh in enumerate(sections):
+            self.meshes.store(key + (section,), *mesh)
+        # What changed while they were made is still old.
+        self._urgent.update(key + (section,) for section in changed)
+
+    def _stop_workers(self):
+        if self._workers:
+            self._workers.close()
+        self._workers = False
+        self._landing, self._building = {}, {}
+
+    def set_changes(self, key, deltas):
+        """Forget the changes of the player but those of a chunk: for a model that only makes land."""
+        self._chunk_deltas = {key: deltas}
 
     def _set_target(self, sector, radius):
         self._target = (sector, radius)
@@ -128,13 +214,12 @@ class Model(object):
         for key in [k for k in self.world.chunks
                     if max(abs(k[0] - cx), abs(k[1] - cz)) > keep]:
             self.world.discard(key)
-        self._pending = sorted(wanted - self.meshes.chunks(), key=distance, reverse=True)
+        self._pending = dict.fromkeys(sorted(wanted - self.meshes.chunks(), key=distance))
 
     def _load_step(self, key):
         """Do one piece of work towards a chunk. Return True when it is meshed."""
         x, z = key
-        # Faces, corner shadows and light at the border depend on the neighbors.
-        for dx, dz in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+        for dx, dz in AROUND:
             beside = (x + dx, z + dz)
             if beside not in self.world.chunks:
                 if self._unlit is None or (self._unlit.x, self._unlit.z) != beside:
@@ -344,7 +429,10 @@ class Model(object):
         for cy in {y - 2 >> 4, y + 2 >> 4}:
             for cz in {z - 2 >> 4, z + 2 >> 4}:
                 for cx in {x - 2 >> 4, x + 2 >> 4}:
-                    sections.add((chunk.x + cx, chunk.z + cz, cy))
+                    key = chunk.x + cx, chunk.z + cz
+                    sections.add(key + (cy,))
+                    if key in self._building:
+                        self._building[key][-1].add(cy)
 
     def remesh(self):
         """Build again, little by little, every mesh drawn."""
@@ -370,7 +458,8 @@ class Model(object):
         self.meshes.store(key, *self.mesher.build(chunk, key[2]), self.mesher.passages(chunk, key[2]))
 
     def close(self):
-        """Free the meshes on the graphics card."""
+        """Free the meshes on the graphics card and end the processes that help."""
+        self._stop_workers()
         if self.meshes is not None:
             self.meshes.clear()
 

@@ -366,9 +366,8 @@ class Mobs(object):
                 key = cx + dx, cz + dz
                 if key not in self.populated and key in self.game.model.world.chunks:
                     self.populated.add(key)
-                    for job, place in structures.homes(self.game.model, key):
-                        found = structures.village_at(place[0], place[2])
-                        self.spawn('villager', place, job=job, style=found.style, home=list(place))
+                    for job, place, style in structures.homes(self.game.model, key):
+                        self.spawn('villager', place, job=job, style=style, home=list(place))
                     rng = random.Random('%d %d %d' % ((self.game.seed,) + key))
                     if rng.random() < HERD_CHANCE:
                         self._spawn_herd(key, rng)

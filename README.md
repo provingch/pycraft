@@ -320,6 +320,7 @@ pycraft/
   sky.py           Sky colors, sun, moon, stars and clouds
   storage.py       Saved worlds
   window.py        Input, movement and game loop
+  workers.py       Other processes that make land and meshes
 tests/             Several players on a real server, and more: python -m unittest discover tests
 docs/logo.png      Project logo
 docs/pruebas-manuales.md  Checklist to try the game by hand

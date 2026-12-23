@@ -5,11 +5,12 @@ highest light-blocking block of their column are always at full sunlight.
 """
 
 from collections import deque
+from itertools import repeat
 
 import numpy as np
 
 from . import blocks
-from .chunks import SIZE
+from .chunks import SHAPE, SIZE
 from .config import WORLD_HEIGHT
 
 FULL = 15
@@ -18,6 +19,9 @@ MANY = 150
 
 # Index offsets of the six neighbors in an array padded to 18x18 layers.
 _OFFSETS = (1, -1, 18, -18, 324, -324)
+
+# The index of each cell of a chunk, by [y, z, x].
+_INDEX = np.arange(SIZE).reshape(SHAPE)
 
 
 def _neighbors(chunk, i):
@@ -93,6 +97,23 @@ class LightMap(object):
         if any(c.glow_array.any() for c in around):
             # Torches can be far above the terrain.
             self._spread('glow', self._seeds(chunk, 'glow_array', WORLD_HEIGHT), None)
+
+    def join(self, chunk):
+        """Exchange light between a new chunk, already lit by itself, and its neighbors."""
+        chunk.lit = True
+        first, last = (slice(None), slice(None), 0), (slice(None), slice(None), 15)
+        north, south = (slice(None), 0), (slice(None), 15)
+        for name in ('sky', 'glow'):
+            queue = deque()
+            for other, here, there in ((chunk.west, first, last), (chunk.east, last, first),
+                                       (chunk.north, north, south), (chunk.south, south, north)):
+                if other is None or not other.lit:
+                    continue
+                for giver, place, taker, beside in ((chunk, here, other, there), (other, there, chunk, here)):
+                    levels = getattr(giver, name + '_array')[place].astype(np.int16)
+                    gains = levels - self._loss_table[taker.block_array[beside]] > getattr(taker, name + '_array')[beside]
+                    queue.extend(zip(repeat(giver), _INDEX[place][gains].tolist(), levels[gains].tolist()))
+            self._spread(name, queue, None)
 
     def _flood(self, chunk):
         """Spread block light inside a chunk, all cells at once: lava seas have many."""
